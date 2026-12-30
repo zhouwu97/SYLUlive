@@ -104,19 +104,32 @@ test("普通桌面高度向下阅读时两侧组件保持可见且底部入口�
   const { posts, errors } = await fixture(page);
   const feedPosts = Array.from({ length: 24 }, (_, index) => ({ ...posts[1], id: 1000 + index }));
   await page.route("**/api/posts?**", route => route.fulfill({ json: { posts: new URL(route.request().url()).searchParams.get("sort") === "hot" ? posts : feedPosts, has_more: false } }));
+  // 同一页的资讯请求都等到底栏贴住窗口后再返回，覆盖右栏异步增高。
+  let pendingNews: Promise<void>;
+  await page.route("**/api/campus/articles?**", async route => {
+    await pendingNews;
+    await route.fallback();
+  });
   for (const [width, height] of [[1750, 880], [1280, 720]]) {
+    let releaseNews = () => {};
+    pendingNews = new Promise<void>(resolve => { releaseNews = resolve; });
     await page.setViewportSize({ width, height });
     await page.goto("./");
     await expect(page.locator(".dashboard-feed .feed-card")).toHaveCount(24);
+    await expect(page.locator(".campus-events-card")).toHaveAttribute("data-state", "loading");
     await page.evaluate(() => window.scrollTo(0, 1600));
     const geometry = () => page.evaluate(() => {
       const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
       return { scroll: scrollY, navTop: box(".sidebar").top, navBottom: box(".sidebar").bottom, railTop: box(".right-rail").top, railBottom: box(".right-rail").bottom, headerBottom: box(".topbar").bottom };
     });
-    await expect.poll(async () => {
+    const expectPinned = () => expect.poll(async () => {
       const g = await geometry();
-      return g.navTop === 65 && g.railBottom <= height;
-    }).toBe(true);
+      return { navTop: g.navTop, overflow: Math.max(0, g.railBottom - height) };
+    }, `${width}×${height} 两侧栏应保持可见`).toEqual({ navTop: 65, overflow: 0 });
+    await expectPinned();
+    releaseNews();
+    await expect(page.locator(".right-rail .campus-event")).toHaveCount(4);
+    await expectPinned();
     const layout = await geometry();
     expect(layout.scroll).toBeGreaterThan(1400);
     expect(layout.navBottom).toBeLessThanOrEqual(height);

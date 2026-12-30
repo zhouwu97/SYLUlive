@@ -632,11 +632,16 @@ FEED-H1 加固：
 
 - `GET /api/ai/agent/config?client_version=1.7.21&tools=get_schedule,get_exams` 接受三段数字版本和逗号分隔或重复传入的 tools。版本不符合要求返回 403 和 `agent_version_required`。成功返回 min_client_version、system_prompt、model、max_reasoning_effort、tools、skills、budget、remaining、reset_at、unlimited。tools 是已启用且客户端支持的名称到说明的映射。skills 按本次可用工具生成指引，不授予权限。预算含 timeout_seconds、max_rounds、max_tools_per_round、max_calls 和可选的 context_tokens（默认 32768，供 App 选择上下文，旧版本可忽略）。配置源见 [嵌入文件](internal/ai/agentconfig/default.json)。
   - `max_reasoning_effort` 固定为 `medium`，仅约束内置 AI。用户使用自己的 API 时仍需通过配置准入，手机直接向所选接口发送模型请求，不向本站提交 API Key，不调用本站模型代理，不占用内置额度。
-  - 只读工具增加洗衣机状态、组队招募、试卷库、教师评价和校园猫图鉴。客户端只声明当前版本开放的工具，服务端另按 `CAMPUS_CATS_ENABLED` 筛选图鉴。每项查询仍遵循对应业务接口的可见性和授权。
+  - 客户端声明支持的工具，服务端另按 `CAMPUS_CATS_ENABLED` 筛选图鉴。所有查询仍遵循业务页的账号、可见性和授权。配置响应不授予本机访问权，服务端不代查学校、U净或胖乖。旧客户端只声明 `get_laundry_status` 时仍下发共享状态说明。协商到吹风或热水工具后下发新版洗衣参数指引及宿舍设备技能。新客户端连接旧服务端时不注册未下发的工具。
+  - `get_erke` 兼容空对象。单问二课直接使用此工具。可传字符串 `year`（学年或起始年份）、`category`（分项名或 A 至 E 代码）和 `query`（本人参加过的活动名关键词），分别最多 16、32、80 个字符。续页保留原条件，将返回的 `next_offset` 传给 `offset`（0–10000 整数）。区分毕业累计、学年要求和分项缺口，筛选活动不改变总分。未同步或不完整时按返回的页面引导本人核对，不把缺项算作零。没有开放活动报名工具。
+  - `get_laundry_status` 的 `view` 默认 `status`，取本楼近两分钟的 U净 共享反馈。`devices` 查登记位置，`programs` 查指定楼层和机位的套餐，`orders` 查本人全部在洗进度，不按楼层或机位筛选。`get_water_status` 仅提供本楼热水设备登记位置和使用引导。楼层 `floor` 和机位 `position` 均为 1–99 的整数。企鹅共享吹风机无楼栋目录，`get_dryer_status` 仅接受可选布尔参数 `scan`。Android 本人确认且登录胖乖生活后在本机扫码查机位和标价，iOS 引导到吹风页面。禁止传入原始设备码、凭据或付款信息，助手不提供下单、支付或启停工具。
+  - `get_campus_polls` 按分类、发布时间或截止时间查询公开投票列表。`get_lottery_status` 经本人授权查询本期抽奖和个人参与状态。没有投票、加入抽奖或加权工具。
+  - `file_stats` 和 `file_table` 仅针对本人当轮选择的 CSV 选区，按 1 起始的列号引用数据。前者用 `value` 和可选的 `group` 做本机统计。后者仅在 App 开启可视化时注册，`columns` 可选 1–12 列，单次最多 200 行，向模型提供前三行预览。图解协议由 App 按开关写入模型请求，`figure_ref` 指向本机已读取的数据。关闭后不要求生成图解。代理不执行图解、不读取本地文件或抓取网页。
   - 仅当考试识别器已就绪且客户端支持时下发 `propose_exam_import`。未下发时，通知技能只整理考试信息。
   - 复习规划先查考试和空档。支持 `propose_study_plan` 的 App 接收整份计划提案，参数为 `{title, tasks: [{title, start, end}]}`，起止时间为本地 ISO 8601 日期时间，精确到分钟。一次最多连续 14 天，每天最多 3 项，每项最多 2 小时。用户勾选并确认后由 App 复核并逐项添加到个人日历。旧客户端继续用表格展示，并可按本人要求用 `propose_calendar_event` 提议单项添加。
-- `GET /api/ai/agent/policies?query=转专业 条件` 检索随服务端发布的学校规定原文，返回 `items`，每项含 `title`、`effective_from`（未知时省略）和 `text`，最多四段，没有匹配时为空数组。不计任务额度。
+- `GET /api/ai/agent/policies?query=转专业 条件` 检索随服务端发布的学校规定原文，关键词去除首尾空白后须为 1–500 个字符，越界返回 400 和 `agent_invalid_request`。返回 `items`，每项含 `title`、`effective_from`（未知时省略）和 `text`，最多四段，没有匹配时为空数组。不计任务额度。
 - `POST /api/ai/agent/completions` 使用 OpenAI Chat Completions JSON，最大 8 MiB。model 必须匹配 AI_CHAT_MODEL。同一任务的每次请求使用相同的 `X-Agent-Task-Id` UUID。模型或任务 ID 错误返回 400，超长返回 413。服务端通过 AI_BASE_URL 和 AI_API_KEY 请求中转站。流式请求强制开启 stream_options.include_usage，并逐块转发 SSE。上游 429 保留 Retry-After。
+  - 占用额度前检查非空消息、当前开放的工具名、工具参数和结果配对。拒绝越界的校园及附件查询、凭据字段、宿舍楼栋和订单编号、已知设备码格式及远程图片。消息正文和工具数据另检查明确的明文凭据赋值及扫码链接。用户图片仅接受内嵌 JPEG，尺寸上限为每边 4096 像素。非法请求返回 400 和 `agent_invalid_request`，不调用上游。历史与收尾请求可以保留已授权的成对查询，省略当前轮工具声明。客户端拦截的无效调用用 `_guga_invalid`、空参数和仅含 `error` 的结果配对，不回传原参数。该标记不能注册成工具。
   - 代理按白名单构造请求，只接受顶层 `reasoning_effort` 选择强度。`low` 保留，未填、高于中档或未知值统一使用 `medium`。忽略 `reasoning`、`thinking`、`enable_thinking` 和供应商扩展。上游以 400 或 422 拒绝强度参数时，返回 422 `agent_reasoning_unsupported`，不自动改用未知默认强度重试。其他普通响应保留中转站状态码和正文。
 - 北京时间零点重置。AI_AGENT_DAILY_TASK_LIMIT 默认 5，AI_AGENT_TASK_MAX_CALLS 默认 12。超限返回 429 和 `agent_daily_limit` 或 `agent_task_limit`。AI_QUOTA_EXEMPT_USER_IDS 仅免每日限制，返回 unlimited=true、remaining=-1。一次调用在输出前失败时释放该调用的占位，仍计入该任务的调用次数。当天同任务存在其他在途或成功调用时仍占一次日额度。
 - Go 仅转发消息、工具数据和模型响应，正文不入库、不写日志。额度表关联账号、任务和调用 ID，用量表记录用户哈希、调用 ID、模型、Token、延迟和错误分类。升级前在既有 AI 表上执行 [增量迁移](sql/20261218_ai_device_agent.sql)。关闭端侧开关并重启可停用入口。回退旧版本时保留新增列和账本，旧滚动窗口忽略端侧状态。

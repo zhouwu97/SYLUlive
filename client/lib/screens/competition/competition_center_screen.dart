@@ -24,6 +24,8 @@ import '../../config/beta_release_policy.dart';
 import '../../models/competition.dart';
 import '../../models/competition_dashboard_summary.dart';
 import '../../providers/auth_provider.dart';
+import '../../services/publish_session_scope.dart';
+import '../../widgets/security_session_guard.dart';
 import '../../services/competition_signal_service.dart';
 import '../../services/domain_change_bus.dart';
 import '../../utils/app_feedback.dart';
@@ -32,6 +34,7 @@ import '../academic_data_settings_screen.dart';
 import '../../widgets/competition/competition_empty_state.dart';
 import '../../widgets/competition/competition_match_reason_sheet.dart';
 import '../../widgets/competition/competition_module_theme.dart';
+import '../../widgets/competition/competition_page_scaffold.dart';
 import '../../widgets/competition/competition_profile_compact_card.dart';
 import '../../widgets/competition/competition_registration_resources.dart';
 import '../../widgets/competition/competition_status_helper.dart';
@@ -377,13 +380,25 @@ class _CompetitionCenterScreenState extends State<CompetitionCenterScreen> {
     }
     final accountID = auth.user?.id;
     if (accountID == null) return;
+    final session = PublishSessionScope(
+        accountId: accountID, accountSessionEpoch: auth.accountSessionEpoch);
     final result = await Navigator.of(context).push<String>(
       MaterialPageRoute(
-        builder: (_) => CompetitionMyHubScreen(
-            repository: _model.repository, accountKey: accountID),
+        builder: (_) => SecuritySessionGuard(
+          auth: auth,
+          session: session,
+          dialog: false,
+          child: CompetitionMyHubScreen(
+              repository:
+                  CompetitionRepository(auth.dio, accessSession: session),
+              accountKey: accountID),
+        ),
       ),
     );
-    if (!mounted || context.read<AuthProvider>().user?.id != accountID) return;
+    if (!mounted ||
+        !SecuritySessionGuard.owns(context.read<AuthProvider>(), session)) {
+      return;
+    }
     await Future.wait(
         [_model._loadCompetitionDashboard(), _model._loadUserState()]);
     if (result == 'fit' && BetaReleasePolicy.competitionCandidateMatching) {
@@ -408,13 +423,22 @@ class _CompetitionCenterScreenState extends State<CompetitionCenterScreen> {
     }
     final accountID = auth.user?.id;
     if (accountID == null) return;
+    final session = PublishSessionScope(
+        accountId: accountID, accountSessionEpoch: auth.accountSessionEpoch);
+    final repository = CompetitionRepository(auth.dio, accessSession: session);
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => CompetitionPreferenceScreen(
-            repository: _model.repository, accountKey: accountID),
+        builder: competitionSessionBuilder(
+          session,
+          (_) => CompetitionPreferenceScreen(
+              repository: repository, accountKey: accountID),
+        ),
       ),
     );
-    if (!mounted || context.read<AuthProvider>().user?.id != accountID) return;
+    if (!mounted ||
+        !SecuritySessionGuard.owns(context.read<AuthProvider>(), session)) {
+      return;
+    }
     if (_model._studentFocusFilter == 'fit') {
       await _model._loadEvents(reset: true);
     }

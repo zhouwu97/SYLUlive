@@ -52,6 +52,7 @@
 
 ## AI、知识库与教务协议
 
+- [端侧助手、权限与缓存](./design/device-agent-plan.md) · [互动推演契约与离线回退](./trace-contract-v1.md)
 - [AI 文档](./ai/) · [AstrBot 插件](../astrbot_plugin_sylulive/README.md)
 - [校园政策知识库](../knowledge-base/README.md)
 - [RAG 服务](../python-rag-service/README.md)

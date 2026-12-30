@@ -50,14 +50,20 @@ void main() {
     test('私有缓存与公开帖子缓存物理隔离，且都支持磁盘尺寸约束', () async {
       final governed = GovernedPostImageCache.instance.manager;
       final public = PostImageCache.manager;
+      // 索引与图片目录独立初始化，先等索引打开并关闭，再由外层 tearDown 删除临时目录。
+      addTearDown(governed.store.dispose);
+      addTearDown(public.store.dispose);
+      // createFile 等待目录建好并返回文件句柄，不写入图片。
+      final files = await Future.wait([
+        governed.config.fileSystem.createFile('probe.jpg'),
+        public.config.fileSystem.createFile('probe.jpg'),
+      ]);
       expect(identical(governed, public), isFalse);
+      expect(files.first.parent.path, isNot(files.last.parent.path));
       // 治理帖缩略图会传 maxWidthDiskCache / maxHeightDiskCache，
       // cached_network_image 据此断言缓存管理器具备 ImageCacheManager 能力。
       expect(governed, isA<ImageCacheManager>());
       expect(public, isA<ImageCacheManager>());
-      // CacheManager 的磁盘目录初始化是 fire-and-forget：等它落定再让 tearDown
-      // 删除临时目录，否则异步建目录会以「测试结束后才失败」的形式报出来。
-      await Future<void>.delayed(const Duration(milliseconds: 200));
     });
 
     test('切换账号后缓存键作用域随之切换', () async {

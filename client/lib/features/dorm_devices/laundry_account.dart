@@ -92,7 +92,7 @@ class _AccountPage extends StatelessWidget {
           danger: true,
           onTap: () => disconnectPenguin(context, session));
     }
-    return _row(context, DormDevice.dryer, '胖乖生活', '吹风 · 登录后可选机位和时长',
+    return _row(context, DormDevice.dryer, '胖乖生活', '吹风 · 仅限已绑定微信或支付宝的账号',
         action: '登录', onTap: () => connectPenguin(context, session));
   }
 

@@ -7,7 +7,7 @@ import '../../utils/app_feedback.dart';
 import '../../widgets/settings/settings_section.dart';
 import 'dorm_found.dart';
 import 'dorm_platform.dart';
-import 'laundry_scan.dart';
+import 'laundry_controller.dart';
 import 'laundry_widgets.dart';
 import 'penguin_api.dart';
 import 'penguin_checkout.dart';
@@ -47,18 +47,6 @@ class DryerSection extends StatelessWidget {
   const DryerSection({this.brands = const [], super.key});
   final List<DormBrand> brands;
 
-  static const _steps = [
-    ('扫面板上的二维码', '确认设备空闲，也可以从相册选照片'),
-    ('核对位置，选对吹风机', '两台共用一个码时，看清左边还是右边'),
-    ('确认时长和费用再付款', '付款后按面板启动，没出风请保留订单'),
-  ];
-
-  Future<void> _scan(BuildContext context) async {
-    final found = await scanDevice(context, title: '扫码吹头发');
-    if (found == null || !context.mounted) return;
-    await showPenguinDevice(context, found.code);
-  }
-
   @override
   Widget build(BuildContext context) {
     final tokens = AppThemeTokens.of(context);
@@ -67,20 +55,31 @@ class DryerSection extends StatelessWidget {
     final profile = session?.profile;
     final connected = session?.signedIn == true;
     final loading = session != null && !session.ready;
+    final steps = [
+      ('扫面板上的二维码', '确认设备空闲，也可以从相册选照片'),
+      (
+        platform.isAndroid ? '在应用内核对机位和费用' : '在支付宝小程序核对机位和费用',
+        '看清左边还是右边，再选时长、核对金额'
+      ),
+      ('确认后用支付宝付款', '付款后按面板启动，没出风请保留订单'),
+    ];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       LaundryHero(
           title: '扫码吹头发',
-          note: connected
-              ? '已连接胖乖账号\n在这里选机位，用支付宝付款'
-              : session == null
-                  ? '在这里扫码，\n用支付宝付款'
-                  : '登录胖乖账号后\n在这里选机位并付款',
+          note: !platform.isAndroid
+              ? '扫码后在支付宝小程序\n选机位、核对费用'
+              : connected
+                  ? '在这里选机位和时长\n核对金额后用支付宝付款'
+                  : session == null
+                      ? '登录沈理校园和胖乖生活\n即可在这里核对机位和费用'
+                      : '扫码后在这里选机位和时长\n胖乖账号需绑定微信或支付宝',
           device: DormDevice.dryer,
           brands: brands,
           children: [
             if (platform.isAndroid || platform.isIOS) ...[
               const SizedBox(height: 16),
-              LaundryButton('扫码吹头发', () => _scan(context),
+              LaundryButton('扫码吹头发',
+                  () => scanDorm(context, context.read<LaundryController?>()),
                   icon: Icons.qr_code_scanner_rounded),
               if (session != null) ...[
                 const SizedBox(height: 10),
@@ -104,7 +103,7 @@ class DryerSection extends StatelessWidget {
                       style: laundryNote(context, size: 13))
                 else
                   LaundryButton(
-                    session.loadError == null ? '登录胖乖账号' : '重试读取登录状态',
+                    session.loadError == null ? '登录胖乖生活' : '重试读取登录状态',
                     () => session.loadError == null
                         ? connectPenguin(context, session)
                         : session.retryLoad(),
@@ -122,7 +121,7 @@ class DryerSection extends StatelessWidget {
           ]),
       const LaundryTitle('三步就好'),
       SettingsSection(children: [
-        for (final (index, step) in _steps.indexed)
+        for (final (index, step) in steps.indexed)
           Padding(
               padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
               child: Row(children: [

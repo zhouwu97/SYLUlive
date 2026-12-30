@@ -66,12 +66,10 @@ String deviceSpot(Washer w) => w.device == DormDevice.water
 Future<void> registerDevice(BuildContext context, LaundryController model,
     {bool waterOnly = false}) async {
   final found = await scanDevice(context,
-      model: model, title: '登记机器', waterOnly: waterOnly);
+      model: model,
+      title: '登记机器',
+      deviceOnly: waterOnly ? DormDevice.water : DormDevice.washer);
   if (found != null && context.mounted && model.active) {
-    if (found.brand == DormBrand.penguin) {
-      AppFeedback.info('企鹅共享暂不支持登记，请从吹风页扫码使用', context: context);
-      return;
-    }
     if (found.device == DormDevice.water && model.water == null) {
       return showDevice(context, model, found);
     }

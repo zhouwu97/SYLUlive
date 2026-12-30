@@ -1,9 +1,13 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/jpeg"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -533,6 +537,14 @@ func TestDeviceAgentAccess(t *testing.T) {
 	h.Policies(c)
 	require.Equal(t, 200, w.Code)
 	require.Contains(t, w.Body.String(), "本科生转专业管理办法")
+	for _, input := range []string{" ", strings.Repeat("课", 501)} {
+		recorder := httptest.NewRecorder()
+		ctx, _ := gin.CreateTestContext(recorder)
+		ctx.Set("user_id", uint(1))
+		ctx.Request = httptest.NewRequest("GET", "/?query="+url.QueryEscape(input), nil)
+		h.Policies(ctx)
+		require.Equal(t, http.StatusBadRequest, recorder.Code)
+	}
 	require.Equal(t, 5, d.Remaining)
 	require.Equal(t, 0, d.ResetAt.Hour())
 	_, offset := d.ResetAt.Zone()
@@ -591,6 +603,172 @@ func TestDeviceAgentNegotiatesSkills(t *testing.T) {
 		}
 		require.Equal(t, handler == ready, d.Tools["search_campus_cats"] != "")
 	}
+}
+
+func TestDeviceAgentNegotiatesCampusQueries(t *testing.T) {
+	h, _ := deviceFixture(t, func(http.ResponseWriter, *http.Request) { t.Error("unexpected proxy call") })
+	config := func(tools string) ai.DeviceConfig {
+		w := deviceRequest(h, 1, "GET", "client_version=1.7.21&tools="+tools, "", "")
+		require.Equal(t, 200, w.Code)
+		var cfg ai.DeviceConfig
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &cfg))
+		return cfg
+	}
+	const base = "get_laundry_status,get_erke"
+	current := config(base + ",get_dryer_status,get_water_status,get_campus_polls,get_lottery_status,file_stats,file_table,start_device,pay")
+	require.Len(t, current.Tools, 8)
+	require.Contains(t, current.Tools["get_laundry_status"], "programs")
+	require.Contains(t, current.Tools["get_dryer_status"], "scan=true")
+	require.Contains(t, current.Tools["get_water_status"], "登记")
+	require.Contains(t, current.Tools["file_stats"], "group")
+	require.Contains(t, current.Tools["file_table"], "columns")
+	partial := config("get_water_status")
+	for _, skill := range partial.Skills {
+		require.NotContains(t, skill.Body, "get_laundry_status")
+		require.NotContains(t, skill.Body, "get_dryer_status")
+	}
+	legacy := config(base)
+	require.Len(t, legacy.Tools, 2)
+	require.NotContains(t, legacy.Tools["get_laundry_status"], "programs")
+	require.NotContains(t, legacy.Tools["get_laundry_status"], "{{")
+	for _, skill := range legacy.Skills {
+		require.NotEqual(t, "dorm-devices", skill.ID)
+	}
+}
+
+func TestDeviceAgentCampusToolBoundary(t *testing.T) {
+	h, db := deviceFixture(t, func(http.ResponseWriter, *http.Request) { t.Error("rejected request reached gateway") })
+	task := uuid.NewString()
+	reject := func(t *testing.T, body string) {
+		t.Helper()
+		w := deviceRequest(h, 1, "POST", "", task, body)
+		require.Equal(t, 400, w.Code, w.Body.String())
+		require.JSONEq(t, `{"code":"agent_invalid_request"}`, w.Body.String())
+	}
+	for _, tc := range []struct{ name, args, result string }{
+		{"pay", "{}", "{}"},
+		{"get_laundry_status", `{"view":"start"}`, "{}"},
+		{"get_laundry_status", `{"floor":0}`, "{}"},
+		{"get_water_status", `{"position":100}`, "{}"},
+		{"get_water_status", `{"floor":"3"}`, "{}"},
+		{"get_dryer_status", `{"scan":"true"}`, "{}"},
+		{"get_dryer_status", `{"code":"fake"}`, "{}"},
+		{"get_erke", `{"offset":-1}`, "{}"},
+		{"get_erke", `{"offset":10001}`, "{}"},
+		{"get_erke", `{"year":2026}`, "{}"},
+		{"get_erke", `{"category":" "}`, "{}"},
+		{"get_erke", `{"query":"设备码：WASH001"}`, "{}"},
+		{"get_lottery_status", `{"join":true}`, "{}"},
+		{"get_campus_polls", `{"sort":"vote"}`, "{}"},
+		{"file_table", `{"columns":[0,2]}`, "{}"},
+		{"file_table", `{"columns":[2],"limit":201}`, "{}"},
+		{"file_table", `{"columns":[2],"path":"file"}`, "{}"},
+		{"file_stats", `{"group":1}`, "{}"},
+		{"read_file", `{"part":1,"path":"file"}`, "{}"},
+		{"search_file", `{"part":1}`, "{}"},
+		{"get_dryer_status", "{}", `{"items":[{"deviceCode":"fake"}]}`},
+		{"get_dryer_status", "{}", `{"shop":"00000000-0000-0000-0000-000000000001"}`},
+		{"get_laundry_status", "{}", `{"data":{"items":[{"code":"fake"}]}}`},
+		{"get_laundry_status", `{"view":"orders"}`, `{"items":[{"order_no":"fake"}]}`},
+		{"get_water_status", "{}", `{"data":{"building_id":1}}`},
+		{"get_water_status", "{}", `{"device":"000000000000000"}`},
+		{"get_erke", "{}", `{"data":{"access_token":"fake"}}`},
+		{"get_erke", "{}", `{"cookie":"fake"}`},
+		{"get_erke", "{}", `{"password":"fake"}`},
+		{"get_erke", "{}{}", "{}"},
+		{"_guga_invalid", "{}", `{"receipt":"done"}`},
+	} {
+		body := fmt.Sprintf(`{"model":"gpt-5.4","messages":[{"role":"user","content":"查一下"},{"role":"assistant","tool_calls":[{"type":"function","id":"q","function":{"name":%q,"arguments":%q}}]},{"role":"tool","tool_call_id":"q","content":%q}]}`, tc.name, tc.args, tc.result)
+		t.Run(tc.name, func(t *testing.T) { reject(t, body) })
+	}
+	for _, fields := range []string{
+		`"messages":[]`,
+		`"messages":[{"role":"user","content":"查一下"}],"temperature":{"token":"fake"}`,
+		`"messages":[{"role":"user","content":"查一下"}],"max_completion_tokens":-1`,
+		`"messages":[{"role":"user","content":"https://h5.qiekj.com/skip?NQT=mock"}]`,
+		`"messages":[{"role":"user","content":"吹风机 NQT=FAKE"}]`,
+		`"messages":[{"role":"user","content":"000000000000000001"}]`,
+		`"messages":[{"role":"user","content":"密码是test-only"}]`,
+		`"messages":[{"role":"user","content":[{"type":"text","text":"Bearer unit-example"}]}]`,
+		`"messages":[{"role":"assistant","content":"旧记录","reasoning_content":"device_name=TEST0001"}]`,
+		`"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://example.invalid/a.jpg"}}]}]`,
+		`"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,YQ=="}}]}]`,
+		`"messages":[{"role":"tool","tool_call_id":"q","content":"{}"}]`,
+		`"messages":[{"role":"assistant","tool_calls":[{"type":"function","id":"q","function":{"name":"get_erke","arguments":"{}"}}]}]`,
+		`"messages":[{"role":"user","content":"查一下"}],"tools":[{"type":"function","function":{"name":"get_dryer_status","parameters":{"type":"object","additionalProperties":false,"properties":{"device_code":{"type":"string"}}}}}]`,
+		`"messages":[{"role":"user","content":"查一下"}],"tool_choice":{"type":"function","function":{"name":"start_device"}}`,
+		`"messages":[{"role":"user","content":"查一下"}],"tools":[{"type":"function","function":{"name":"propose_exam_import","parameters":{"type":"object","additionalProperties":false,"properties":{}}}}]`,
+	} {
+		reject(t, `{"model":"gpt-5.4",`+fields+"}")
+	}
+	var n int64
+	require.NoError(t, db.Model(&models.AIQuotaEntry{}).Count(&n).Error)
+	require.Zero(t, n)
+}
+
+func TestDeviceAgentCampusFollowUp(t *testing.T) {
+	requests := make(chan []byte, 2)
+	h, db := deviceFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		data, err := io.ReadAll(r.Body)
+		if err != nil || r.URL.Path != "/chat/completions" || r.Header.Get("Authorization") != "Bearer gateway" {
+			t.Error("invalid gateway request")
+		}
+		requests <- data
+		io.WriteString(w, "data: "+deviceReply+"\n\ndata: [DONE]\n\n")
+	})
+	task := uuid.NewString()
+	messages := []map[string]any{{"role": "user", "content": "我二课各分项还差多少？"}}
+	ask := func(tools any) {
+		t.Helper()
+		body := map[string]any{"model": h.cfg.AIChatModel, "stream": true, "messages": messages}
+		if tools != nil {
+			body["tools"] = tools
+		}
+		raw, err := json.Marshal(body)
+		require.NoError(t, err)
+		w := deviceRequest(h, 1, "POST", "", task, string(raw))
+		require.Equal(t, 200, w.Code, w.Body.String())
+		require.Contains(t, w.Body.String(), "[DONE]")
+		body["stream_options"] = map[string]bool{"include_usage": true}
+		body["reasoning_effort"] = "medium"
+		expected, err := json.Marshal(body)
+		require.NoError(t, err)
+		require.JSONEq(t, string(expected), string(<-requests))
+	}
+	ask(json.RawMessage(`[{"type":"function","function":{"name":"get_erke","description":"查看第二课堂","parameters":{"type":"object","properties":{"category":{"type":"string"}},"additionalProperties":false,"required":[]}}}]`))
+	// 后续请求仅带回已授权的数据与拒绝回执，不要求重新开放所有工具。
+	queries := []struct{ question, name, args, result string }{
+		{"我二课各分项还差多少？", "get_erke", "{}", `{"queried_at":"2026-12-22","data":{"categories":[{"code":"A","gap":2}]}}`},
+		{"再看 2024 学年志愿活动的下一页", "get_erke", `{"year":"2024-2025","category":"A","query":"志愿","offset":16}`, `{"count":16,"activities":[],"activity_note":"已到最后一页"}`},
+		{"本楼洗衣机有空闲吗？", "get_laundry_status", "{}", `{"items":[{"floor":3,"position":1,"free":true}]}`},
+		{"扫一下这台吹风机，左边的价格是多少？", "get_dryer_status", `{"scan":true}`, `{"sides":[{"name":"左","available":true,"tiers":[{"minutes":5,"fen":100}]}]}`},
+		{"一楼有热水设备吗？", "get_water_status", `{"floor":1}`, `{"items":[{"position":1}]}`},
+		{"哪些活动投票快截止了？", "get_campus_polls", `{"sort":"ending","category":"activity"}`, `{"untrusted_data":[]}`},
+		{"本期抽奖我参加了吗？", "get_lottery_status", "{}", `{"joined":false}`},
+		{"用选中的两列做表格。", "file_table", `{"columns":[1,2],"offset":0,"limit":200}`, `{"figure_ref":"data_2_file_table"}`},
+		{"按第一列统计第二列。", "file_stats", `{"value":2,"group":1}`, `{"sum":55}`},
+		{"查一下。", "_guga_invalid", "{}", `{"error":"请检查输入"}`},
+	}
+	for i, tc := range queries {
+		id := fmt.Sprintf("q_%d", i)
+		call := ai.ToolCallMessage{Type: "function", ID: id, Function: ai.ToolCallFunction{Name: tc.name, Arguments: tc.args}}
+		messages = []map[string]any{{"role": "user", "content": tc.question}, {"role": "assistant", "content": "", "tool_calls": []ai.ToolCallMessage{call}},
+			{"role": "tool", "tool_call_id": id, "content": tc.result}}
+		if tc.name == "get_erke" && tc.args == "{}" {
+			messages = append(messages, map[string]any{"role": "assistant", "content": "志愿服务还差 2 分。"}, map[string]any{"role": "user", "content": "把刚才的二课分项改成表格。"})
+		}
+		ask(nil)
+	}
+	var photo bytes.Buffer
+	require.NoError(t, jpeg.Encode(&photo, image.NewGray(image.Rect(0, 0, 2, 2)), nil))
+	messages = []map[string]any{{"role": "user", "content": []any{
+		map[string]any{"type": "text", "text": "图里是什么？"},
+		map[string]any{"type": "image_url", "image_url": map[string]any{"url": "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(photo.Bytes())}},
+	}}}
+	ask(nil)
+	var usage []models.AIUsageRecord
+	require.NoError(t, db.Find(&usage).Error)
+	require.Len(t, usage, len(queries)+2)
 }
 
 func TestDeviceAgentEffort(t *testing.T) {
@@ -732,7 +910,7 @@ func TestDeviceAgentOutput(t *testing.T) {
 				w.WriteHeader(tc.status)
 				io.WriteString(w, tc.reply)
 			})
-			w := deviceRequest(h, 1, "POST", "", uuid.NewString(), `{"model":"gpt-5.4","stream":true}`)
+			w := deviceRequest(h, 1, "POST", "", uuid.NewString(), `{"model":"gpt-5.4","stream":true,"messages":[{"role":"user","content":"你好"}]}`)
 			require.Equal(t, tc.status, w.Code)
 			if tc.status == 429 {
 				require.Equal(t, "7", w.Header().Get("Retry-After"))
@@ -773,7 +951,7 @@ func TestDeviceAgentStream(t *testing.T) {
 	router.POST("/", func(c *gin.Context) { c.Set("user_id", uint(1)); h.Completions(c) })
 	proxy := httptest.NewServer(router)
 	defer proxy.Close()
-	req, err := http.NewRequest("POST", proxy.URL, strings.NewReader(`{"model":"gpt-5.4","stream":true,"stream_options":{"other":true,"include_usage":false}}`))
+	req, err := http.NewRequest("POST", proxy.URL, strings.NewReader(`{"model":"gpt-5.4","stream":true,"messages":[{"role":"user","content":"你好"}],"stream_options":{"other":true,"include_usage":false}}`))
 	require.NoError(t, err)
 	req.Header.Set("X-Agent-Task-Id", uuid.NewString())
 	resp, err := proxy.Client().Do(req)

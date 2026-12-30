@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
-import 'package:shenliyuan/app_bootstrap.dart' show androidNavigationBarBuilder;
 import 'package:shenliyuan/models/user.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/providers/edu_provider.dart';
@@ -24,6 +23,7 @@ import 'package:shenliyuan/services/root_page_state_service.dart';
 import 'package:shenliyuan/utils/app_navigator.dart';
 import 'package:shenliyuan/widgets/bottom_nav.dart';
 import 'package:shenliyuan/widgets/liquid_bottom_nav.dart';
+import 'package:shenliyuan/widgets/system_navigation_region.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'helpers/golden_viewport.dart';
 
@@ -229,14 +229,14 @@ void main() {
     await page.themeProvider.setBackgroundImage('morenbeijing.jpeg');
     await tester.pumpAndSettle();
 
-    void expectTransparentNavigation(String label) {
+    void expectTransparentNavigation(String label,
+        {Brightness icons = Brightness.dark}) {
       final style = SystemChrome.latestStyle!;
       expect(style.systemNavigationBarColor, Colors.transparent, reason: label);
       expect(style.systemNavigationBarDividerColor, Colors.transparent,
           reason: label);
       expect(style.systemNavigationBarContrastEnforced, isFalse, reason: label);
-      expect(style.systemNavigationBarIconBrightness, Brightness.dark,
-          reason: label);
+      expect(style.systemNavigationBarIconBrightness, icons, reason: label);
     }
 
     expectTransparentNavigation('首页');
@@ -253,6 +253,13 @@ void main() {
           reason: '点击「$label」后应切到 Tab $expectedIndex');
       expectTransparentNavigation(label);
     }
+
+    final dispatcher = tester.platformDispatcher;
+    addTearDown(dispatcher.clearPlatformBrightnessTestValue);
+    dispatcher.platformBrightnessTestValue = Brightness.dark;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expectTransparentNavigation('首页切换深色', icons: Brightness.light);
 
     await _disposeHome(tester, page);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
@@ -488,8 +495,8 @@ Future<_HomeTestPage> _pumpHome(
           value: updateCoordinator),
     ],
     child: MaterialApp(
-      // 透明手势区由正式入口覆盖在导航器上方，测试需保留同一绘制层。
-      builder: androidNavigationBarBuilder,
+      darkTheme: ThemeData.dark(),
+      builder: (context, child) => SystemNavigationRegion(child: child!),
       navigatorObservers: [appRouteObserver],
       home: HomeScreen(
         initialTab: initialTab,

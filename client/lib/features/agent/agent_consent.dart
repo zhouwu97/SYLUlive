@@ -30,14 +30,17 @@ const schoolSources = {
 
 const _data = {
   'history': ('这段对话中的历史资料', '接着上次的结果回答，含已查到的个人资料和问答'),
-  'get_laundry_status': ('已绑定楼栋的洗衣机状态', '查看最近共享的空闲机位'),
+  'get_laundry_status': ('洗衣信息', '查看楼层、机位、共享状态、可用程序与价格或本人的洗衣进度'),
+  'get_dryer_status': ('吹风机信息', '核对胖乖登录状态，确认扫码后查看设备位置、机位、状态和价格。设备码不发给模型'),
+  'get_water_status': ('本楼热水设备', '查看登记的位置、机位与使用入口'),
+  'get_lottery_status': ('校园抽奖信息', '查看本期奖品、开奖时间和你是否参加'),
   'get_schedule': ('课表', '查看课程时间和地点'),
   'find_free_slots': ('课表、考试和个人日历', '算出可用的空闲时间'),
   'get_exams': ('考试安排', '核对考试时间与考场'),
   'get_grades': ('成绩', '查询课程成绩'),
   'calculate_academics': ('成绩', '计算绩点和学分'),
   'check_graduation_requirements': ('学分与第二课堂记录', '核对毕业要求'),
-  'get_erke': ('第二课堂记录', '查询活动记录和积分'),
+  'get_erke': ('第二课堂记录', '核对各项学分、完成进度和参加过的活动'),
   'get_physical_tests': ('体测成绩', '查看体测项目与成绩'),
   'get_personal_calendar': ('个人日历', '查询日程安排')
 };
@@ -126,25 +129,23 @@ class ConsentCard extends StatelessWidget {
               else
                 const AgentFact(Icons.send_rounded, '内容经本站转发给模型',
                     note: '本站代理不保存对话正文'),
-              const SizedBox(height: 8),
+              const SizedBox(height: 16),
               option(PermissionChoice.once, '仅此一次'),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               option(PermissionChoice.conversation, '本次对话都允许', muted: true),
-              const SizedBox(height: 8),
-              Row(spacing: 8, children: [
-                Expanded(
-                    child: option(PermissionChoice.deny, '不允许', muted: true)),
-                Expanded(
-                    child: option(PermissionChoice.always, '始终允许', muted: true))
-              ]),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
+              AgentActionPair(
+                option(PermissionChoice.deny, '不允许', muted: true),
+                option(PermissionChoice.always, '始终允许', muted: true),
+              ),
+              const SizedBox(height: 16),
               Text(
-                  '选“本次对话”或“始终允许”，会附上学院、专业和年级，并可使用已开启的相关记忆与历史资料。\n'
+                  '选“本次对话”或“始终允许”，助手也能按需查询课表、成绩、二课、体测、日程、抽奖和宿舍设备，使用已开启的记忆及历史资料。\n'
                   '在左侧栏的“资料授权”中可撤销始终允许。\n'
                   '“本次对话”离开页面即失效。不允许时只用公开信息回答。',
                   style: TextStyle(
-                      fontSize: 12,
-                      height: 1.5,
+                      fontSize: 13,
+                      height: 1.6,
                       color:
                           appContentSecondaryColor(context, t.textSecondary)))
             ])));

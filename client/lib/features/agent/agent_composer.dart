@@ -45,6 +45,9 @@ class AgentComposer extends StatelessWidget {
       required this.focus,
       required this.photos,
       required this.file,
+      this.editColumns,
+      this.messages,
+      this.onChanged,
       required this.remove,
       required this.menu,
       required this.toggleMenu,
@@ -59,6 +62,9 @@ class AgentComposer extends StatelessWidget {
   final FocusNode focus;
   final List<AgentPhoto> photos;
   final AgentFile? file;
+  final VoidCallback? editColumns;
+  final ScrollController? messages;
+  final ValueChanged<String>? onChanged;
   final ValueChanged<int> remove;
   final bool menu, picking;
   final VoidCallback toggleMenu;
@@ -94,8 +100,8 @@ class AgentComposer extends StatelessWidget {
         ]);
     return SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.only(left: 12),
-        child: Row(children: [
+        padding: const EdgeInsets.only(left: 12, bottom: 6),
+        child: Row(spacing: 4, children: [
           for (final (i, image) in photos.indexed)
             tile(
                 i,
@@ -106,7 +112,15 @@ class AgentComposer extends StatelessWidget {
                     errorBuilder: (_, __, ___) => const SizedBox.square(
                         dimension: 58,
                         child: Icon(Icons.broken_image_outlined)))),
-          if (file case final f?) tile(photos.length, AgentFileTile(f))
+          if (file case final f?)
+            tile(
+                photos.length,
+                editColumns == null
+                    ? AgentFileTile(f)
+                    : AiPressable(
+                        tooltip: '修改所选列',
+                        onTap: enabled ? editColumns : null,
+                        child: AgentFileTile(f, editable: true)))
         ]));
   }
 
@@ -160,11 +174,21 @@ class AgentComposer extends StatelessWidget {
                                 alignment: AlignmentDirectional.centerStart,
                                 child: TextField(
                                   controller: input,
+                                  onChanged: onChanged,
                                   focusNode: focus,
                                   enabled: enabled,
                                   minLines: 1,
                                   // 附件占用两行输入空间，长文在输入框内滚动。
-                                  maxLines: expanded ? (attached ? 2 : 4) : 1,
+                                  maxLines: expanded
+                                      ? (attached ||
+                                              keyboard &&
+                                                  MediaQuery.textScalerOf(
+                                                              context)
+                                                          .scale(16) >
+                                                      21
+                                          ? 2
+                                          : 4)
+                                      : 1,
                                   textInputAction: TextInputAction.newline,
                                   onTap: menu
                                       ? toggleMenu
@@ -173,8 +197,7 @@ class AgentComposer extends StatelessWidget {
                                           : null,
                                   style: style,
                                   decoration: InputDecoration.collapsed(
-                                    hintText:
-                                        picking ? '正在读取附件…' : '问课表、通知，或发张图',
+                                    hintText: picking ? '正在读取附件…' : '输入问题',
                                     hintStyle:
                                         style.copyWith(color: t.textTertiary),
                                   ).copyWith(filled: false, hintMaxLines: 1),
@@ -226,27 +249,50 @@ class AgentComposer extends StatelessWidget {
                                       : null,
                                 ),
                               ),
-                              IconButton(
-                                tooltip: stop == null ? '发送' : '停止',
-                                onPressed: stop ?? (ready ? send : null),
-                                constraints: const BoxConstraints.tightFor(
-                                    width: 44, height: 44),
-                                padding: EdgeInsets.zero,
-                                icon: CircleAvatar(
-                                  radius: 18,
-                                  backgroundColor: active
-                                      ? t.primaryFill
-                                      : t.textPrimary.withValues(alpha: .08),
-                                  child: stop == null
-                                      ? AgentIcon(AgentIcons.up,
-                                          size: 20,
-                                          color: active
-                                              ? t.onPrimaryFill
-                                              : t.textTertiary)
-                                      : Icon(Icons.stop_rounded,
-                                          size: 21, color: t.onPrimaryFill),
-                                ),
-                              ),
+                              ListenableBuilder(
+                                  listenable: messages ?? input,
+                                  builder: (context, sendButton) {
+                                    final scroll = messages;
+                                    if (expanded ||
+                                        !enabled ||
+                                        scroll == null ||
+                                        !scroll.hasClients ||
+                                        !scroll.position.hasContentDimensions ||
+                                        scroll.position.extentAfter <
+                                            scroll.position.viewportDimension *
+                                                .6) {
+                                      return sendButton!;
+                                    }
+                                    return IconButton.filledTonal(
+                                      tooltip: '回到最新消息',
+                                      icon: const Icon(
+                                          Icons.arrow_downward_rounded),
+                                      onPressed: () => scroll.jumpTo(
+                                          scroll.position.maxScrollExtent),
+                                    );
+                                  },
+                                  child: IconButton(
+                                    tooltip: stop == null ? '发送' : '停止',
+                                    onPressed: stop ?? (ready ? send : null),
+                                    constraints: const BoxConstraints.tightFor(
+                                        width: 44, height: 44),
+                                    padding: EdgeInsets.zero,
+                                    icon: CircleAvatar(
+                                      radius: 18,
+                                      backgroundColor: active
+                                          ? t.primaryFill
+                                          : t.textPrimary
+                                              .withValues(alpha: .08),
+                                      child: stop == null
+                                          ? AgentIcon(AgentIcons.up,
+                                              size: 20,
+                                              color: active
+                                                  ? t.onPrimaryFill
+                                                  : t.textTertiary)
+                                          : Icon(Icons.stop_rounded,
+                                              size: 21, color: t.onPrimaryFill),
+                                    ),
+                                  )),
                             ]),
                           ),
                         ]),
@@ -286,9 +332,11 @@ class AgentComposer extends StatelessWidget {
 
 /// 一份文件附件，输入框和已发送的提问共用。
 class AgentFileTile extends StatelessWidget {
-  const AgentFileTile(this.file, {super.key, this.width = 214});
+  const AgentFileTile(this.file,
+      {super.key, this.width = 214, this.editable = false});
   final AgentFile file;
   final double width;
+  final bool editable;
 
   @override
   Widget build(BuildContext context) {
@@ -319,6 +367,7 @@ class AgentFileTile extends StatelessWidget {
           child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 4,
               children: [
                 Text(file.name,
                     maxLines: 1,
@@ -334,7 +383,10 @@ class AgentFileTile extends StatelessWidget {
                     style: TextStyle(
                         fontSize: 12,
                         height: 1.35,
-                        color: file.readable ? t.textSecondary : t.error))
+                        color: file.readable ? t.textSecondary : t.error)),
+                if (editable)
+                  Text('修改所选列',
+                      style: TextStyle(fontSize: 13, color: t.primary))
               ]),
         ),
       ]),

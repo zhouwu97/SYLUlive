@@ -112,6 +112,8 @@ void main() {
       await tester.pumpAndSettle();
       final calendar =
           find.byKey(const ValueKey('theme-service-icon-calendar'));
+      expect(find.byTooltip('扫一扫'),
+          platform == AppPlatform.web ? findsNothing : findsOneWidget);
       if (platform == AppPlatform.web) {
         expect(find.text('宿舍设备'), findsNothing);
         expect(find.text('校历'), findsOneWidget);

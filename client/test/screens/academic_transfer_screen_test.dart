@@ -13,7 +13,9 @@ import 'package:provider/provider.dart';
 import 'package:shenliyuan/features/academic/domain/academic_provider.dart';
 import 'package:shenliyuan/features/academic_transfer/academic_transfer_payload.dart';
 import 'package:shenliyuan/features/academic_transfer/academic_transfer_service.dart';
+import 'package:shenliyuan/features/dorm_devices/laundry_scan.dart';
 import 'package:shenliyuan/models/user.dart';
+import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/providers/course_schedule_provider.dart';
 import 'package:shenliyuan/screens/academic_transfer/academic_transfer_screen.dart';
@@ -66,6 +68,7 @@ class _Camera extends MobileScannerPlatform {
   Future<void> stop() async {
     stopCount++;
   }
+
   @override
   Future<void> dispose() async {}
 
@@ -90,6 +93,8 @@ class _Camera extends MobileScannerPlatform {
 
 class _Auth extends ChangeNotifier implements AuthProvider {
   _Auth(this.user);
+  @override
+  late final Dio dio;
   @override
   User? user;
   @override
@@ -324,7 +329,7 @@ void main() {
     await _mount(tester, _Server(), _Loader(_bundle),
         camera: true, renderKey: key);
     expect(find.text('没有相机权限'), findsOneWidget);
-    expect(find.text('对准电脑网页上的二维码'), findsNothing);
+    expect(find.text('支持洗衣机、吹风机和课表同步码'), findsNothing);
     await _capture(tester, key, 'permission-denied');
     await tester.tap(find.byTooltip('粘贴同步链接'));
     await tester.pumpAndSettle();
@@ -332,7 +337,7 @@ void main() {
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(find.text('没有相机权限'), findsOneWidget);
-    expect(find.text('对准电脑网页上的二维码'), findsNothing);
+    expect(find.text('支持洗衣机、吹风机和课表同步码'), findsNothing);
     expect(camera.startCount, 1);
     expect(camera.stopCount, 0);
     await tester.pumpWidget(const SizedBox());
@@ -365,7 +370,7 @@ void main() {
     expect(camera.startCount, 1);
     expect(camera.stopCount, 0);
     expect(find.text('没有相机权限'), findsOneWidget);
-    expect(find.text('对准电脑网页上的二维码'), findsNothing);
+    expect(find.text('支持洗衣机、吹风机和课表同步码'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
   });
@@ -396,7 +401,7 @@ void main() {
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(camera.startCount, 3);
-    expect(find.text('对准电脑网页上的二维码'), findsOneWidget);
+    expect(find.text('支持洗衣机、吹风机和课表同步码'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
@@ -421,6 +426,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('已连接到网页'), findsOneWidget);
     expect(server.requests.where((r) => r.path.endsWith('/claim')).length, 1);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('洗衣入口识别网页码，只领取一次，不交给设备查询，也不自动上传', (tester) async {
+    AppPreferencesStore.setMockInitialValues({});
+    final previous = MobileScannerPlatform.instance;
+    final camera = _Camera();
+    MobileScannerPlatform.instance = camera;
+    final server = _Server();
+    final auth = _Auth(
+        User(id: 7, studentId: '', nickname: '测试', createdAt: DateTime(2026)))
+      ..dio = server.dio();
+    addTearDown(() async {
+      MobileScannerPlatform.instance = previous;
+      await camera.frames.close();
+      auth.dispose();
+    });
+    await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: auth),
+          ChangeNotifierProvider<CourseScheduleProvider>.value(
+              value: _Schedule()),
+        ],
+        child: GoldenTestApp(
+            home: Builder(
+                builder: (context) => Scaffold(
+                    body: TextButton(
+                        onPressed: () => scanDevice(context),
+                        child: const Text('扫码洗衣')))))));
+    await tester.tap(find.text('扫码洗衣'));
+    await tester.pumpAndSettle();
+    const raw =
+        'https://sylulive.online/web/app-scan#v=1&s=$_session&k=$_webPublic';
+    camera.detect(raw, inWindow: true);
+    camera.detect(raw, inWindow: true);
+    await tester.pumpAndSettle();
+    expect(server.requests.single.path, endsWith('/claim'));
+    expect(find.textContaining('手机上还没有可同步的资料'), findsOneWidget);
+    expect(find.byType(MobileScanner), findsNothing);
+    expect(server.uploaded, isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
   });
@@ -473,9 +519,9 @@ void main() {
     });
     final server = _Server();
     await _mount(tester, server, _Loader(_bundle), camera: true);
-    final message = find.textContaining('这不是网页课表的同步二维码');
+    final message = find.textContaining('暂不支持这个二维码');
     for (var attempt = 0; attempt < 2; attempt++) {
-      await tester.tap(find.byTooltip('从相册识别'));
+      await tester.tap(find.byTooltip('相册'));
       await tester.pumpAndSettle();
       expect(message, findsOneWidget);
       final view =
@@ -486,11 +532,12 @@ void main() {
     expect(server.requests, isEmpty);
     camera.galleryCapture = const BarcodeCapture(barcodes: [
       Barcode(
-        rawValue: 'https://sylulive.online/web/app-scan#v=1&s=$_session&k=$_webPublic',
+        rawValue:
+            'https://sylulive.online/web/app-scan#v=1&s=$_session&k=$_webPublic',
         format: BarcodeFormat.qrCode,
       ),
     ]);
-    await tester.tap(find.byTooltip('从相册识别'));
+    await tester.tap(find.byTooltip('相册'));
     await tester.pumpAndSettle();
     expect(find.text('已连接到网页'), findsOneWidget);
     expect(server.requests.where((r) => r.path.endsWith('/claim')).length, 1);

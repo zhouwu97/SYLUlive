@@ -56,7 +56,7 @@ type DeviceAgent struct {
 	db       *gorm.DB
 	cfg      *config.Config
 	defaults DeviceConfig
-	skills   *template.Template
+	prompts  *template.Template
 	client   *http.Client
 }
 
@@ -79,15 +79,20 @@ func NewDeviceAgent(db *gorm.DB, cfg *config.Config, examImportReady bool) *Devi
 	if !cfg.CampusCatsEnabled {
 		delete(d.Tools, "search_campus_cats")
 	}
-	skills := template.New("skills")
+	prompts := template.New("prompts")
+	for name, description := range d.Tools {
+		if strings.Contains(description, "{{") {
+			template.Must(prompts.New(name).Parse(description))
+		}
+	}
 	for _, skill := range d.Skills {
-		template.Must(skills.New(skill.ID).Parse(skill.Body))
+		template.Must(prompts.New(skill.ID).Parse(skill.Body))
 	}
 	d.Model = cfg.AIChatModel
 	d.MaxReasoningEffort = MaxDeviceReasoningEffort
 	d.Budget.MaxCalls = cfg.AIAgentTaskMaxCalls
 	d.Budget.MaxRounds = min(d.Budget.MaxRounds, d.Budget.MaxCalls)
-	return &DeviceAgent{db: db, cfg: cfg, defaults: d, skills: skills, client: &http.Client{
+	return &DeviceAgent{db: db, cfg: cfg, defaults: d, prompts: prompts, client: &http.Client{
 		Transport:     &http.Transport{DialContext: (&net.Dialer{Timeout: 15 * time.Second}).DialContext, TLSHandshakeTimeout: 15 * time.Second},
 		Timeout:       180 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -157,11 +162,20 @@ func (a *DeviceAgent) Config(ctx context.Context, userID uint, version string, t
 			d.Tools[name] = description
 		}
 	}
-	// 不同客户端共用配置，技能正文只引用本次协商成功的工具。
+	// 旧版工具名相同但不支持参数，说明与技能只引用本次协商的能力。
+	for name := range d.Tools {
+		if prompt := a.prompts.Lookup(name); prompt != nil {
+			var text strings.Builder
+			if err := prompt.Execute(&text, d.Tools); err != nil {
+				return DeviceConfig{}, err
+			}
+			d.Tools[name] = text.String()
+		}
+	}
 	d.Skills = make([]DeviceSkill, 0, len(a.defaults.Skills))
 	for _, skill := range a.defaults.Skills {
 		var body strings.Builder
-		if err := a.skills.ExecuteTemplate(&body, skill.ID, d.Tools); err != nil {
+		if err := a.prompts.ExecuteTemplate(&body, skill.ID, d.Tools); err != nil {
 			return DeviceConfig{}, err
 		}
 		if body.Len() > 0 {

@@ -139,6 +139,12 @@
                 <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.sltheme" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".ScanShortcutActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
         <activity-alias
             android:name=".LauncherDefaultStatic"
             android:targetActivity=".MainActivity"
@@ -150,6 +156,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity-alias>
         <activity-alias
             android:name=".LauncherDefault"
@@ -162,6 +169,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity-alias>
         <receiver
             android:name=".LauncherIconUpdateReceiver"

@@ -9,11 +9,13 @@ import '../../providers/auth_provider.dart';
 import '../../services/app_update_coordinator.dart';
 import '../../services/request_id.dart';
 import 'agent_api.dart';
+import 'agent_figures.dart';
 import 'agent_memory.dart';
 import 'agent_skills.dart';
 import 'agent_tools.dart';
 
 const agentEffortKey = 'device_agent_effort';
+const agentVisualizationKey = 'device_agent_visualization';
 
 class AgentEndpoint implements AiEndpoint {
   AgentEndpoint(this.token, this.model, this.version);
@@ -58,6 +60,10 @@ class AgentProblem implements Exception {
         'agent_not_allowed',
         'login_required'
       }.contains(code);
+  bool get admissionDenied =>
+      hidden ||
+      code == 'agent_edu_required' ||
+      code == 'agent_version_required';
   String get message => switch (code) {
         'agent_edu_required' => '绑定教务后即可使用校园助手',
         'agent_version_required' => '请更新 App 后使用校园助手',
@@ -117,10 +123,44 @@ class AgentConfig {
 class AgentConfigRepository {
   AgentConfigRepository(this.auth)
       : user = auth.user!.id,
-        epoch = auth.accountSessionEpoch;
+        epoch = auth.accountSessionEpoch {
+    if (_verifiedCaches.contains(user)) _admittedAt = _revision;
+  }
   late final version = AppVersionHeaders.load();
   final AuthProvider auth;
   final int user, epoch;
+
+  // 校园页和互动复习可以并发取配置。明确拒绝后，较早发出的请求不能恢复准入。
+  static final _revocations = <int, int>{};
+  // 删除与覆盖都失败时，冷启动无法辨别旧值。本次启动在线核准并保存后才能离线读。
+  static final _verifiedCaches = <int>{};
+  int get _revision => _revocations[user] ?? 0;
+  int? _admittedAt;
+  bool get revoked => _admittedAt != _revision;
+
+  Future<bool> _persist(Future<bool> Function() write) async {
+    try {
+      return await write();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> revoke() async {
+    if (!current) return;
+    final revision = _revocations[user] = _revision + 1;
+    _verifiedCaches.remove(user);
+    final prefs = await AppPreferencesStore.getInstance();
+    if (!current) return;
+    if (!await _persist(() => prefs.remove(key)) &&
+        current &&
+        revision == _revision &&
+        !_verifiedCaches.contains(user)) {
+      // 部分平台删除失败仍可覆盖，空值在下次启动时也不能作为配置使用。
+      await _persist(() => prefs.setString(key, ''));
+    }
+  }
+
   bool get current =>
       auth.isLoggedIn &&
       auth.user?.id == user &&
@@ -135,29 +175,41 @@ class AgentConfigRepository {
   }
 
   Future<AgentConfig> load() async {
+    final startedAt = _revision;
+    void check() {
+      if (!current) throw const AgentProblem('login_required');
+      if (startedAt != _revision) {
+        throw const AgentProblem('agent_not_allowed');
+      }
+    }
+
     final prefs = await AppPreferencesStore.getInstance();
     final client = await version;
-    if (!current) throw const AgentProblem('login_required');
+    check();
     try {
       final response = await auth.dio.get<Data>('/ai/agent/config',
           queryParameters: {
             'client_version': client.versionName,
-            'tools': agentToolNames.join(',')
+            'tools': [...agentToolNames, 'file_stats', 'file_table'].join(',')
           },
           options: Options(extra: {
             'expectedAuthSessionEpoch': epoch,
             'expectedAuthUserId': user
           }));
-      if (!current) throw const AgentProblem('login_required');
+      check();
       final data = response.data!;
       final config = AgentConfig(data);
-      await prefs.setString(key, jsonEncode(data));
+      final saved =
+          await _persist(() => prefs.setString(key, jsonEncode(data)));
+      check();
+      if (saved) _verifiedCaches.add(user);
+      _admittedAt = startedAt;
       return config;
     } on DioException catch (e) {
       final res = e.response;
-      if (!current) throw const AgentProblem('login_required');
+      check();
       if (res != null && res.statusCode! < 500) {
-        await prefs.remove(key);
+        await revoke();
         final data = res.data;
         throw AgentProblem(res.statusCode == 401
             ? 'login_required'
@@ -165,8 +217,12 @@ class AgentConfigRepository {
                 ? data['code'] ?? 'unknown'
                 : 'unknown');
       }
-      final cached = prefs.getString(key);
-      if (cached != null) return AgentConfig(jsonDecode(cached));
+      if (!revoked && _verifiedCaches.contains(user)) {
+        final cached = prefs.getString(key);
+        if (cached != null && cached.isNotEmpty) {
+          return AgentConfig(jsonDecode(cached));
+        }
+      }
       throw const AgentProblem('offline');
     }
   }
@@ -181,6 +237,7 @@ Future<Completion> requestAgentModel(
     String? effort,
     void Function(Completion) update,
     {void Function()? checkAccess,
+    bool visualization = true,
     ModelAdapter? adapter}) async {
   final api = endpoint is AgentApi ? endpoint : null;
   final answer = await exchange.chat(
@@ -194,8 +251,12 @@ Future<Completion> requestAgentModel(
       checkAccess: checkAccess,
       maxBytes: api == null ? 8 << 20 : null,
       maxTokens: api?.output,
-      safeDraft: (text) => splitMemory(text, streaming: true).$1 == text,
+      safeDraft: (text) =>
+          splitMemory(text, streaming: true).$1 == text &&
+          (visualization ||
+              plainAgentReply(text, streaming: true) == text.trim()),
       update: (partial) {
+        checkAccess?.call();
         api?.checkReply(partial);
         update(partial);
       },
@@ -207,5 +268,9 @@ Future<Completion> requestAgentModel(
         }
       });
   api?.checkReply(answer, complete: true);
+  if (!visualization && answer.calls.isNotEmpty) {
+    answer.text = plainAgentReply(answer.text);
+    answer.reasoning = plainAgentReply(answer.reasoning);
+  }
   return answer;
 }

@@ -49,6 +49,15 @@ class PenguinSession extends ChangeNotifier {
   Future<void>? _loadingFuture;
 
   bool get active => !_disposed && isCurrent();
+
+  // 平台返回的显示名有可能回显凭据，调用者不需要获取令牌。
+  String redactCredential(String text) {
+    final token = _token;
+    if (token == null || token.isEmpty) return text;
+    return text.replaceAll(
+        RegExp(RegExp.escape(token), caseSensitive: false), '…');
+  }
+
   bool get loading => _loading;
   bool get ready => _loaded || _loadError != null;
   bool get signedIn => _api != null;
@@ -205,11 +214,15 @@ class PenguinSession extends ChangeNotifier {
       throw const PenguinFailure('胖乖生活返回的登录信息不完整',
           kind: PenguinFailureKind.invalidResponse);
     }
-    if (login['forcedBind'] == true) {
-      throw const PenguinFailure('这个号要先在胖乖生活 App 里绑定手机');
-    }
+    // 平台要求关联时，即使同时返回令牌也不能作为已绑定账号登录。
+    const unlinked = PenguinFailure(
+      '仅支持已绑定微信或支付宝的胖乖生活账号，请换用已绑定账号的手机号。',
+      kind: PenguinFailureKind.binding,
+      code: 'bindRequired',
+    );
+    if (login['forcedBind'] == true) throw unlinked;
     final token = login['token'];
-    if (token is! String || token.isEmpty || token.length > 512) {
+    if (token is! String || token.trim().isEmpty || token.length > 512) {
       throw const PenguinFailure('胖乖生活返回的登录信息不完整',
           kind: PenguinFailureKind.invalidResponse);
     }
@@ -220,10 +233,29 @@ class PenguinSession extends ChangeNotifier {
       throw const PenguinFailure('胖乖生活返回的账号信息不完整',
           kind: PenguinFailureKind.invalidResponse);
     }
+    if (info['forcedBind'] == true) throw unlinked;
+    if (login['forcedBind'] != false && info['forcedBind'] != false) {
+      throw const PenguinFailure(
+        '无法确认胖乖生活账号的绑定状态，请核对手机号后重试。',
+        kind: PenguinFailureKind.binding,
+        code: 'bindUnknown',
+      );
+    }
+    final maskedPhone = '${phone.substring(0, 3)}****${phone.substring(7)}';
+    final boundPhone = info['phone']?.toString().trim();
+    if (boundPhone != null) {
+      final number = boundPhone
+          .replaceAll(RegExp(r'[ -]'), '')
+          .replaceFirst(RegExp(r'^\+86'), '');
+      if (number != phone && number != maskedPhone) {
+        throw const PenguinFailure('胖乖生活返回的手机号不一致，请核对号码后重试',
+            kind: PenguinFailureKind.binding, code: 'phoneMismatch');
+      }
+    }
     final rawName = info['userName'];
     final name = rawName is String ? rawName.trim() : '';
     final profile = PenguinProfile(
-      maskedPhone: '${phone.substring(0, 3)}****${phone.substring(7)}',
+      maskedPhone: maskedPhone,
       name: name.length > 80 ? '' : name,
     );
     try {

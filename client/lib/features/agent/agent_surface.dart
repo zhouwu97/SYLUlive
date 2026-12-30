@@ -14,6 +14,16 @@ import '../../widgets/motion/loading_motion.dart';
 import 'agent_icon.dart';
 import 'agent_motion.dart';
 
+// 中英文正文都使用项目自带的数学字体补足取整符号等字形。
+const agentSymbolFonts = [
+  'NotoSansCJKsc',
+  'packages/flutter_math_fork/KaTeX_Main',
+  'packages/flutter_math_fork/KaTeX_AMS',
+  'Noto Sans Math',
+  'Segoe UI Symbol',
+  'Apple Symbols',
+];
+
 /// 助手页固定用黑白底色和黑色主按钮，不跟随壁纸与主题包，强调色仍取应用主色。
 ThemeData agentTheme(BuildContext context) {
   final theme = Theme.of(context);
@@ -52,8 +62,9 @@ ButtonStyle agentButton(BuildContext context, {bool muted = false}) {
     backgroundColor:
         muted ? t.textPrimary.withValues(alpha: .08) : t.primaryFill,
     foregroundColor: muted ? t.textPrimary : t.onPrimaryFill,
+    visualDensity: VisualDensity.standard,
     minimumSize: const Size(0, 46),
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
     shape: const StadiumBorder(),
     elevation: 0,
     textStyle: Theme.of(context)
@@ -61,6 +72,30 @@ ButtonStyle agentButton(BuildContext context, {bool muted = false}) {
         .labelLarge
         ?.copyWith(fontSize: 15.5, height: 1.25, fontWeight: FontWeight.w600),
   );
+}
+
+/// 同组操作等宽，放大字号后整行换位，避免按钮文字被挤成一字一行。
+class AgentActionPair extends StatelessWidget {
+  const AgentActionPair(this.left, this.right,
+      {super.key, this.labelChars = 4});
+  final Widget left, right;
+  final int labelChars;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final width =
+            MediaQuery.textScalerOf(context).scale(15.5) * labelChars + 36;
+        if (box.maxWidth < width * 2 + 10) {
+          return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 10,
+              children: [left, right]);
+        }
+        return Row(spacing: 10, children: [
+          Expanded(child: left),
+          Expanded(child: right),
+        ]);
+      });
 }
 
 /// 对话里的卡片，细描边，不加阴影。
@@ -174,7 +209,7 @@ class AgentAskTitle extends StatelessWidget {
               height: 1.4,
               fontWeight: FontWeight.w600,
               color: t.textPrimary)),
-      const SizedBox(height: 2),
+      const SizedBox(height: 6),
       Text(note,
           style: TextStyle(
               fontSize: 14.5,
@@ -196,7 +231,7 @@ class AgentFact extends StatelessWidget {
     final t = AppThemeTokens.of(context);
     final secondary = appContentSecondaryColor(context, t.textSecondary);
     return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
+        padding: const EdgeInsets.symmetric(vertical: 7),
         child: Row(children: [
           Icon(icon, size: 20, color: secondary),
           const SizedBox(width: 12),
@@ -207,10 +242,12 @@ class AgentFact extends StatelessWidget {
                 Text(text,
                     style: TextStyle(
                         fontSize: 14.5, height: 1.4, color: t.textPrimary)),
-                if (note != null)
+                if (note != null) ...[
+                  const SizedBox(height: 3),
                   Text(note!,
                       style: TextStyle(
-                          fontSize: 12.5, height: 1.45, color: secondary))
+                          fontSize: 13, height: 1.45, color: secondary))
+                ],
               ]))
         ]));
   }
@@ -242,6 +279,104 @@ class AgentNoteLine extends StatelessWidget {
                     TextStyle(fontSize: 13.5, height: 1.45, color: textColor))),
         if (trailing != null) ...[const SizedBox(width: 8), trailing!]
       ]));
+}
+
+/// 进入子页面后继续沿用对话的底色、图标和系统栏，避免继承外层的壁纸。
+class AgentPageTheme extends StatelessWidget {
+  const AgentPageTheme({super.key, required this.builder});
+  final WidgetBuilder builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = agentTheme(context);
+    return Theme(
+      data: theme,
+      child: AppSolidSurfaceScope(
+        child: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: theme.appBarTheme.systemOverlayStyle ??
+              (theme.brightness == Brightness.dark
+                  ? SystemUiOverlayStyle.light
+                  : SystemUiOverlayStyle.dark),
+          child: Builder(builder: builder),
+        ),
+      ),
+    );
+  }
+}
+
+class AgentToolbar extends StatelessWidget implements PreferredSizeWidget {
+  const AgentToolbar({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.leading,
+    this.trailing,
+    this.height = 60,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget? leading, trailing;
+  final double height;
+
+  static double twoLineHeight(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(33).clamp(46.0, 68.0) + 16;
+
+  @override
+  Size get preferredSize => Size.fromHeight(height);
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppThemeTokens.of(context);
+    Widget capsule(Widget child) =>
+        Center(widthFactor: 1, child: AgentGlass(child: child));
+    return SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: NavigationToolbar(
+          middleSpacing: 6,
+          leading: capsule(leading ??
+              GlassCapsuleButton(
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                icon: AgentIcon(AgentIcons.back, color: t.textPrimary),
+                onPressed: () => Navigator.maybePop(context),
+              )),
+          middle: AgentGlass(
+            height: null,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 44),
+              padding: EdgeInsets.symmetric(
+                  horizontal: subtitle == null ? 16 : 10, vertical: 3),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Semantics(
+                    header: true,
+                    child: Text(title,
+                        maxLines: 1,
+                        style: TextStyle(
+                            fontSize: 15,
+                            height: 1.25,
+                            fontWeight: FontWeight.w600,
+                            color: t.textPrimary)),
+                  ),
+                  if (subtitle case final sub?)
+                    Text(sub,
+                        maxLines: 1,
+                        style: TextStyle(
+                            fontSize: 11,
+                            height: 1.25,
+                            color: t.textSecondary)),
+                ]),
+              ),
+            ),
+          ),
+          trailing: trailing == null ? null : capsule(trailing!),
+        ),
+      ),
+    );
+  }
 }
 
 typedef AgentSidebarBuilder = Widget Function(
@@ -316,7 +451,7 @@ class _AgentLayoutState extends State<AgentLayout>
     v < -300 || v <= 300 && drawer.value < .5 ? close() : _move(1);
   }
 
-  Widget _bar(BuildContext context, Color page) {
+  AgentToolbar _bar(BuildContext context, double height) {
     final t = AppThemeTokens.of(context);
     Widget button(String tip, AgentIcons icon, VoidCallback? tap) =>
         GlassCapsuleButton(
@@ -324,88 +459,40 @@ class _AgentLayoutState extends State<AgentLayout>
             onPressed: tap,
             icon: AgentIcon(icon,
                 color: tap == null ? t.textDisabled : t.textPrimary));
-    return DecoratedBox(
-      decoration: BoxDecoration(
-          gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              stops: const [.6, 1],
-              colors: [page, page.withValues(alpha: 0)])),
-      child: SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: NavigationToolbar(
-            middleSpacing: 6,
-            leading: Center(
-                widthFactor: 1,
-                child: AgentGlass(
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  button(MaterialLocalizations.of(context).backButtonTooltip,
-                      AgentIcons.back, () => Navigator.maybePop(context)),
-                  button('对话列表', AgentIcons.menu,
-                      widget.sidebar == null ? null : show),
-                ]))),
-            middle: AgentGlass(
-              height: null,
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 44),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-                child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(widget.temporary ? '临时对话' : '校园助手',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontSize: 15,
-                              height: 1.25,
-                              fontWeight: FontWeight.w600,
-                              color: t.textPrimary)),
-                      Text(widget.quota,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontSize: 11,
-                              height: 1.25,
-                              color: t.textSecondary)),
-                    ]),
-              ),
-            ),
-            trailing: Center(
-                widthFactor: 1,
-                child: AgentGlass(
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  button('新对话', AgentIcons.edit, widget.onClear),
-                  button('更多', AgentIcons.more, widget.onMore),
-                ]))),
-          ),
-        ),
-      ),
+    return AgentToolbar(
+      title: widget.temporary ? '临时对话' : '校园助手',
+      subtitle: widget.quota,
+      height: height,
+      leading: Row(mainAxisSize: MainAxisSize.min, children: [
+        button(MaterialLocalizations.of(context).backButtonTooltip,
+            AgentIcons.back, () => Navigator.maybePop(context)),
+        button('对话列表', AgentIcons.menu, widget.sidebar == null ? null : show),
+      ]),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        button('新对话', AgentIcons.edit, widget.onClear),
+        button('更多', AgentIcons.more, widget.onMore),
+      ]),
     );
   }
 
   Widget _page(BuildContext context) {
     final page = AppThemeTokens.of(context).background;
     final media = MediaQuery.of(context);
-    const bar = 60.0;
+    final bar = AgentToolbar.twoLineHeight(context);
     final space =
         media.size.height - media.viewInsets.bottom - media.padding.top - bar;
     return Scaffold(
       backgroundColor: page,
-      extendBody: true,
-      extendBodyBehindAppBar: true,
-      appBar: PreferredSize(
-          preferredSize: const Size.fromHeight(bar),
-          child: _bar(context, page)),
+      appBar: _bar(context, bar),
       body: SafeArea(
         top: false,
         bottom: false,
         child: Builder(
             builder: (context) => Stack(fit: StackFit.expand, children: [
-                  widget.content,
+                  Center(
+                      child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 760),
+                          child: SizedBox.expand(child: widget.content))),
                   if (widget.menu case final menu?) ...[
                     GestureDetector(
                         behavior: HitTestBehavior.opaque,
@@ -414,7 +501,7 @@ class _AgentLayoutState extends State<AgentLayout>
                       left: 12,
                       right: 12,
                       top: MediaQuery.paddingOf(context).top,
-                      bottom: MediaQuery.paddingOf(context).bottom - 6,
+                      bottom: 0,
                       child: Align(
                         alignment: widget.menuAt,
                         child: ContentReveal(
@@ -431,7 +518,7 @@ class _AgentLayoutState extends State<AgentLayout>
                   ],
                 ])),
       ),
-      // 正文从输入框后面滑过去，键盘弹出时整块上移。
+      // 消息和授权卡共用可见区域，输入框、标题栏不覆盖滚动目标。
       bottomNavigationBar: Padding(
         padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
         child: ConstrainedBox(
@@ -448,7 +535,10 @@ class _AgentLayoutState extends State<AgentLayout>
                       end: Alignment.bottomCenter,
                       stops: const [0, .2],
                       colors: [page.withValues(alpha: 0), page])),
-              child: widget.composer,
+              child: Center(
+                  child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 760),
+                      child: widget.composer)),
             ),
           ),
         ),
@@ -465,68 +555,60 @@ class _AgentLayoutState extends State<AgentLayout>
         if (popped) return;
         open ? close() : widget.dismiss?.call();
       },
-      child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: theme.appBarTheme.systemOverlayStyle ??
-            (theme.brightness == Brightness.dark
-                ? SystemUiOverlayStyle.light
-                : SystemUiOverlayStyle.dark),
-        child: ColoredBox(
-          color: theme.scaffoldBackgroundColor,
-          child: Stack(fit: StackFit.expand, children: [
-            if (open && sidebar != null)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: AnimatedBuilder(
-                    animation: drawer,
-                    child: SizedBox(
-                        width: width,
-                        child: GestureDetector(
-                            onHorizontalDragUpdate: _drag,
-                            onHorizontalDragEnd: _release,
-                            child: sidebar(close))),
-                    builder: (_, child) => FractionalTranslation(
-                        translation: Offset((drawer.value - 1) * .3, 0),
-                        child: Opacity(opacity: drawer.value, child: child))),
-              ),
-            AnimatedBuilder(
-              key: const ValueKey('page'),
-              animation: drawer,
-              child: ExcludeFocus(
-                  excluding: open,
-                  child: ExcludeSemantics(
-                      excluding: open, child: Builder(builder: _page))),
-              builder: (context, child) => Transform.translate(
-                offset: Offset(width * drawer.value, 0),
-                child: ClipRRect(
-                  clipBehavior: open ? Clip.antiAlias : Clip.none,
-                  borderRadius: BorderRadius.horizontal(
-                      left: Radius.circular(40 * drawer.value)),
-                  child: Stack(fit: StackFit.expand, children: [
-                    child!,
-                    if (open)
-                      Semantics(
-                        button: true,
-                        label: '关闭对话列表',
-                        child: GestureDetector(
-                            onTap: close,
-                            onHorizontalDragUpdate: _drag,
-                            onHorizontalDragEnd: _release,
-                            child: ColoredBox(
-                                color: Colors.black
-                                    .withValues(alpha: .12 * drawer.value))),
-                      ),
-                  ]),
-                ),
+      child: ColoredBox(
+        color: theme.scaffoldBackgroundColor,
+        child: Stack(fit: StackFit.expand, children: [
+          if (open && sidebar != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: AnimatedBuilder(
+                  animation: drawer,
+                  child: SizedBox(
+                      width: width,
+                      child: GestureDetector(
+                          onHorizontalDragUpdate: _drag,
+                          onHorizontalDragEnd: _release,
+                          child: sidebar(close))),
+                  builder: (_, child) => FractionalTranslation(
+                      translation: Offset((drawer.value - 1) * .3, 0),
+                      child: Opacity(opacity: drawer.value, child: child))),
+            ),
+          AnimatedBuilder(
+            key: const ValueKey('page'),
+            animation: drawer,
+            child: ExcludeFocus(
+                excluding: open,
+                child: ExcludeSemantics(
+                    excluding: open, child: Builder(builder: _page))),
+            builder: (context, child) => Transform.translate(
+              offset: Offset(width * drawer.value, 0),
+              child: ClipRRect(
+                clipBehavior: open ? Clip.antiAlias : Clip.none,
+                borderRadius: BorderRadius.horizontal(
+                    left: Radius.circular(40 * drawer.value)),
+                child: Stack(fit: StackFit.expand, children: [
+                  child!,
+                  if (open)
+                    Semantics(
+                      button: true,
+                      label: '关闭对话列表',
+                      child: GestureDetector(
+                          onTap: close,
+                          onHorizontalDragUpdate: _drag,
+                          onHorizontalDragEnd: _release,
+                          child: ColoredBox(
+                              color: Colors.black
+                                  .withValues(alpha: .12 * drawer.value))),
+                    ),
+                ]),
               ),
             ),
-          ]),
-        ),
+          ),
+        ]),
       ),
     );
   }
 
   @override
-  Widget build(BuildContext context) => Theme(
-      data: agentTheme(context),
-      child: AppSolidSurfaceScope(child: Builder(builder: _frame)));
+  Widget build(BuildContext context) => AgentPageTheme(builder: _frame);
 }

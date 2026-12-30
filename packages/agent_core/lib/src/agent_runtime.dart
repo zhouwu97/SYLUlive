@@ -22,8 +22,24 @@ sealed class AgentTool {
 }
 
 final class ReadTool extends AgentTool {
-  const ReadTool(super.schema, super.label, this.execute, {super.textFallback});
+  const ReadTool(
+    super.schema,
+    super.label,
+    this.execute, {
+    super.textFallback,
+    this.reuseWithinRun = false,
+    this.canReuse,
+    this.reuseFor = defaultReuseFor,
+    this.sourceAge,
+  });
   final FutureOr<String> Function(Data) execute;
+  final bool reuseWithinRun;
+  final bool Function()? canReuse;
+  // 实际时长包含等用户确认的时间，不能使用暂停过的请求预算计时。
+  static const defaultReuseFor = Duration(seconds: 20);
+  final Duration reuseFor;
+  // 在同一份来源上更换查询条件，不能给衍生结果重新计算完整有效期。
+  final Duration Function()? sourceAge;
 }
 
 final class WriteTool extends AgentTool {
@@ -78,6 +94,79 @@ Data toolSchema(
 };
 
 String toolError(String message) => jsonEncode({'error': message});
+
+// 状态提示、来源和查询时间本身不能证明读到了新的业务数据。
+const _readMetadata = {
+  'status',
+  'partial',
+  'refresh_error',
+  'action',
+  'ok',
+  'requires_confirmation',
+  'source',
+  'sources',
+  'queried_at',
+  'synced_at',
+  'scope',
+};
+
+bool _hasFact(Object? value) => switch (value) {
+  null => false,
+  String s => s.trim().isNotEmpty,
+  List items => items.any(_hasFact),
+  Map fields => fields.values.any(_hasFact),
+  _ => true,
+};
+
+// 只检查宿主工具实际使用的 JSON Schema 子集，错误仅引用声明中的字段名。
+String? _inputError(Object? value, Map spec, [String key = '参数']) {
+  final invalid = '$key 的类型或取值不正确，请按工具说明修正';
+  if (spec['enum'] case List choices when !choices.contains(value))
+    return invalid;
+  switch (spec['type']) {
+    case 'object':
+      if (value is! Data) return invalid;
+      final properties = spec['properties'] as Map? ?? const {};
+      for (final field in spec['required'] ?? const []) {
+        if (value[field] == null) return '缺少必填参数 $field，请补齐后重试';
+      }
+      for (final field in value.keys) {
+        if (!properties.containsKey(field)) {
+          if (spec['additionalProperties'] == false) return '请移除未声明的额外参数后重试';
+          continue;
+        }
+        final error = _inputError(value[field], properties[field], field);
+        if (error != null) return error;
+      }
+    case 'array':
+      if (value is! List ||
+          value.length < (spec['minItems'] ?? 0) ||
+          value.length > (spec['maxItems'] ?? double.infinity))
+        return invalid;
+      if (spec['items'] case Map items) {
+        for (final v in value) {
+          final error = _inputError(v, items, key);
+          if (error != null) return error;
+        }
+      }
+    case 'string':
+      if (value is! String ||
+          value.trim().length < (spec['minLength'] ?? 0) ||
+          value.length > (spec['maxLength'] ?? double.infinity))
+        return invalid;
+    case 'integer':
+    case 'number':
+      if (value is! num ||
+          !value.isFinite ||
+          spec['type'] == 'integer' && value is! int ||
+          value < (spec['minimum'] ?? double.negativeInfinity) ||
+          value > (spec['maximum'] ?? double.infinity))
+        return invalid;
+    case 'boolean':
+      if (value is! bool) return invalid;
+  }
+  return null;
+}
 
 /// 宿主确认可以回传给模型的修正说明，不包含异常原文或本机记录。
 class ToolInputException implements Exception {
@@ -151,7 +240,9 @@ class AgentRuntime {
     final limits = budget ?? AgentBudget();
     final mutations = <String>{};
     final blocked = <String>{};
-    final observations = <String, String>{};
+    final observations = <String, ({String value, Duration at})>{};
+    final partialFacts = <int>{};
+    final age = Stopwatch()..start();
     var processed = 0, round = 0, failedRounds = 0;
     var fallback = false, hasObservation = false;
     // 参数对象的键顺序不影响操作身份，数组顺序则必须保留。
@@ -201,6 +292,9 @@ class AgentRuntime {
               _checkActive();
               // 提案构造期间参数或前置资料不完整时，允许修正后再次尝试。
               mutations.add(request);
+              // 确认超时也可能已经写入，不能继续使用操作前的结果。
+              observations.clear();
+              partialFacts.clear();
               awaitingReceipt = true;
               tool.preview(proposal);
               hasObservation = true;
@@ -216,9 +310,33 @@ class AgentRuntime {
                 'type': proposal.type,
               });
             }
-            final value = await limits.withinTool(
-              () => (tool as ReadTool).execute(args),
-            );
+            final read = tool as ReadTool;
+            final request = jsonEncode([tool.name, canonical(args)]);
+            // 每次命中仍经过授权和限额检查。重复查询不能延长有效期，
+            // 不能产生一条新的来源记录，也不能重置无进展轮次。
+            final previous = observations.remove(request);
+            if (read.reuseWithinRun &&
+                previous != null &&
+                (read.canReuse?.call() ?? true) &&
+                age.elapsed - previous.at < read.reuseFor) {
+              observations[request] = previous;
+              // 大结果仍在本次请求历史中，避免重复占用整个窗口。
+              if (utf8.encode(previous.value).length > 1024) {
+                onStage('已查询相同条件');
+                return jsonEncode({
+                  'already_queried': true,
+                  'reminder': '本次提问已查过相同条件，请使用上方对应结果。',
+                });
+              }
+              final cached = jsonDecode(previous.value);
+              onStage('已复用本轮查询结果');
+              return jsonEncode({
+                if (cached is Data) ...cached else 'result': cached,
+                'reused': true,
+                'reminder': '本次提问已查过相同条件，沿用原查询时间和来源。',
+              });
+            }
+            final value = await limits.withinTool(() => read.execute(args));
             _checkActive();
             final data = jsonDecode(value);
             if (data is Map && data['requires_confirmation'] == true) {
@@ -232,12 +350,34 @@ class AgentRuntime {
               return toolError('结果格式无效，不能据此声称已完成');
             } else {
               label = tool.label;
-              hasObservation = true;
               onTool(label);
-              final request = jsonEncode([tool.name, canonical(args)]);
-              final previous = observations[request];
-              observations[request] = value;
-              if (previous == value) {
+              if (data is Data &&
+                  (data['status'] != null ||
+                      data['refresh_error'] != null ||
+                      data['partial'] != null)) {
+                final facts = Map.of(data)
+                  ..removeWhere(
+                    (key, field) =>
+                        _readMetadata.contains(key) || !_hasFact(field),
+                  );
+                // 部分结果每次都重查，只在本任务中用摘要识别重复事实。
+                if (facts.isNotEmpty &&
+                    partialFacts.add(
+                      Object.hash(request, jsonEncode(canonical(facts))),
+                    )) {
+                  hasObservation = true;
+                }
+              } else {
+                hasObservation = true;
+                // 后续授权不能把先前仅允许单次读取的结果变成缓存。
+                if (read.canReuse?.call() ?? true) {
+                  observations[request] = (
+                    value: value,
+                    at: age.elapsed - (read.sourceAge?.call() ?? Duration.zero),
+                  );
+                }
+              }
+              if (previous?.value == value) {
                 return jsonEncode({
                   if (data is Data) ...data else 'result': data,
                   'reminder': '结果与上次相同，请换个办法或用已有资料回答。',
@@ -291,15 +431,8 @@ class AgentRuntime {
         if (raw is String && raw.length > 32768) return reject('参数过长');
         final args = raw is String ? jsonDecode(raw) : raw;
         if (args is Data) {
-          for (final key in tool.inputSchema['required'] ?? const []) {
-            if (args[key] == null) return reject('缺少必填参数 $key，请补齐后重试');
-          }
-          if (tool is WriteTool &&
-              args.keys.any(
-                (k) => !tool.inputSchema['properties'].containsKey(k),
-              )) {
-            return reject('请移除未声明的额外参数后重试');
-          }
+          final error = _inputError(args, tool.inputSchema);
+          if (error != null) return reject(error);
           return lc.AgentAction(id: id, tool: name, toolInput: args);
         }
       } on FormatException {
@@ -384,7 +517,12 @@ class AgentRuntime {
         if (id is! String || id.isEmpty || !ids.add(id)) {
           throw const AiEndpointException('工具调用编号不合法');
         }
-        actions.add(action(id, f['name'], f['arguments']));
+        final next = action(id, f['name'], f['arguments']);
+        if (next.tool == refused) {
+          // 拒绝的参数中可能带有凭据，保留配对 ID 和纠错原因即可。
+          call['function'] = {'name': refused, 'arguments': '{}'};
+        }
+        actions.add(next);
       }
       if (query != null) {
         actions.add(
@@ -393,9 +531,14 @@ class AgentRuntime {
       }
       history.add({
         'role': 'assistant',
-        'content': answer.text,
+        'content': fallback || actions.any((a) => a.tool == refused)
+            ? ''
+            : answer.text,
         if (calls.isNotEmpty) 'tool_calls': calls.toList(),
-        if (answer.reasoning.isNotEmpty) 'reasoning_content': answer.reasoning,
+        if (answer.reasoning.isNotEmpty &&
+            !fallback &&
+            actions.every((a) => a.tool != refused))
+          'reasoning_content': answer.reasoning,
       });
       return actions;
     }

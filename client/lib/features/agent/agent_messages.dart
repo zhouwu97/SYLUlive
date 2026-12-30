@@ -12,6 +12,7 @@ import '../../utils/app_feedback.dart';
 import '../../utils/app_navigation.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/motion/loading_motion.dart';
+import '../dorm_devices/dorm_devices_screen.dart';
 import 'agent_answer.dart';
 import 'agent_composer.dart' show AgentFileTile;
 import 'agent_icon.dart';
@@ -24,19 +25,27 @@ import 'agent_store.dart';
 import 'agent_surface.dart';
 import 'agent_tools.dart';
 import 'agent_turn.dart';
+import 'figure/blocks.dart';
+import 'lesson.dart';
 
 class AgentMessages extends StatelessWidget {
   const AgentMessages(this.turn,
       {super.key,
+      this.consentKey,
+      this.prompts = const [],
       required this.retry,
       required this.edit,
       required this.ask,
+      this.onStudy,
       required this.registry,
       required this.undo,
       required this.onResult});
   final AgentTurn turn;
+  final Key? consentKey;
+  final List<String> prompts;
   final VoidCallback? retry, edit;
   final ValueChanged<String>? ask;
+  final void Function(String, StudyIntent)? onStudy;
   final ProposalRegistry registry;
   final ValueChanged<Remembered> undo;
   final ValueChanged<String> onResult;
@@ -44,11 +53,8 @@ class AgentMessages extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = AppThemeTokens.of(context);
-    final prompts = turn.done && turn.error == null
-        ? followUps(
-            turn.steps.where((s) => s.success == true).map((e) => e.name))
-        : const <String>[];
-    final progress = AgentProgress(turn, answer: _answer(context));
+    final progress =
+        AgentProgress(turn, key: consentKey, answer: _answer(context));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       ContentReveal(child: _question(context)),
       ContentReveal(
@@ -68,7 +74,8 @@ class AgentMessages extends StatelessWidget {
                         style: OutlinedButton.styleFrom(
                             foregroundColor: t.textPrimary,
                             side: BorderSide(color: t.divider),
-                            minimumSize: const Size(0, 36),
+                            visualDensity: VisualDensity.standard,
+                            minimumSize: const Size(0, 42),
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 15, vertical: 6),
                             shape: const StadiumBorder(),
@@ -77,7 +84,7 @@ class AgentMessages extends StatelessWidget {
                                 .labelLarge
                                 ?.copyWith(
                                     fontSize: 14, fontWeight: FontWeight.w500)),
-                        child: Text(prompt))
+                        child: Text(prompt, textAlign: TextAlign.center))
                 ]))),
       const SizedBox(height: 18)
     ]);
@@ -146,7 +153,11 @@ class AgentMessages extends StatelessWidget {
             size: 18, color: tap == null ? t.textDisabled : secondary));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (turn.answer.isNotEmpty)
-        AgentAnswer(turn.answer, streaming: !turn.done),
+        AgentAnswer(turn.answer,
+            streaming: !turn.done,
+            images: [for (final photo in turn.photos) photo.bytes],
+            onAsk: turn.done ? ask : null,
+            onStudy: turn.done ? onStudy : null),
       for (final proposal in turn.proposals)
         AgentProposalCard(
             key: ObjectKey(proposal),
@@ -171,18 +182,16 @@ class AgentMessages extends StatelessWidget {
         for (final name in turn.notices) _SyncNotice(name),
         for (final change in turn.remembered)
           RememberedLine(change, undo: () => undo(change)),
+        if (turn.sourceNotes.isNotEmpty)
+          Text(turn.sourceNotes.values.join('\n'),
+              style: TextStyle(fontSize: 13, height: 1.5, color: secondary)),
         Row(children: [
           action('复制', AgentIcons.copy, () async {
-            await Clipboard.setData(ClipboardData(text: turn.answer));
+            await Clipboard.setData(
+                ClipboardData(text: copyAgentAnswer(turn.answer)));
             if (context.mounted) AppFeedback.success('已复制回答', context: context);
           }),
           if (turn.receipts.isEmpty) action('重新回答', AgentIcons.retry, retry),
-          if (turn.sourceNotes.isNotEmpty)
-            Expanded(
-                child: Text(turn.sourceNotes.values.join('\n'),
-                    textAlign: TextAlign.end,
-                    style: TextStyle(
-                        fontSize: 12, height: 1.45, color: secondary)))
         ])
       ]
     ]);
@@ -198,9 +207,6 @@ class _Failure extends StatelessWidget {
     final t = AppThemeTokens.of(context);
     final stopped = error == '已停止';
     final secondary = appContentSecondaryColor(context, t.textSecondary);
-    const compact = ButtonStyle(
-        minimumSize: WidgetStatePropertyAll(Size(0, 38)),
-        tapTargetSize: MaterialTapTargetSize.padded);
     return AgentPanel(
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Icon(stopped ? Icons.stop_circle_outlined : Icons.cloud_off_outlined,
@@ -209,24 +215,26 @@ class _Failure extends StatelessWidget {
       Expanded(
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(stopped ? '已停止回答' : '没能连上校园助手',
+        Text(stopped ? '已停止回答' : '本次回答未完成',
             style: TextStyle(
                 fontSize: 16,
                 height: 1.4,
                 fontWeight: FontWeight.w600,
                 color: t.textPrimary)),
-        if (!stopped)
+        if (!stopped) ...[
+          const SizedBox(height: 6),
           Text(error,
-              style: TextStyle(fontSize: 13.5, height: 1.5, color: secondary)),
-        const SizedBox(height: 8),
-        Wrap(spacing: 8, children: [
+              style: TextStyle(fontSize: 14, height: 1.5, color: secondary)),
+        ],
+        const SizedBox(height: 16),
+        Wrap(spacing: 10, runSpacing: 10, children: [
           FilledButton(
               onPressed: retry,
-              style: compact.merge(agentButton(context)),
+              style: agentButton(context),
               child: const Text('重试')),
           FilledButton(
               onPressed: edit,
-              style: compact.merge(agentButton(context, muted: true)),
+              style: agentButton(context, muted: true),
               child: const Text('编辑后重发'))
         ])
       ]))
@@ -250,8 +258,9 @@ class _SyncNotice extends StatelessWidget {
         context,
         MaterialPageRoute(
             builder: (_) => switch (name) {
+                  '宿舍设备' => const DormDevicesScreen(),
                   '考试安排' => const ExamScheduleScreen(),
-                  '第二课堂' => const ErkeScoreScreen(),
+                  '第二课堂' || '二课分' => const ErkeScoreScreen(),
                   _ => const EduGradeScreen()
                 }));
   }
@@ -259,15 +268,21 @@ class _SyncNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = AppThemeTokens.of(context);
+    if (name == '宿舍设备') {
+      return TextButton.icon(
+          onPressed: () => open(context),
+          icon: const Icon(Icons.open_in_new_rounded, size: 18),
+          label: const Text('打开宿舍设备'));
+    }
     return AiPressable(
         onTap: () => open(context),
         child: AgentNoteLine(
             icon: Icons.warning_amber_rounded,
             iconColor: t.warning,
-            text: '$name未同步，结果可能有遗漏',
+            text: name == '二课分' ? '打开二课分核对学年和活动' : '$name未同步，结果不完整',
             textColor: t.warning,
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              Text('去同步',
+              Text(name == '二课分' ? '查看' : '去同步',
                   style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w600,

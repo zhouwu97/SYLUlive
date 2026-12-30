@@ -2,7 +2,6 @@ import 'package:shenliyuan/theme/app_theme_tokens.dart';
 import '../widgets/glass_capsule.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
-import 'dart:convert';
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
@@ -306,6 +305,12 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
     } catch (_) {}
   }
 
+  void _showRefreshFailure(String year) {
+    if (_isCurrent && year == _currentYear && !_passwordSaveFailed) {
+      AppFeedback.warning('体测成绩未更新，请重试', context: context);
+    }
+  }
+
   Future<void> _fetchYear(String year) async {
     if (!_isCurrent || _userId == null) {
       _debugLog('获取成绩失败: _userId 为空！');
@@ -337,30 +342,17 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
 
       if (!_isCurrent) return;
       if (resp.statusCode == 200) {
-        var data = resp.data;
-        if (data is String) {
-          try {
-            data = jsonDecode(data);
-          } catch (_) {}
-        }
-        if (data is Map && data['data'] is Map) {
-          final inner = data['data'] as Map;
-          final totalGrade = inner['total_grade']?.toString() ?? '';
-          final totalScore = (inner['total_score'] ?? 0).toDouble();
-          final list = inner['data_arr'];
-          final scores = (list is List)
-              ? list
-                  .map(
-                    (e) => _GymScoreItem.fromJson(e as Map<String, dynamic>),
-                  )
-                  .toList()
-              : <_GymScoreItem>[];
+        final data = PhysicalDataSyncService.decodeScores(resp.data);
+        if (data != null) {
+          final scores = data.rows
+              .map((e) => _GymScoreItem.fromJson(e as Map<String, dynamic>))
+              .toList();
 
           _debugLog('成功解析到成绩数据，长度: ${scores.length}');
 
           final yearData = _YearData(
-            totalGrade: totalGrade,
-            totalScore: totalScore,
+            totalGrade: data.grade,
+            totalScore: data.total,
             scores: scores,
           );
           _yearData[year] = yearData;
@@ -369,10 +361,13 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
             AppFeedback.showSnackBar(context, '成绩已更新');
           }
         } else {
-          _debugLog('成绩查询返回的不是预期的 Map 或 data 字段不是 Map');
+          _showRefreshFailure(year);
         }
+      } else {
+        _showRefreshFailure(year);
       }
     } catch (e, st) {
+      _showRefreshFailure(year);
       _debugLog('获取成绩失败，发生异常: ${e.runtimeType}');
       if (kDebugMode) debugPrintStack(stackTrace: st);
     }
@@ -471,21 +466,11 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
                     ),
                   ),
                   _buildScoreListCard(scores, isDark, _displayMode),
-                ] else if (data != null)
+                ] else
                   Padding(
                     padding: const EdgeInsets.all(40),
                     child: Text(
-                      '暂无成绩数据',
-                      style: TextStyle(
-                        color: AppThemeTokens.of(context).textSecondary,
-                      ),
-                    ),
-                  )
-                else
-                  Padding(
-                    padding: const EdgeInsets.all(40),
-                    child: Text(
-                      '选择学年查看成绩',
+                      _loadingYear ? '正在读取体测成绩…' : '暂无成绩数据',
                       style: TextStyle(
                         color: AppThemeTokens.of(context).textSecondary,
                       ),

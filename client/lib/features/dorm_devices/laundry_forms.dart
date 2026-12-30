@@ -53,7 +53,7 @@ Future<void> connectUjing(BuildContext context, LaundryController model) =>
                 send: model.verification.sendCode,
                 bind: model.connect,
                 active: () => model.active,
-                onHelp: () => showSmsHelp(context),
+                help: ('收不到验证码？', () => showSmsHelp(context)),
                 privacy: Uri.parse(
                     'https://wx.zhinengxiyifang.cn/static/user-agreement/app2.0/privacy_policy_20220311.html'))),
         name: 'connect');
@@ -90,13 +90,15 @@ class ConnectAccount extends StatefulWidget {
       required this.send,
       required this.bind,
       this.active,
-      this.onHelp,
+      this.help,
+      this.loginAgreements,
       this.privacy});
   final String brand, note;
   final Future<void> Function(String phone) send;
   final Future<void> Function(String phone, String code) bind;
   final bool Function()? active;
-  final VoidCallback? onHelp;
+  final (String, VoidCallback)? help;
+  final ({Uri terms, Uri privacy})? loginAgreements;
   final Uri? privacy;
 
   @override
@@ -107,6 +109,7 @@ class _ConnectAccountState extends State<ConnectAccount> {
   final _phone = TextEditingController(), _code = TextEditingController();
   String? _progress;
   bool get _busy => _progress != null;
+  bool _accepted = false;
   String? _error;
   String? _sentTo;
   Timer? _countdown;
@@ -127,7 +130,11 @@ class _ConnectAccountState extends State<ConnectAccount> {
       return;
     }
     setState(() {
-      _progress = send ? '正在请求验证码…' : '绑定中…';
+      _progress = send
+          ? '正在请求验证码…'
+          : widget.loginAgreements == null
+              ? '绑定中…'
+              : '正在登录…';
       _error = null;
     });
     try {
@@ -150,6 +157,12 @@ class _ConnectAccountState extends State<ConnectAccount> {
     } on WaterFailure catch (e) {
       _error = e.message;
     } on PenguinFailure catch (e) {
+      if (!mounted || widget.active?.call() == false) return;
+      if (e.kind == PenguinFailureKind.binding) {
+        _code.clear();
+        _sentTo = null;
+        _accepted = false;
+      }
       _error = e.message;
     } finally {
       if (mounted) setState(() => _progress = null);
@@ -160,18 +173,22 @@ class _ConnectAccountState extends State<ConnectAccount> {
   Widget build(BuildContext context) {
     final t = AppThemeTokens.of(context);
     final compact = compactLaundry(context);
+    final login = widget.loginAgreements;
+    final title =
+        login == null ? '绑定 ${widget.brand} 账号' : '${widget.brand}手机号登录';
+    final enabled = !_busy && (login == null || _accepted);
     final send = LaundryLink(
         _seconds > 0
             ? '$_seconds 秒后重发'
             : _sentTo == null
                 ? '获取验证码'
                 : '重新发送',
-        _busy || _seconds > 0 ? null : () => _submit(send: true));
+        !enabled || _seconds > 0 ? null : () => _submit(send: true));
     final message = _error ??
         (_sentTo == null ? null : '已请求发送，请看尾号 ${_sentTo!.substring(7)} 的短信');
     return PopScope(
         canPop: !_busy,
-        child: LaundryPanelBody('绑定 ${widget.brand} 账号', widget.note, [
+        child: LaundryPanelBody(title, widget.note, [
           SettingsSection(children: [
             LaundryField('手机号',
                 controller: _phone,
@@ -181,12 +198,13 @@ class _ConnectAccountState extends State<ConnectAccount> {
                 hint: '11 位手机号',
                 onChanged: (_) => setState(() {
                       _error = null;
+                      _accepted = false;
                       _sentTo = null;
                       _code.clear();
                     })),
             LaundryField('验证码',
                 controller: _code,
-                enabled: !_busy,
+                enabled: !_busy && (login == null || _sentTo != null),
                 digits: true,
                 obscure: true,
                 hint: '短信里的数字',
@@ -194,6 +212,23 @@ class _ConnectAccountState extends State<ConnectAccount> {
                 onChanged: (_) => setState(() => _error = null)),
             if (compact) Center(child: send),
           ]),
+          if (login != null) ...[
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text('我确认该号码已绑定，并同意以下协议', style: laundryNote(context)),
+              value: _accepted,
+              onChanged:
+                  _busy ? null : (value) => setState(() => _accepted = value!),
+            ),
+            Wrap(alignment: WrapAlignment.center, children: [
+              LaundryLink('用户协议',
+                  _busy ? null : () => openUjing(context, link: login.terms)),
+              LaundryLink('个人信息保护政策',
+                  _busy ? null : () => openUjing(context, link: login.privacy)),
+            ]),
+            const SizedBox(height: 8),
+          ],
           if (message != null)
             Padding(
                 padding: const EdgeInsets.fromLTRB(6, 0, 6, 14),
@@ -215,13 +250,13 @@ class _ConnectAccountState extends State<ConnectAccount> {
                                   color: _error == null ? null : t.error)))),
                 ])),
           LaundryButton(
-              _progress ?? '绑定',
-              _busy || _sentTo != _phone.text || _code.text.isEmpty
+              _progress ?? (login == null ? '绑定' : '登录'),
+              !enabled || _sentTo != _phone.text || _code.text.isEmpty
                   ? null
                   : () => _submit(send: false)),
-          if (widget.onHelp case final help?)
+          if (widget.help case (final label, final help))
             LaundryLink(
-                '收不到验证码？',
+                label,
                 _busy
                     ? null
                     : () {

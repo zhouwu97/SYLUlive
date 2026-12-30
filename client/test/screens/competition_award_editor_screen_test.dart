@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shenliyuan/models/competition_award.dart';
@@ -34,6 +35,8 @@ class _EditorAdapter implements HttpClientAdapter {
     await for (final chunk in requestStream ?? const Stream.empty()) {
       bytes.addAll(chunk);
     }
+    // 证明材料是多段二进制请求，不按 JSON 解码。
+    if (options.path.endsWith('/evidence')) return handler(options, '');
     final body = utf8.decode(bytes);
     if (options.method == 'POST' &&
         options.path.endsWith('competition-awards')) {
@@ -88,7 +91,75 @@ Future<void> _fillRequired(WidgetTester tester) async {
   );
 }
 
+class _EvidencePicker extends FilePicker {
+  final result = Completer<FilePickerResult?>();
+  bool opened = false;
+
+  void finish() {
+    final bytes = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+    result.complete(FilePickerResult([
+      for (final name in ['a.png', 'b.png'])
+        PlatformFile(name: name, size: bytes.length, bytes: bytes),
+    ]));
+  }
+
+  @override
+  Future<FilePickerResult?> pickFiles({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Function(FilePickerStatus)? onFileLoading,
+    bool allowCompression = true,
+    int compressionQuality = 30,
+    bool allowMultiple = false,
+    bool withData = false,
+    bool withReadStream = false,
+    bool lockParentWindow = false,
+    bool readSequential = false,
+  }) {
+    opened = true;
+    return result.future;
+  }
+}
+
 void main() {
+  for (final uploading in [false, true]) {
+    final stage = uploading ? '首张正在上传' : '尚未选完图片';
+    testWidgets('关闭竞赛编辑页后不再处理证明材料 · $stage', (tester) async {
+      final picker = _EvidencePicker();
+      FilePicker.platform = picker;
+      final first = Completer<ResponseBody>();
+      var uploads = 0;
+      final adapter = _EditorAdapter((options, _) {
+        expect(options.path, '/user/competition-awards/evidence');
+        uploads++;
+        return first.future;
+      });
+      await tester.pumpWidget(_app(_dio(adapter)));
+      final button = find.byKey(const Key('competition-award-evidence'));
+      await tester.scrollUntilVisible(button, 300,
+          scrollable: find.byType(Scrollable).first);
+      await tester.tap(button);
+      await tester.pump();
+      expect(picker.opened, isTrue);
+      if (uploading) {
+        picker.finish();
+        for (var i = 0; i < 20 && uploads == 0; i++) {
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        expect(uploads, 1);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      if (!uploading) picker.finish();
+      first.complete(_jsonResponse({'evidence_file_id': 91}));
+      await tester.pumpAndSettle();
+      expect(uploads, uploading ? 1 : 0);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   test('证明材料使用专用私有上传接口且不读取公共文件字段', () {
     final source = File(
       'lib/screens/competition/competition_award_editor_screen.dart',

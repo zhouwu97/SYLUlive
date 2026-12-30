@@ -140,7 +140,7 @@ class _CompetitionAwardEditorScreenState
       allowMultiple: true,
       withData: true,
     );
-    if (result == null) return;
+    if (!mounted || result == null) return;
     final items = <_EvidencePreviewItem>[];
     for (final file in result.files.take(6 - _evidenceItems.length)) {
       if (file.bytes == null) continue;
@@ -155,6 +155,7 @@ class _CompetitionAwardEditorScreenState
     if (items.isEmpty) return;
     setState(() => _evidenceItems.addAll(items));
     for (final item in items) {
+      if (!mounted) return;
       await _uploadEvidenceItem(item);
     }
   }
@@ -199,10 +200,13 @@ class _CompetitionAwardEditorScreenState
     if (_coreLocked) return;
     final selected = await Navigator.of(context).push<CompetitionEvent>(
       MaterialPageRoute(
-        builder: (_) => _CompetitionEventPickerScreen(
-          repository: widget.repository,
-          initialEventId: _competitionEventId,
-          initialTitle: _titleController.text,
+        builder: competitionSessionBuilder(
+          widget.repository.accessSession,
+          (_) => _CompetitionEventPickerScreen(
+            repository: widget.repository,
+            initialEventId: _competitionEventId,
+            initialTitle: _titleController.text,
+          ),
         ),
       ),
     );
@@ -647,30 +651,34 @@ class _CompetitionAwardEditorScreenState
     showDialog<void>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: .92),
-      builder: (context) => Dialog.fullscreen(
-        backgroundColor: Colors.black,
-        child: Stack(
-          children: [
-            Center(
-              child: InteractiveViewer(
-                minScale: .8,
-                maxScale: 5,
-                child: Image.memory(bytes),
-              ),
-            ),
-            SafeArea(
-              child: Align(
-                alignment: Alignment.topRight,
-                child: IconButton(
-                  tooltip: '关闭预览',
-                  onPressed: () => Navigator.pop(context),
-                  color: Colors.white,
-                  icon: const Icon(Icons.close_rounded),
+      builder: competitionSessionBuilder(
+        widget.repository.accessSession,
+        (context) => Dialog.fullscreen(
+          backgroundColor: Colors.black,
+          child: Stack(
+            children: [
+              Center(
+                child: InteractiveViewer(
+                  minScale: .8,
+                  maxScale: 5,
+                  child: Image.memory(bytes),
                 ),
               ),
-            ),
-          ],
+              SafeArea(
+                child: Align(
+                  alignment: Alignment.topRight,
+                  child: IconButton(
+                    tooltip: '关闭预览',
+                    onPressed: () => Navigator.pop(context),
+                    color: Colors.white,
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
+        dialog: true,
       ),
     );
   }

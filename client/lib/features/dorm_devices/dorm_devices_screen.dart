@@ -32,7 +32,9 @@ import 'penguin_session.dart';
 import 'water_section.dart';
 
 class DormDevicesScreen extends StatelessWidget {
-  const DormDevicesScreen({super.key});
+  const DormDevicesScreen({super.key, this.scanned});
+
+  final (DormCode, int?)? scanned;
 
   static int? _account(AuthProvider? auth) {
     final user = auth?.user;
@@ -82,20 +84,23 @@ class DormDevicesScreen extends StatelessWidget {
           },
         ),
       ],
-      child: const DormDevicesPage(),
+      child: DormDevicesPage(
+          initialCode: scanned?.$2 == epoch ? scanned?.$1 : null),
     );
   }
 }
 
 class DormDevicesPage extends StatefulWidget {
-  const DormDevicesPage({super.key});
+  const DormDevicesPage({super.key, this.initialCode});
+  final DormCode? initialCode;
   @override
   State<DormDevicesPage> createState() => _DevicesPageState();
 }
 
 class _DevicesPageState extends State<DormDevicesPage>
     with WidgetsBindingObserver {
-  DormDevice _tab = DormDevice.washer;
+  late DormDevice _tab = widget.initialCode?.device ?? DormDevice.washer;
+  late DormCode? _pendingCode = widget.initialCode;
   bool _switching = false;
   bool _onlyFree = false;
   bool _background = false;
@@ -117,6 +122,27 @@ class _DevicesPageState extends State<DormDevicesPage>
     _navigator = Navigator.of(context);
     final admin = context.watch<AuthProvider?>()?.user?.isAdmin == true;
     context.read<LaundryController?>()?.watchReviews(admin);
+    final code = _pendingCode;
+    if (code == null) return;
+    final model = context.watch<LaundryController?>();
+    // 先恢复对应平台会话，避免把已绑定的设备当成访客扫码。
+    if (code.device == DormDevice.dryer) {
+      if (context.watch<PenguinSession?>()?.loading == true) return;
+    } else if (model == null ||
+        !model.ready ||
+        model.cleanupFailed ||
+        (code.brand == DormBrand.weimaqi && model.loadingDirectory)) {
+      return;
+    }
+    _pendingCode = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          model?.active == false ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      openScannedDevice(context, model, code);
+    });
   }
 
   @override

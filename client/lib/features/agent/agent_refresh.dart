@@ -6,10 +6,13 @@ class _SchoolReads {
   final AgentTools tools;
   final AgentBudget budget;
   final _refreshes = <String, Future<String?>>{};
+  final _prompted = <String>{};
   final _terms = <String, GradeCacheEntry>{};
   CreditRequirementCacheEntry? _credits;
   ErkeSnapshot? _erke;
-  Future<EduAcademicSituation?>? _situation;
+  ErkeRepository? _erkeRepo;
+  final _extraErkeYears = <String, Future<ErkeToolYear?>>{};
+  Future<({EduAcademicSituation? data, DateTime? cachedAt})>? _situation;
   String? _physicalYear;
   final _years = <String, Future<Data?>>{};
   Future<bool>? _login;
@@ -19,8 +22,7 @@ class _SchoolReads {
 
   String get student => tools.student;
   String get uid => tools.user.toString();
-  bool get active =>
-      tools.current() && !tools.cancel.isCancelled && budget.active;
+  bool get active => tools._canReadPersonal && budget.active;
 
   void _check() {
     if (!active) throw const AiEndpointException('会话已结束');
@@ -34,14 +36,38 @@ class _SchoolReads {
 
     final began = budget.elapsed;
     final sources = schoolSources[name]!;
-    final errors = await Future.wait([
-      for (final source in sources)
-        _refreshes.putIfAbsent(source, () => _refresh(source, progress))
-    ]);
+    final errors = await Future.wait(
+        [for (final source in sources) _snapshot(source, progress)]);
     _check();
     final result = await _result(name, args, errors, began);
     _check();
     return result;
+  }
+
+  // 成功后本轮使用同一份快照。失败只有在调用方再次明确查询时重试，
+  // 已询问登录的来源不能反复弹窗。
+  Future<String?> _snapshot(
+      String source, ValueChanged<String> progress) async {
+    final request =
+        _refreshes.putIfAbsent(source, () => _refresh(source, progress));
+    var keep = false;
+    try {
+      final error = await request;
+      // 衍生计算沿用已经交付的本机快照及其刷新错误，避免两种口径混算。
+      keep = error == null ||
+          _prompted.contains(source) ||
+          switch (source) {
+            'grades' => _terms.isNotEmpty,
+            'credit_requirements' => _credits != null,
+            'erke' => _erke != null,
+            _ => false,
+          };
+      return error;
+    } finally {
+      if (!keep && identical(_refreshes[source], request)) {
+        _refreshes.remove(source);
+      }
+    }
   }
 
   // 毕业要求同时读取两个系统。弹窗依次显示，等待用户不占用工具时限。
@@ -81,7 +107,7 @@ class _SchoolReads {
       await _cachedGrades();
     } else if (source == 'credit_requirements' && error != null) {
       _credits = await tools.edu.restoreCachedCreditRequirements();
-    } else if (source == 'erke') {
+    } else if (source == 'erke' && student.isNotEmpty) {
       final store = ErkeCacheStore(appUserId: uid, sourceAccountId: student);
       try {
         _erke = await store.loadSnapshot();
@@ -130,6 +156,7 @@ class _SchoolReads {
         return result;
       }
       prompted = true;
+      _prompted.add(source);
       progress('等待教务登录');
       if (!await _prompt(
           () => _academicLogin ??= tools.openAcademicLogin(student))) {
@@ -206,7 +233,7 @@ class _SchoolReads {
   }
 
   /// 官方绩点和在读、未通过门数。成绩没拉到时不再请求学校，只看本机缓存。
-  Future<EduAcademicSituation?> _loadSituation(
+  Future<({EduAcademicSituation? data, DateTime? cachedAt})> _loadSituation(
       bool live, Duration began) async {
     // 单个工具满 30 秒会中止整轮，成绩和官方绩点合计留在 27 秒内。
     final left = began + const Duration(seconds: 27) - budget.elapsed;
@@ -216,12 +243,13 @@ class _SchoolReads {
             .fetchAcademicSituation(forceRefresh: true)
             .timeout(left);
         _check();
-        if (result.success) return result.data;
+        if (result.success) return (data: result.data, cachedAt: null);
       } on TimeoutException {
         _check();
       }
     }
-    return (await tools.edu.restoreCachedAcademicSituation())?.data;
+    final cached = await tools.edu.restoreCachedAcademicSituation();
+    return (data: cached?.data, cachedAt: cached?.updatedAt);
   }
 
   Future<List<String>?> _savedPasswords(String target) async {
@@ -263,6 +291,7 @@ class _SchoolReads {
       if (failure.field == null) return '$label拉取失败';
     }
     _check();
+    _prompted.add(source);
     progress('等待$label登录');
     String? reason;
     final completed = await _prompt(() => tools.openSyncLogin(
@@ -327,7 +356,11 @@ class _SchoolReads {
             _ => SyncLoginError.failed,
           };
         }
-        if (current()) _physicalYear = result.year;
+        if (current()) {
+          _physicalYear = result.year;
+          // 同轮重查前读到的旧成绩或空记录不能作为刚同步的结果。
+          _years.remove(result.year);
+        }
       } finally {
         service.close();
       }
@@ -346,10 +379,21 @@ class _SchoolReads {
           ErkeFetchFailureCategory.unknown => SyncLoginError.failed,
         };
       }
+      if (current()) {
+        // 保留本轮已有登录，只有指定未缓存学年时才追加学校查询。
+        _erkeRepo = repo;
+        unawaited(tools.cancel.whenCancel.then((_) async {
+          repo.resetLiveSession();
+          vpn.dispose();
+          await cache.close();
+        }));
+      }
       return null;
     } finally {
-      vpn.dispose();
-      await cache.close();
+      if (_erkeRepo == null) {
+        vpn.dispose();
+        await cache.close();
+      }
     }
   }
 }

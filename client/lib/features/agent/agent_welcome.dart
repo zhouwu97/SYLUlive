@@ -3,13 +3,67 @@ import '../../models/campus_timeline.dart';
 import '../../providers/course_schedule_provider.dart';
 import '../../services/unified_timeline_service.dart';
 import '../../theme/app_theme_tokens.dart';
+import '../../widgets/app_action_sheet.dart';
 import 'agent_icon.dart';
 import 'agent_motion.dart';
+import 'agent_suggestions.dart';
 import 'agent_tools.dart';
 import 'agent_turn.dart';
+import 'figure/figure_view.dart';
+import '../../widgets/app_bottom_sheet.dart';
+
+Future<bool?> previewAgentChart(BuildContext context, {required bool canAsk}) =>
+    showAppModalBottomSheet<bool>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      glass: false,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(children: [
+                Expanded(
+                    child: Text('体验图解',
+                        style: Theme.of(ctx).textTheme.titleLarge)),
+                IconButton(
+                    tooltip: '关闭示例',
+                    onPressed: () => Navigator.pop(ctx),
+                    icon: const Icon(Icons.close_rounded))
+              ]),
+              const Text('这是本机示例，不读取个人资料，也不消耗提问次数。点柱子看读数，或切换到表格。'),
+              const SizedBox(height: 12),
+              const FigureView('''<card title="二课学分 · 示例数据">
+<chart type="bar" labels={["志愿服务","文体活动","思想成长"]} series={[{label:"已修",values:[1,3,2]},{label:"要求",values:[3,3,2]}]} unit="学分"/>
+</card>'''),
+              if (canAsk) ...[
+                const Text('想查看自己的学分？填入问题后可修改，发送时按现有授权查询。'),
+                const SizedBox(height: 12),
+                FilledButton(
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: const Text('填入二课问题')),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+
+const erkeChartQuestion = '二课各项学分还差多少？用柱状图对比已修学分和要求。';
 
 typedef AgentLesson = ({String when, String title, String location});
-typedef AgentOverview = ({String greeting, String summary, AgentLesson? next});
+typedef AgentOverview = ({
+  String greeting,
+  String summary,
+  AgentLesson? next,
+  DateTime now,
+  int? today,
+  int? tomorrow,
+});
 
 AgentOverview overview(DateTime now, List<CampusTimelineItem>? courses) {
   final greeting = switch (now.hour) {
@@ -19,7 +73,14 @@ AgentOverview overview(DateTime now, List<CampusTimelineItem>? courses) {
     _ => '晚上好'
   };
   if (courses == null) {
-    return (greeting: greeting, summary: '课表还没同步', next: null);
+    return (
+      greeting: greeting,
+      summary: '课表还没同步',
+      next: null,
+      now: now,
+      today: null,
+      tomorrow: null
+    );
   }
   final future = courses.where((e) => e.startAt.isAfter(now));
   final next = future.firstOrNull;
@@ -28,6 +89,9 @@ AgentOverview overview(DateTime now, List<CampusTimelineItem>? courses) {
   final count =
       future.where((e) => DateUtils.isSameDay(e.startAt, tomorrow)).length;
   return (
+    now: now,
+    today: today,
+    tomorrow: count,
     greeting: greeting,
     summary: today > 0
         ? '今天还有 $today 节课'
@@ -51,6 +115,9 @@ AgentOverview scheduleOverview(CourseScheduleProvider schedule) {
     return (
       greeting: overview(now, null).greeting,
       summary: '请按教务节次查看课表',
+      now: now,
+      today: null,
+      tomorrow: null,
       next: null
     );
   }
@@ -70,12 +137,22 @@ class AgentWelcome extends StatelessWidget {
       {super.key,
       required this.data,
       required this.onSelect,
+      this.tools,
+      this.recentChats = const [],
+      this.preview,
+      this.study,
+      this.visual = true,
       this.openDraft,
       this.pickNotice,
       this.temporary = false,
       this.showPrompts = true});
   final AgentOverview data;
   final ValueChanged<String>? onSelect;
+  final Map<String, String>? tools;
+  final Iterable<Map> recentChats;
+  final VoidCallback? preview;
+  final VoidCallback? study;
+  final bool visual;
   final VoidCallback? openDraft;
 
   /// 选一张考试通知截图，接口不支持导入时不显示。
@@ -95,45 +172,69 @@ class AgentWelcome extends StatelessWidget {
             child: Opacity(
                 opacity: tap == null && !plain ? .5 : 1,
                 child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 45),
-                    child: Row(children: [
-                      AgentIcon(icon,
-                          color: t.textPrimary.withValues(alpha: .8)),
-                      const SizedBox(width: 15),
-                      Expanded(
-                          child: Text(text,
-                              style: TextStyle(
-                                  fontSize: 16.5,
-                                  height: 1.35,
-                                  color: t.textPrimary)))
-                    ]))));
-    final ask = onSelect;
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Row(children: [
+                          AgentIcon(icon,
+                              color: t.textPrimary.withValues(alpha: .8)),
+                          const SizedBox(width: 15),
+                          Expanded(
+                              child: Text(text,
+                                  style: TextStyle(
+                                      fontSize: 16.5,
+                                      height: 1.35,
+                                      color: t.textPrimary)))
+                        ])))));
     final next = data.next;
     final small = TextStyle(fontSize: 13, height: 1.5, color: t.textSecondary);
-    final list = Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (temporary)
-            for (final (icon, text) in const [
-              (AgentIcons.clock, '不存进对话列表'),
-              (AgentIcons.bookmark, '不使用也不新增记忆'),
-              (AgentIcons.search, '只查询，不会替你添加任何内容')
-            ])
-              row(icon, text, null, plain: true)
-          else ...[
-            for (final (icon, text, prompt) in const [
-              (AgentIcons.clock, '明天什么时候有空', '明天什么时候有空？'),
-              (AgentIcons.bell, '最新的校园通知', '帮我查一下最新校园通知'),
-              (AgentIcons.trophy, '能报名的竞赛', '最近有哪些竞赛可以报名？')
-            ])
-              row(icon, text, ask == null ? null : () => ask(prompt)),
-            if (pickNotice != null)
-              row(AgentIcons.image, '识别考试通知截图', pickNotice),
-            if (openDraft != null)
-              row(AgentIcons.pencil, '继续编辑二手帖草稿', openDraft)
-          ]
+    Widget prompts(double space) {
+      if (temporary) {
+        return Column(children: [
+          for (final (icon, text) in const [
+            (AgentIcons.clock, '不存进对话列表'),
+            (AgentIcons.bookmark, '不使用也不新增记忆'),
+            (AgentIcons.search, '只查询，不会替你添加任何内容')
+          ])
+            row(icon, text, null, plain: true)
         ]);
+      }
+      final choices = welcomePrompts(
+          now: data.now,
+          today: data.today,
+          tomorrow: data.tomorrow,
+          chats: recentChats,
+          tools: tools,
+          fill: onSelect,
+          compact:
+              space < 520 || MediaQuery.textScalerOf(context).scale(16) > 20,
+          erkeQuestion: visual ? erkeChartQuestion : '二课各项学分还差多少？',
+          pickNotice: pickNotice,
+          openDraft: openDraft);
+      if (choices.visible.isEmpty) return const SizedBox.shrink();
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (choices.more.isNotEmpty)
+          Row(children: [
+            Expanded(child: Text('可以这样问', style: small)),
+            TextButton(
+              onPressed: () async {
+                final chosen = await showAppActionSheet<WelcomePrompt>(
+                    context: context,
+                    title: '更多问题',
+                    actions: [
+                      for (final item in choices.more)
+                        AppSheetAction(item, item.label),
+                    ]);
+                if (context.mounted) chosen?.choose();
+              },
+              child: const Text('更多问题'),
+            ),
+          ]),
+        for (final item in choices.visible)
+          row(item.icon, item.label, item.choose),
+      ]);
+    }
+
     final hero = Column(mainAxisSize: MainAxisSize.min, children: [
       Text(temporary ? '这次聊天不留记录' : '${data.greeting}，${data.summary}',
           textAlign: TextAlign.center,
@@ -165,11 +266,25 @@ class AgentWelcome extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: small)),
+      Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
+        if (study != null)
+          TextButton.icon(
+              onPressed: study,
+              icon: const Icon(Icons.school_outlined),
+              label: const Text('互动复习')),
+        if (preview != null)
+          TextButton.icon(
+            onPressed: preview,
+            icon: const Icon(Icons.bar_chart_rounded),
+            label: Text(visual ? '体验图解' : '可视化已关闭 · 去设置'),
+          ),
+      ]),
     ]);
     return LayoutBuilder(builder: (context, box) {
       final inset = MediaQuery.paddingOf(context);
       final space =
           (box.maxHeight - inset.vertical).clamp(0.0, double.infinity);
+      if (space < 150) return const SizedBox.shrink();
       return SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(24, inset.top, 24, inset.bottom),
           child: ConstrainedBox(
@@ -180,8 +295,8 @@ class AgentWelcome extends StatelessWidget {
                   children: [
                     const SizedBox(height: 16),
                     hero,
-                    // 键盘占去大半屏时只留问候。
-                    if (space < 380)
+                    // Scaffold 已从正文的 MediaQuery 中扣除键盘高度。
+                    if (View.of(context).viewInsets.bottom > 0)
                       const SizedBox(height: 16)
                     else
                       Visibility(
@@ -191,7 +306,7 @@ class AgentWelcome extends StatelessWidget {
                           maintainSize: true,
                           child: Padding(
                               padding: const EdgeInsets.only(top: 20),
-                              child: list))
+                              child: prompts(space)))
                   ])));
     });
   }

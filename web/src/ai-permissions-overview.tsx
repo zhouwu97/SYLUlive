@@ -17,15 +17,18 @@ function validOverview(data: Overview | undefined): data is Overview {
       !Array.isArray(data.services) || !data.services.length ||
       !Array.isArray(data.policies) || !data.policies.length ||
       !Array.isArray(data.permissions) || !data.permissions.length) return false;
-  const choices = new Set<string>();
-  for (const row of data.policies) {
-    if (!row || typeof row.value !== "string" || typeof row.label !== "string" || choices.has(row.value)) return false;
-    choices.add(row.value);
-  }
-  return data.services.every(row => row && typeof row.id === "string" && typeof row.title === "string" &&
-    typeof row.detail === "string" && typeof row.enabled === "boolean") &&
-    data.permissions.every(row => row && typeof row.scope === "string" && typeof row.title === "string" &&
+  const choices = new Set<string>(), scopes = new Set<string>(), serviceIds = new Set<string>();
+  return data.policies.every(row => row && uniqueKey(choices, row.value) && typeof row.label === "string") &&
+    data.services.every(row => row && uniqueKey(serviceIds, row.id) && typeof row.title === "string" &&
+      typeof row.detail === "string" && typeof row.enabled === "boolean") &&
+    data.permissions.every(row => row && uniqueKey(scopes, row.scope) && typeof row.title === "string" &&
       typeof row.detail === "string" && typeof row.editable === "boolean" && choices.has(row.policy));
+}
+
+function uniqueKey(seen: Set<string>, value: unknown) {
+  if (typeof value !== "string" || !value || value.trim() !== value || seen.has(value)) return false;
+  seen.add(value);
+  return true;
 }
 
 export function AIPermissionsOverview({ active }: { active: boolean }) {

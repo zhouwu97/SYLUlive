@@ -4,21 +4,128 @@ import 'dart:io';
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart' show BuildContext;
+import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import '../../services/request_id.dart';
+import '../../platform/app_platform.dart';
+import '../dorm_devices/dorm_platform.dart';
+import '../../widgets/app_bottom_sheet.dart';
 import '../../services/schedule/notice_import.dart';
 import 'agent_document.dart';
 import 'agent_photo_picker.dart';
+import 'agent_surface.dart';
 
 export 'agent_document.dart' show AgentFile;
+
+Future<AgentFile?> selectAgentColumns(BuildContext context, AgentFile file,
+    {AgentFile? selection, bool temporary = false}) async {
+  final table = file.csv!;
+  final selected = <int>{
+    for (final (index, header) in table.headers.indexed)
+      if (selection?.csv?.headers.contains(header) == true) index
+  };
+  final columns = await showAppModalBottomSheet<Set<int>>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      glass: false,
+      builder: (ctx) => StatefulBuilder(
+          builder: (ctx, update) => SafeArea(
+              child: FractionallySizedBox(
+                  heightFactor: .9,
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 12, 8, 8),
+                            child: Row(children: [
+                              Expanded(
+                                  child: Text('选择要读取的列',
+                                      style:
+                                          Theme.of(ctx).textTheme.titleLarge)),
+                              IconButton(
+                                  tooltip: '取消选列',
+                                  onPressed: () => Navigator.pop(ctx),
+                                  icon: const Icon(Icons.close_rounded))
+                            ])),
+                        Expanded(
+                            child: ListView(children: [
+                          Padding(
+                              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                              child: Text(
+                                  '模型可按需读取所选列。请排除设备码、凭据和无关资料。${temporary ? '临时对话不保存历史。' : '图解随对话保存在本机。'}',
+                                  style: const TextStyle(height: 1.55))),
+                          CheckboxListTile(
+                              contentPadding:
+                                  const EdgeInsets.symmetric(horizontal: 20),
+                              title: const Text('全选'),
+                              value: selected.length == table.headers.length,
+                              onChanged: (all) => update(() {
+                                    if (all == true) {
+                                      selected.addAll(Iterable.generate(
+                                          table.headers.length));
+                                    } else {
+                                      selected.clear();
+                                    }
+                                  })),
+                          const Divider(height: 12, indent: 20, endIndent: 20),
+                          for (var i = 0; i < table.headers.length; i++)
+                            CheckboxListTile(
+                                contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 20, vertical: 2),
+                                title: Text(table.headers[i]),
+                                value: selected.contains(i),
+                                onChanged: (v) => update(() {
+                                      if (v == true) {
+                                        selected.add(i);
+                                      } else {
+                                        selected.remove(i);
+                                      }
+                                    })),
+                        ])),
+                        Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: FilledButton(
+                                style: agentButton(ctx),
+                                onPressed: selected.isEmpty
+                                    ? null
+                                    : () => Navigator.pop(ctx, selected),
+                                child: Text('使用所选 ${selected.length} 列')))
+                      ])))));
+  return columns == null
+      ? null
+      : AgentFile.table(file.name, table.select(columns));
+}
 
 enum AttachmentSource { camera, gallery, file }
 
 typedef AgentPhoto = ({Uint8List bytes, String path});
+
+/// 在设备上检查本人选中的图片，不启动相机。宿舍码只交给设备业务页处理。
+Future<void> checkAgentPhoto(String path) async {
+  if (!AppPlatforms.current.isAndroid && !AppPlatforms.current.isIOS) return;
+  final capture = await MobileScannerPlatform.instance
+      .analyzeImage(path, formats: const [BarcodeFormat.qrCode]);
+  for (final code in capture?.barcodes ?? const <Barcode>[]) {
+    final value = code.rawValue;
+    if (value != null &&
+        (recognizeDevice(value) != null || privateAgentInput.hasMatch(value))) {
+      throw const FormatException('图片中含有设备码或凭据，请移除。查设备请到校园 → 宿舍设备扫码。');
+    }
+  }
+}
+
+final privateAgentInput = RegExp(
+    r'(?:h5\.qiekj\.com|q\.ujing\.com\.cn|(?:i|cloud)\.hnkzy\.com|weimaqi\.net)/|'
+    r'(?:NQT|device_name)\s*=|[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}|'
+    r'(?<!\d)\d{15,18}(?!\d)|(?:设备码|机身码|机器码)\s*(?:为|是|[:：=])?\s*[a-z\d_-]{4,}|'
+    r'(?:密码|口令|验证码|cookie|password|api[_ -]?key|token)\s*(?:为|是|[:：=])\s*[a-z\d_./+=!-]{3,}|'
+    r'\b(?:Bearer\s+|sk-)[a-z\d_.-]{8,}',
+    caseSensitive: false);
 
 String agentDocxText(Uint8List bytes) {
   final doc = ZipDecoder().decodeBytes(bytes).findFile('word/document.xml');

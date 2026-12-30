@@ -15,6 +15,7 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../../widgets/app_page_background.dart';
 import '../../widgets/cached_avatar.dart';
+import '../../widgets/competition/competition_page_scaffold.dart';
 import '../../widgets/profile_background_image.dart';
 import '../../widgets/settings/campus_segmented_control.dart';
 import '../../widgets/settings/settings_field.dart';
@@ -237,13 +238,16 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   void _openCompetitionAwards() {
     final auth = context.read<AuthProvider>();
     final accountId = auth.user?.id;
-    if (accountId == null) return;
+    if (accountId == null || !_canEdit(auth)) return;
+    final repository =
+        CompetitionRepository(auth.dio, accessSession: _editingSession);
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => CompetitionAwardScreen(
-          repository: CompetitionRepository(auth.dio),
-          accountKey: accountId,
+        builder: competitionSessionBuilder(
+          _editingSession,
+          (_) => CompetitionAwardScreen(
+              repository: repository, accountKey: accountId),
         ),
       ),
     );

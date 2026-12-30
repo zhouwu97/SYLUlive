@@ -189,24 +189,118 @@ Data matchCompetitions(List<Map> events, String query, DateTime now) {
   };
 }
 
+// 不同查询共用一次完整目录，分页中断或失败时不保留半份结果。
+class _CampusCatalog<T> {
+  final age = Stopwatch();
+  List<T>? _items;
+  void clear() => _items = null;
+
+  Future<List<T>> read(Future<List<T>> Function() load) async {
+    if (_items == null || age.elapsed >= ReadTool.defaultReuseFor) {
+      _items = await load();
+      age
+        ..reset()
+        ..start();
+    }
+    return _items!;
+  }
+}
+
 extension _Reads on AgentTools {
+  Future<List<CampusArticleSummary>> _loadNotices(
+      CampusArticleService service) async {
+    final articles = <CampusArticleSummary>[];
+    final ids = <int>{};
+    for (var page = 1; page <= 4; page++) {
+      final result = await service.getArticles(page: page, pageSize: 50);
+      if (!_active()) throw const AiEndpointException('会话已结束');
+      if (result.items.isEmpty && result.hasMore) {
+        throw const CampusArticleServiceException('通知分页不完整');
+      }
+      // 同步改动发布日期会移动分页边界，直接去重仍会漏掉移到前页的通知。
+      for (final article in result.items) {
+        if (article.id <= 0 ||
+            article.title.trim().isEmpty ||
+            !ids.add(article.id)) {
+          throw const CampusArticleServiceException('通知目录已变化');
+        }
+        articles.add(article);
+      }
+      if (!result.hasMore) break;
+    }
+    return articles;
+  }
+
   Future<List<Map>> _loadCompetitions() async {
+    const pageSize = 50, batchSize = 3;
     final repository = CompetitionRepository(_campusApi);
     Future<Map> load(int page) async => (await repository.events(
-            isFit: false, filters: const {}, page: page, pageSize: 50))
+            isFit: false, filters: const {}, page: page, pageSize: pageSize))
         .data;
-    final first = await load(1);
-    if (!_active()) throw const AiEndpointException('会话已结束');
-    final rest = await Future.wait(
-        [for (var i = 2; (i - 1) * 50 < first['total']; i++) load(i)]);
-    return [
-      for (final page in [first, ...rest]) ...List<Map>.from(page['items'])
-    ];
+
+    var batch = [await load(1)];
+    final total = batch.single['total'];
+    if (total is! int || total < 0) throw const FormatException();
+    final events = <Map>[];
+    final ids = <int>{};
+    var next = 1;
+    // 按完整目录统计匹配数量，缺页或目录变动时不能沿用已取到的部分。
+    while (true) {
+      if (!_active()) throw const AiEndpointException('会话已结束');
+      for (final data in batch) {
+        final items = data['items'];
+        final remaining = total - events.length;
+        if (data['total'] != total ||
+            (data['page'] ?? next) != next ||
+            (data['page_size'] ?? pageSize) != pageSize ||
+            items is! List ||
+            items.length != (remaining < pageSize ? remaining : pageSize)) {
+          throw const FormatException();
+        }
+        // 页间改序时总数和页长仍能一致，只有赛事主键能区分重复项和同名项目。
+        for (final event in items.cast<Map>()) {
+          final id = event['id'];
+          if (id is int && !ids.add(id)) throw const FormatException();
+          events.add(event);
+        }
+        next++;
+      }
+      if (events.length == total) return events;
+      batch = await Future.wait([
+        for (var i = 0;
+            i < batchSize && i * pageSize < total - events.length;
+            i++)
+          load(next + i)
+      ]);
+    }
   }
 
   Future<Object> _remoteData(String name, Data args) async {
     final q = (args['query'] as String? ?? '').trim();
     switch (name) {
+      case 'get_campus_polls':
+        final page = await PollService(_campusApi).listPolls(
+            sort: args['sort'] ?? 'latest',
+            category: args['category'] ?? 'all',
+            limit: 8);
+        final items = [
+          for (final post in page.items)
+            if (post.pollMeta case final poll?)
+              {
+                'title': post.title.characters.take(100).join(),
+                'participants': poll.participantCount,
+                if (poll.endsAt.millisecondsSinceEpoch > 0)
+                  'ends_at': poll.endsAt.toLocal().toIso8601String(),
+                if (poll.isClosed) 'closed': true,
+              }
+        ];
+        return {
+          'source': '校园 → 工具箱 → 投票',
+          'queried_at': DateTime.now().toIso8601String(),
+          'count': items.length,
+          'total': page.matchedTotal ?? page.total,
+          'items': items,
+        };
       case 'search_teams':
         final page = await TeamRecruitmentService(_campusApi).list(
             keyword: q, availableOnly: true, limit: 8, cancelToken: cancel);
@@ -270,8 +364,12 @@ extension _Reads on AgentTools {
             }
         ];
       case 'search_competitions':
-        final events = _competitions ??= await _loadCompetitions();
-        return matchCompetitions(events, q, DateTime.now());
+        try {
+          final events = await _competitions.read(_loadCompetitions);
+          return matchCompetitions(events, q, DateTime.now());
+        } on FormatException {
+          return {'error': '竞赛目录不完整，请稍后重新查询'};
+        }
       case 'search_policies':
         final response = await _campusApi.get('/ai/agent/policies',
             queryParameters: {'query': q}, cancelToken: cancel);
@@ -299,7 +397,8 @@ extension _Reads on AgentTools {
             _active()) {
           final cache = PostReplyCache.forClient(_campusApi)
             ..useScope('$user|$epoch');
-          final page = await cache.load(posts.first['id'], 'hot');
+          // 轮内复用和写入失效由运行时统一处理，重查时评论须与帖子一起刷新。
+          final page = await cache.load(posts.first['id'], 'hot', force: true);
           posts.first['replies'] =
               _rows(page['replies'], ['content', 'created_at']);
         }
@@ -326,15 +425,9 @@ extension _Reads on AgentTools {
           ])
         };
       case 'search_campus_notices':
-        final service = CampusArticleService(_campusApi);
+        final service = CampusArticleService(_campusApi, validatePages: true);
         // 接口按日期倒序，单页最多 50 条，取最近 200 条，约半年。
-        final articles = _articles ??= [
-          for (final page in await Future.wait([
-            for (var i = 1; i <= 4; i++)
-              service.getArticles(page: i, pageSize: 50)
-          ]))
-            ...page.items
-        ];
+        final articles = await _articles.read(() => _loadNotices(service));
         final matches = matchNotices(articles, q).take(6).toList();
         if (matches.isEmpty) {
           return {
@@ -378,64 +471,36 @@ extension _Reads on AgentTools {
     }
   }
 
-  Future<Data> _laundry() async {
-    final repository = LaundryRepository(dio, _session);
-    try {
-      final home = await repository.home();
-      final id = home.homeId;
-      if (id == null) return {'status': '请先到宿舍设备页设置住处'};
-      if (!home.buildings.any((b) => b.id == id && b.active)) {
-        return {'status': '该楼栋暂停服务，请到宿舍设备页核对'};
-      }
-      // dryer 在宿舍设备里指吹风机。只有已上线的 U净 洗衣机有本楼共享状态。
-      final washers = home.machines(DormDevice.washer).where(
-          (w) => w.building == id && !w.pending && w.brand == DormBrand.ujing);
-      if (washers.isEmpty) return {'status': '本楼尚无已上线的 U净 洗衣机'};
-      if (!_active()) throw const AiEndpointException('会话已结束');
-      final live = await repository.live();
-      if (!_active()) throw const AiEndpointException('会话已结束');
-      final observations = [
-        for (final w in washers)
-          if (live.observations[w.code] case final observation?)
-            (washer: w, free: observation.free, at: observation.at)
-      ];
-      final free = observations.where((o) => o.free);
-      final ordered = free.followedBy(observations.where((o) => !o.free));
-      if (observations.isNotEmpty) {
-        final latest = observations
-            .map((o) => o.at)
-            .reduce((a, b) => a.isAfter(b) ? a : b);
-        turn.sourceNotes['get_laundry_status'] =
-            '洗衣机 · 同楼共享，最新反馈 ${_stamp(latest)}';
-      } else {
-        turn.sourceNotes['get_laundry_status'] = '洗衣机 · 本楼近两分钟无共享反馈';
-      }
-      return {
-        'source': '本楼同学近两分钟共享的 U净 洗衣机反馈，未经平台核验，以现场为准',
-        'queried_at': DateTime.now().toIso8601String(),
-        'unknown_count': washers.length - observations.length,
-        'free_count': free.length,
-        'count': observations.length,
-        if (observations.isEmpty) 'status': '本楼暂无近期反馈，无法判断是否空闲',
-        'items': [
-          for (final o in ordered.take(8))
-            {
-              'floor': o.washer.floor,
-              'position': o.washer.position,
-              'free': o.free,
-              'observed_at': o.at.toIso8601String()
-            }
-        ],
-      };
-    } finally {
-      repository.dispose();
-    }
-  }
-
   Future<Object> _localData(String name, Data args) async {
     switch (name) {
-      case 'get_laundry_status':
-        return _laundry();
+      case 'get_lottery_status':
+        try {
+          final response = await LotteryRepository(_campusApi).current();
+          final data = response.data as Data;
+          final raw = data['event'];
+          if (raw is! Data ||
+              raw['status'] is! int ||
+              DateTime.tryParse('${raw['draw_time']}') == null) {
+            return {'error': '抽奖信息不完整，请到校园 → 工具箱 → 抽奖查看'};
+          }
+          final event = LotteryEvent.fromJson(raw);
+          return {
+            'source': '校园 → 工具箱 → 抽奖',
+            'queried_at': DateTime.now().toIso8601String(),
+            'title': hideContacts(name, event.title),
+            'prize': hideContacts(name, event.prizeName),
+            'draw_at': event.drawTime.toLocal().toIso8601String(),
+            'state': event.statusLabel,
+            if (data['joined'] is bool) 'joined': data['joined'],
+            if (data['participant_count'] is int)
+              'participants': data['participant_count'],
+          };
+        } on DioException catch (error) {
+          if (error.response?.data case {'code': 'lottery_not_found'}) {
+            return {'status': '校园 → 工具箱 → 抽奖暂无活动'};
+          }
+          rethrow;
+        }
       case 'get_schedule':
       case 'find_free_slots':
       case 'get_exams':
@@ -587,13 +652,22 @@ extension _SchoolResults on _SchoolReads {
             ? await (_situation ??=
                 _loadSituation(errors.single == null, began))
             : null;
+        // 官方绩点和学期成绩分别刷新，合并后不能把旧绩点标作本次拉取。
+        final cachedAt = official?.cachedAt;
+        final syncedAt = cachedAt == null ? oldest : _earlier(oldest, cachedAt);
+        final reason = errors.single ?? (cachedAt == null ? null : '官方绩点拉取失败');
         return {
-          ..._source(oldest, errors.single),
+          ..._source(syncedAt, reason),
+          if (cachedAt != null)
+            'sources': {
+              'grades': _source(oldest, errors.single),
+              'academic_situation': _source(cachedAt, '官方绩点未更新'),
+            },
           'cached_terms': labels,
-          'oldest_synced_at': _day(oldest),
+          'oldest_synced_at': _day(syncedAt),
           if (name == 'calculate_academics')
             ...AcademicCalculationEngine().calculate(grades,
-                official: official,
+                official: official?.data,
                 target: (args['target_gpa'] as num?)?.toDouble(),
                 remainingCredits:
                     (args['remaining_credits'] as num?)?.toDouble())
@@ -612,27 +686,7 @@ extension _SchoolResults on _SchoolReads {
           }
         };
       case 'get_erke':
-        final data = _erke;
-        if (data == null) return _missing('第二课堂');
-        return {
-          ..._source(_erkeDate, errors.single),
-          'scope': '已同步活动记录，不含开放报名列表',
-          if (data.isPartial) 'partial': '上次同步有部分页面失败',
-          'earned': data.graduation?.earnedTotal,
-          'gap': data.graduation?.graduationGap,
-          if (data.graduation case final summary?)
-            'categories': erkeCategories(summary),
-          'count': data.activities.length,
-          'activities': [
-            for (final a in data.activities.take(16))
-              {
-                'item': a.item,
-                'date': a.date,
-                'category': a.category,
-                'score': a.score
-              }
-          ]
-        };
+        return _erkeResult(args, errors.single);
       case 'check_graduation_requirements':
         final rules = _credits?.data;
         final erke = _erke?.graduation;
@@ -643,6 +697,9 @@ extension _SchoolResults on _SchoolReads {
             'credit_requirements': (_credits!.updatedAt, errors.first),
           if (erke != null) 'erke': (_erkeDate, errors.last),
         };
+        if (parts.length < errors.length) {
+          result['partial'] = '学分要求或二课未同步，只能核对已有记录';
+        }
         if (parts.isEmpty) return result;
         final dates = parts.values.map((p) => p.$1).whereType<DateTime>();
         final failures =

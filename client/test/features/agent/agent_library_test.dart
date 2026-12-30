@@ -375,9 +375,24 @@ void main() {
         '```figure\n<quiz items={[["甲",["是","否"],0,"原因甲"],["乙",["是","否"],1,"原因乙"]]}/>\n```';
     final unclassified = AgentTurn('试试看')..answer = quiz;
     unclassified.finish();
+    expect(unclassified.study!.intent, StudyIntent.other,
+        reason: '模型主动给出的题卡不代表用户点了组课，重新回答也不能强加练习');
+    for (final invalid in [
+      '~~~figure\n<quiz items={[]}/>\n~~~',
+      '~~~figure\n<plan\n~~~',
+      '~~~figure\n<text>{"<quiz"}</text>\n~~~',
+    ]) {
+      expect(
+          (AgentTurn('原文')
+                ..answer = invalid
+                ..finish())
+              .study,
+          isNull);
+    }
     final old = unclassified.toJson()..remove('studyPath');
     final restored = AgentTurn.fromJson(old);
     expect(restored.study!.id, isNot(unclassified.study!.id));
+    expect(restored.study!.intent, StudyIntent.other);
     expect(restored.study!.follow(StudyIntent.hint).id, restored.study!.id);
     final another = AgentTurn('按本次材料继续')
       ..study = restored.study!.follow(StudyIntent.follow)
@@ -545,6 +560,7 @@ void main() {
     }
     final wire = jsonEncode(packets.skip(3).toList());
     for (final marker in [
+      '固定坐标范围',
       '客户端图解手册',
       '```trace',
       'figure_ref',
@@ -586,8 +602,89 @@ void main() {
         direct: true,
         study: StudyPath.start(
             topic: '自编规则', material: false, intent: StudyIntent.trace));
+    final teaching = packets.last['messages'].first['content'] as String;
+    for (final part in ['plot', 'marks', '固定坐标范围', '带着学']) {
+      expect(teaching, contains(part));
+    }
+    expect(teaching, isNot(contains('仅在用户要求练习')));
     expect(jsonEncode(packets.last), contains('```trace'));
     expect(jsonEncode(packets.last), isNot(contains('口述史')));
+
+    const request = '我准备温习，下条传来的材料只解释其中的第二句，不出题。';
+    const oldAnswer = '请上传，旧讲义里讨论过石版画。';
+    await ask(request, study: past.last.study!.follow(StudyIntent.follow));
+    past.last.answer = oldAnswer;
+    final material = AgentFile('选段.txt', '纸面铺色。用干纸巾吸走余色。');
+    await ask('（仅发送附件）', file: material);
+    final transfer = jsonEncode(packets.last['messages']);
+    expect(transfer, contains(request));
+    expect(transfer, contains('干纸巾'));
+    expect(transfer, isNot(contains(oldAnswer)));
+    expect(transfer, isNot(contains('展示我的自编规则')));
+    expect(transfer, isNot(contains('前课私有例子')));
+    expect(transfer, isNot(contains('秘密解析')));
+    expect(transfer, isNot(contains('私密备注')));
+    for (final example in ['相邻两项求和', '一小时等于60分钟', '爬楼梯', '默认一课 8 题']) {
+      expect(transfer, isNot(contains(example)), reason: '发给模型的协议不应附带现成题解');
+    }
+    expect(transfer, contains('```trace'));
+    expect(transfer, contains('quiz'));
+
+    // 首次回复里有自发生成的题卡。重试仍须带上用户发文件前的原话。
+    past.removeLast();
+    final automatic = StudyPath.forExercise(
+        '~~~figure\n<quiz items={[["甲",["是","否"],0,"原因甲"]]}/>\n~~~',
+        material: true)!;
+    await ask('（仅发送附件）', file: material, study: automatic, direct: true);
+    final repeated = jsonEncode(packets.last['messages']);
+    expect(repeated, contains(request));
+    expect(repeated, contains('干纸巾'));
+    expect(repeated, isNot(contains('前课私有例子')));
+    expect(repeated, isNot(contains('展示我的自编规则')));
+    expect(repeated, isNot(contains(oldAnswer)));
+    expect(repeated, isNot(contains('默认一课')));
+
+    // 先在普通对话里说明自定义规则，生成卡片后仍能用原话更正。
+    past.clear();
+    const rule = '两枚木牌交换时，浅色牌变为深色，其他牌保持不变。';
+    await ask(rule);
+    final generated = AgentTurn('按上条规则演示一次')
+      ..answer = '~~~figure\n<quiz items={[["甲",["是","否"],0,"不重放的解析"]]}/>\n~~~'
+      ..finish();
+    past.add(AgentTurn.fromJson(jsonDecode(jsonEncode(generated.toJson()))));
+    await ask('再按原规则演示，改用三枚木牌',
+        study: past.last.study!.follow(StudyIntent.follow));
+    final amend = jsonEncode(packets.last['messages']);
+    expect(amend, contains(rule));
+    expect(amend, contains('按上条规则演示一次'));
+    expect(amend, isNot(contains('不重放的解析')));
+    // 先切到另一组并确认带分数续课，再回到先前题组追问。
+    final originalPath = generated.study!;
+    final alternate = AgentTurn('换一组，练习纸灯结构')
+      ..answer =
+          '~~~figure\n<quiz items={[["另一组的题干",["是","否"],0,"另一组的解析"]]}/>\n~~~'
+      ..finish();
+    expect(alternate.study!.id, isNot(originalPath.id));
+    past.add(AgentTurn.fromJson(jsonDecode(jsonEncode(alternate.toJson()))));
+    await ask('另一组成绩得分二十七，错题涉及纸灯骨架',
+        study: alternate.study!.follow(StudyIntent.next));
+    await ask('仅提示木牌题', study: originalPath.follow(StudyIntent.hint));
+    final hint = jsonEncode(packets.last['messages']);
+    expect(hint, contains(rule));
+    expect(hint, isNot(contains('纸灯')));
+    expect(hint, isNot(contains('不重放的解析')));
+    expect(hint, isNot(contains('另一组成绩')));
+    for (final direct in [true, false]) {
+      await ask('详细一点',
+          study: originalPath.follow(StudyIntent.follow), direct: direct);
+      final followUp = jsonEncode(packets.last['messages']);
+      expect(followUp, contains(rule));
+      expect(followUp, contains('按上条规则演示一次'));
+      expect(followUp, contains('仅提示木牌题'));
+      expect(followUp, isNot(contains('另一组成绩')));
+      expect(followUp, isNot(contains('纸灯')));
+      expect(followUp, isNot(contains('另一组的题干')));
+    }
   });
 
   test('本机检出设备码后不附图，跨轮改图也不套用上一张照片的编号', () async {
@@ -1324,6 +1421,93 @@ void main() {
     expect(jsonEncode(back.toJson()), jsonEncode(turn.toJson()));
   });
 
+  test('图前有存档时省略的内容，重开仍对应原图，来源失效不改用另一张图', () {
+    const hidden =
+        '~~~figure\n{@const data_1_get_erke={}}\n<text>限本轮</text>\n~~~';
+    const selected =
+        '~~~figure\n{@const data_2_get_grades={}}\n<text>选中的图</text>\n~~~';
+    const fallback = '~~~figure\n<text>另一张旧图</text>\n~~~';
+    final prior = AgentTurn('先画图')
+      ..answer = fallback
+      ..finish();
+    final source = AgentTurn('比较两图')
+      ..personal = true
+      ..answer = '$hidden\n$selected\n$fallback'
+      ..finish();
+    final reply = AgentTurn('讲一下图中变化')
+      ..linkSource(source, offset: source.answer.indexOf(selected));
+    AgentTurn restored(AgentTurn turn) =>
+        AgentTurn.fromJson(jsonDecode(jsonEncode(turn.toJson())));
+    for (final saved in [true, false]) {
+      for (final (allowed, readable) in [
+        (true, true),
+        (false, true),
+        (true, false)
+      ]) {
+        final turn = saved ? restored(reply) : reply;
+        final context = AgentContext(
+            turn: turn,
+            previous: [prior, saved ? restored(source) : source],
+            window: 8192,
+            personalAllowed: allowed,
+            availableMemories: {},
+            readable: {if (readable) 'get_grades'},
+            prompt: '助手');
+        final wire = jsonEncode(context.messages([turn.userMessage], []));
+        expect(wire.contains('选中的图'), allowed && readable);
+        expect(wire, isNot(contains('另一张旧图')));
+        expect(wire, isNot(contains('限本轮')));
+      }
+    }
+  });
+
+  test('同名新文档隔离旧回复和追问推导，保留指令、其他文件和新文档的追问', () {
+    final old = AgentTurn('请核对每份材料的数量', file: AgentFile('目录.txt', '旧内容'))
+      ..answer = '旧数七百三十一'
+      ..finish();
+    final button = AgentTurn('旧图里为什么是七百三十一？')
+      ..linkSource(old)
+      ..answer = '旧图结论'
+      ..finish();
+    final follow = AgentTurn('下一份也给换算过程')
+      ..answer = '沿用旧值换算'
+      ..finish();
+    final other = AgentTurn('另一本', file: AgentFile('对照.txt', '独立文件'))
+      ..answer = '参照量一百'
+      ..finish();
+    final replacement =
+        AgentTurn('（仅发送附件）', file: AgentFile('目录.txt', '新数五百零九'))
+          ..answer = '确认新数'
+          ..finish();
+    String payload(List<AgentTurn> turns, AgentTurn turn) =>
+        jsonEncode(AgentContext(
+                turn: turn,
+                previous: turns,
+                window: 4096,
+                personalAllowed: false,
+                availableMemories: {},
+                prompt: '提示')
+            .messages([turn.userMessage], []));
+    AgentTurn restored(AgentTurn turn) =>
+        AgentTurn.fromJson(jsonDecode(jsonEncode(turn.toJson())));
+    for (final first in [old, restored(old)]) {
+      final history = [other, first, restored(button), follow];
+      final updated = payload(history, replacement);
+      expect(updated, contains('新数五百零九'));
+      final after =
+          payload([...history, restored(replacement)], AgentTurn('过程呢'));
+      expect(after, contains('确认新数'));
+      for (final wire in [updated, after]) {
+        expect(wire, contains('下一份也给换算过程'));
+        expect(wire, contains('参照量一百'));
+        expect(wire, isNot(contains('旧数七百三十一')));
+        expect(wire, isNot(contains('旧图里为什么')));
+        expect(wire, isNot(contains('沿用旧值换算')));
+      }
+      expect(payload(history, AgentTurn('再解释一遍')), contains('旧数七百三十一'));
+    }
+  });
+
   test('按窗口选完整问答，超出五轮仍能找回目标，剔除附件、旧权限和失效记忆', () {
     AgentTurn past(String q, String a) => AgentTurn(q)
       ..answer = a
@@ -1853,7 +2037,12 @@ void main() {
   testWidgets('请求失败时能重试或编辑，忙碌时禁用操作', (tester) async {
     final turn = AgentTurn('帮我查看课表')..finish(failure: '连接超时');
     var retry = 0, edit = 0;
-    Future<void> show(bool busy) async {
+    Future<void> show(bool busy, {StudyIntent? quoted}) async {
+      if (quoted != null) {
+        turn
+          ..deviceData = true
+          ..study = StudyPath('题卡', null, false, quoted);
+      }
       await tester.pumpWidget(MaterialApp(
         home: Scaffold(
             body: AgentMessages(turn,
@@ -1866,13 +2055,25 @@ void main() {
       ));
       await tester.pumpAndSettle();
       await tester.tap(find.text('重试'));
-      await tester.tap(find.text('编辑后重发'));
+      if (quoted == null) {
+        await tester.tap(find.text('编辑后重发'));
+      } else {
+        expect(find.text('编辑后重发'), findsNothing, reason: '题卡引用不能丢失来源后作为普通输入重发');
+      }
     }
 
     await show(true);
     expect((retry, edit), (0, 0));
     await show(false);
     expect((retry, edit), (1, 1));
+    for (final intent in [
+      StudyIntent.hint,
+      StudyIntent.explain,
+      StudyIntent.next
+    ]) {
+      await show(false, quoted: intent);
+    }
+    expect((retry, edit), (4, 1));
   });
 
   for (final dark in [false, true]) {

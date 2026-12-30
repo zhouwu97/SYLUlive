@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -111,6 +112,61 @@ String _closeTail(String text) {
   return open.isEmpty ? text : text.trimRight() + open.reversed.join();
 }
 
+// 保留 GFM 的块顺序。表格分列先于行内公式和代码解析，直接分列会吞掉后面的单元格。
+final _answerMarkdown = md.ExtensionSet(
+  [
+    for (final syntax in md.ExtensionSet.gitHubFlavored.blockSyntaxes)
+      syntax is md.TableSyntax ? const _AnswerTableSyntax() : syntax,
+  ],
+  md.ExtensionSet.gitHubFlavored.inlineSyntaxes,
+);
+
+class _AnswerTableSyntax extends md.TableSyntax {
+  const _AnswerTableSyntax();
+
+  md.Line _protect(md.Line line) {
+    final text = line.content;
+    if (!text.contains('|')) return line;
+    final out = StringBuffer();
+    var from = 0;
+    for (final match in _literal.allMatches(text)) {
+      if (match.namedGroup('pending') != null ||
+          match.namedGroup('open') != null ||
+          match[0]!.startsWith('    ') ||
+          match[0]!.startsWith('\t')) {
+        continue;
+      }
+      for (var i = match.start; i < match.end; i++) {
+        if (text[i] == r'\') {
+          i++;
+        } else if (text[i] == '|') {
+          out.write(text.substring(from, i));
+          out.write(r'\');
+          from = i;
+        }
+      }
+    }
+    if (from == 0) return line;
+    out.write(text.substring(from));
+    return md.Line(out.toString(), tabRemaining: line.tabRemaining);
+  }
+
+  @override
+  md.Node? parse(md.BlockParser parser) {
+    final rows = [_protect(parser.current), parser.next!];
+    parser.advance();
+    parser.advance();
+    while (!md.BlockSyntax.isAtBlockEnd(parser)) {
+      rows.add(_protect(parser.current));
+      parser.advance();
+    }
+    final table = super.parse(md.BlockParser(rows, parser.document));
+    // 表头与分隔行不匹配时交回原文，继续尝试其他块语法。
+    if (table == null) parser.retreatBy(rows.length);
+    return table;
+  }
+}
+
 class _TexSyntax extends md.InlineSyntax {
   _TexSyntax() : super(_tex);
 
@@ -160,11 +216,13 @@ class AgentAnswer extends StatefulWidget {
       required this.streaming,
       this.images = const [],
       this.onAsk,
+      this.onFigure,
       this.onStudy});
   final String text;
   final bool streaming;
   final List<Uint8List> images;
   final ValueChanged<String>? onAsk;
+  final void Function(String, int)? onFigure;
   final void Function(String, StudyIntent)? onStudy;
 
   @override
@@ -225,6 +283,7 @@ class _AgentAnswerState extends State<AgentAnswer> {
     return FigureHost(
         images: widget.images,
         onAsk: widget.streaming ? null : widget.onAsk,
+        onFigure: widget.streaming ? null : widget.onFigure,
         onStudy: widget.streaming ? null : widget.onStudy,
         child: SelectionArea(
             child: Column(
@@ -279,6 +338,7 @@ class _Prose extends StatelessWidget {
         fontFamilyFallback: agentSymbolFonts);
     return _Markdown(
       data: prepareAgentAnswer(text, streaming: streaming),
+      extensionSet: _answerMarkdown,
       inlineSyntaxes: [_TexSyntax()],
       builders: {'pre': AgentCodeBuilder(), 'tex': _TexBuilder()},
       // 模型给出的图片地址不触发网络或本地文件读取。
@@ -315,10 +375,35 @@ class _Prose extends StatelessWidget {
   }
 }
 
+// 正文按视口换行，公式等不可分开的内容保留最小完整宽度，统一横滑整表。
+class _AnswerColumn extends IntrinsicColumnWidth {
+  const _AnswerColumn(this.limit);
+  final double limit;
+
+  @override
+  double maxIntrinsicWidth(Iterable<RenderBox> cells, double containerWidth) {
+    var width = 72.0;
+    for (final cell in cells) {
+      // 数学排版会在运算符两侧加入间距，这些间距不包含在固有宽度中。
+      final full = cell.getDryLayout(const BoxConstraints()).width;
+      var target = full;
+      if (full > limit) {
+        final extra =
+            math.max(0.0, full - cell.getMaxIntrinsicWidth(double.infinity));
+        target =
+            math.max(limit, cell.getMinIntrinsicWidth(double.infinity) + extra);
+      }
+      width = math.max(width, target);
+    }
+    return width.ceilToDouble();
+  }
+}
+
 class _Markdown extends MarkdownBody {
   const _Markdown(
       {required super.data,
       super.styleSheet,
+      super.extensionSet,
       super.inlineSyntaxes,
       super.builders,
       super.sizedImageBuilder});
@@ -335,11 +420,8 @@ class _Markdown extends MarkdownBody {
                           constraints: BoxConstraints(minWidth: box.maxWidth),
                           child: Table(
                             border: child.border,
-                            defaultColumnWidth: MaxColumnWidth(
-                                const FixedColumnWidth(72),
-                                MinColumnWidth(
-                                    FixedColumnWidth(box.maxWidth * .8),
-                                    const IntrinsicColumnWidth())),
+                            defaultColumnWidth:
+                                _AnswerColumn(box.maxWidth * .8),
                             children: child.children,
                           )),
                     ))

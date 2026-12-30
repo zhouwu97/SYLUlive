@@ -4,11 +4,10 @@ mixin _ChatSession on State<AgentChat> {
   final input = TextEditingController();
   final scroll = ScrollController();
   final consentKey = GlobalKey();
-  final lessonKeys = List.generate(campusLessons.length, (_) => GlobalKey());
   bool waitingForConsent = false;
   final turns = <AgentTurn>[];
   bool temporary = false;
-  ({StudyRequest request, bool attached})? studyDraft;
+  bool reviewHint = false;
   late AgentConfig config = widget.initial;
   late final academic = context.read<AcademicSessionController>();
   late int generation;
@@ -67,12 +66,12 @@ mixin _ChatSession on State<AgentChat> {
   bool get canStart =>
       current && !busy && !picking && !savingEffort && !library;
   bool get exhausted => config.exhausted(api);
-  late StudyRequest? pendingStudy = widget.studyRequest;
+  late bool pendingReview = widget.startReview;
 
   void newChat() {
     access.conversation = false;
     chatId = null;
-    studyDraft = null;
+    reviewHint = false;
     clarification = null;
     turns.clear();
     photos.clear();
@@ -111,7 +110,7 @@ mixin _ChatSession on State<AgentChat> {
         final sheet = syncRoute;
         if (sheet != null && sheet.isActive) navigator.removeRoute(sheet);
         final chat = ModalRoute.of(context);
-        // 关闭图解预览和追问弹窗。仅在助手打开资料库等页面时退出上层页面。
+        // 关闭追问等弹窗。仅在助手打开资料库等页面时退出上层页面。
         if (chat != null && chat.isActive) {
           navigator.popUntil(
               (r) => r == chat || r.isFirst || (!library && r is! PopupRoute));

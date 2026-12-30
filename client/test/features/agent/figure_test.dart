@@ -19,9 +19,9 @@ import 'package:shenliyuan/features/agent/agent_tools.dart';
 import 'package:shenliyuan/features/agent/agent_turn.dart';
 import 'package:shenliyuan/features/agent/figure/blocks.dart';
 import 'package:shenliyuan/features/agent/figure/figure_view.dart';
-import 'package:shenliyuan/features/agent/figure/handbook.dart';
 import 'package:shenliyuan/features/agent/figure/language.dart';
 import 'package:shenliyuan/features/agent/figure/lesson_lab.dart';
+import 'package:shenliyuan/features/agent/lesson.dart';
 import 'package:shenliyuan/features/agent/trace_diagram.dart';
 import 'package:shenliyuan/features/agent/trace_view.dart';
 
@@ -475,8 +475,17 @@ void main() {
         isEmpty);
   });
 
-  final example = answerFences(figureHandbook).single;
-  test('手册示例的递推来源、结果与待算格随滑杆一起变化', () {
+  const exampleBlock = r'''```figure
+{@state i=4}
+{@const a=[1,1,2,3,5,8]}
+<card title="爬楼梯">
+  <tiles values={[a]} index arcs from={[i-1,i-2]} result={i} pending={a.map((v,j)=>j).slice(i+1)}/>
+  <text>第 {i} 阶有 {a[i-2]} + {a[i-1]} = {a[i]} 种走法。</text>
+  <slider label="台阶" min={2} max={5} step={1} bind:value={i}/>
+</card>
+```''';
+  final example = answerFences(exampleBlock).single;
+  test('测试图解的递推来源、结果与待算格随滑杆一起变化', () {
     final initial = FigureParser().parse(example.body).evaluate();
     final slider = initial.allNodes.singleWhere((n) => n.type == 'slider');
     final next = slider.events['onChange']!(3);
@@ -490,7 +499,7 @@ void main() {
   testWidgets('拖动后继续流式追加、回答结束和滚出再返回保留读数与代码块', (tester) async {
     final turn = AgentTurn('讲讲递推');
     const prefix = '先看下面的图。\n';
-    final block = figureHandbook.substring(example.start);
+    const block = exampleBlock;
     final registry = proposalRegistry(() => 1);
     Future<void> show(String text, {bool finish = false}) async {
       turn.answer = splitMemory(text, streaming: !finish).$1;
@@ -517,7 +526,7 @@ void main() {
     await tester.pumpAndSettle();
     const reading = '第 5 阶有 3 + 5 = 8 种走法。';
     expect(find.text(reading), findsOneWidget);
-    final more = '$prefix$block\n```js\nconst x = 3;\n```\n继续';
+    const more = '$prefix$block\n```js\nconst x = 3;\n```\n继续';
     await show(more);
     expect(find.text('JavaScript'), findsOneWidget);
     final code = tester.widget<AgentCodeBlock>(find.byType(AgentCodeBlock));
@@ -550,6 +559,106 @@ void main() {
     expect(find.text('C++'), findsOneWidget);
     expect(find.text('FooLang'), findsOneWidget);
     expect(find.byType(Math), findsOneWidget);
+  });
+
+  testWidgets('行内公式和代码里的竖线不拆散表格与末列', (tester) async {
+    const answer = r'''运算 | 表达式 | 结论
+--- | --- | ---
+距离 | $|p-q|+|u-v|$ | 判定保留
+概率 | \(P(X|Y)\) | 条件保留
+代码 | `left|right` | 末列保留
+转义 | `a\|b` | 仍在原列''';
+    for (final streaming in [true, false]) {
+      expect(prepareAgentAnswer(answer, streaming: streaming), answer);
+      await tester.pumpWidget(
+          _page(AgentAnswer(answer, streaming: streaming), scale: 1.4));
+      expect(find.byType(Table), findsOneWidget);
+      for (final label in [
+        '判定保留',
+        '条件保留',
+        '末列保留',
+        '仍在原列',
+        'left|right',
+        'a|b'
+      ]) {
+        expect(find.text(label, findRichText: true), findsOneWidget);
+      }
+      expect(find.byType(Math), findsNWidgets(2));
+      for (final widget in tester.widgetList<Math>(find.byType(Math))) {
+        expect(widget.parseError, isNull);
+      }
+      expect(copyAgentAnswer(answer), answer);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('窄屏长公式只需拖动整张表，正文仍可在列内换行', (tester) async {
+    const answer = r'''| 组别 | 计算过程 | 判断 |
+| --- | --- | --- |
+| 甲 | $|39-11|+|68-42|+|77-19|=28+26+58=112$ | 已复核 |
+| 乙 | $|37-12|+|61-35|+|84-22|=25+26+62=113$ | 应保留 |''';
+    await tester.pumpWidget(_page(const AgentAnswer(answer, streaming: false)));
+    final table = find.byType(Table);
+    final equations = find.descendant(of: table, matching: find.byType(Math));
+    expect(equations, findsNWidgets(2));
+    final inside =
+        find.descendant(of: table, matching: find.byType(Scrollable));
+    for (final s in tester.stateList<ScrollableState>(inside)) {
+      expect(s.position.maxScrollExtent, lessThanOrEqualTo(.5));
+    }
+    expect(tester.getSize(table).width, greaterThan(320));
+    final end = find.text('应保留', findRichText: true);
+    await tester.dragFrom(
+        tester.getTopLeft(equations.first) + const Offset(30, 6),
+        const Offset(-950, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getTopRight(end).dx, lessThanOrEqualTo(320));
+    expect(tester.getTopLeft(end).dx, greaterThan(0));
+    expect(tester.takeException(), isNull);
+
+    const paragraph = '''| 备注 | 说明 |
+| --- | --- |
+| 甲 | 这段说明允许自然换行，避免阅读一行普通文字时需要不停地左右滑动。 |''';
+    await tester
+        .pumpWidget(_page(const AgentAnswer(paragraph, streaming: false)));
+    expect(tester.getSize(table).width, lessThan(360));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('表头公式完整，表外代码不多出反斜杠', (tester) async {
+    const answer = r'''| $|x|$ | $$|y|$$ |
+| --- | --- |
+| 比较 | 结束 |
+
+表外 `off|stage`''';
+    await tester.pumpWidget(_page(const AgentAnswer(answer, streaming: false)));
+    expect(find.byType(Table), findsOneWidget);
+    expect(find.byType(Math), findsNWidgets(2));
+    expect(find.text('结束', findRichText: true), findsOneWidget);
+    expect(
+        find.textContaining('off|stage', findRichText: true), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('不配对的符号和价格不吞列，畸形表头后继续排版', (tester) async {
+    const answer = r'''左 | 右 | 多一列
+--- | ---
+没有匹配的表头
+
+左 | 中 | 右
+--- | --- | ---
+$8 | $11 | 独立金额
+甲\|乙 | `x | 未闭合代码
+\$x | $y | 未闭合公式
+
+**其后正文**''';
+    await tester.pumpWidget(_page(const AgentAnswer(answer, streaming: false)));
+    expect(find.byType(Table), findsOneWidget);
+    expect(find.byType(Math), findsNothing);
+    for (final label in ['没有匹配的表头', '独立金额', '甲|乙', '未闭合代码', '未闭合公式', '其后正文']) {
+      expect(find.textContaining(label, findRichText: true), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('闭合前隐藏源码，失败和截断只显示说明，保留前后正文', (tester) async {
@@ -618,6 +727,98 @@ void main() {
     expect(find.text(figureError), findsNothing);
     expect(find.text('小结'), findsOneWidget);
     expect(find.byType(Math), findsOneWidget);
+  });
+
+  test('点选清单任务按目标继续，不把任务或成绩自动改成出题请求', () {
+    const plan = '~~~figure\n<plan tasks={["说明材料差异","比较假设"]}/>\n~~~';
+    final selected = AgentTurn('列出步骤')
+      ..answer = plan
+      ..finish();
+    final next = selected.study!.follow(StudyIntent.next);
+    for (final visual in [true, false]) {
+      final guide = next.guide(visual: visual, attached: false);
+      expect(guide, contains('选中的任务'));
+      expect(guide, contains('错题'));
+      expect(guide, isNot(contains('同类练习')));
+      expect(guide, isNot(contains('quiz')));
+      expect(guide, isNot(contains('出题后等用户作答')));
+    }
+  });
+
+  test('同条回复中图解后有小测，追问保留最近原图，提示和关闭图解不回传图源', () {
+    const chart = '~~~figure\n'
+        '{@state u=4}<slider label="剂量" min={1} max={6} bind:value={u}/>'
+        '<metric label="比例" value={u/6}/>\n~~~';
+    const quiz = '~~~figure\n'
+        '<quiz items={[["先做哪一步",["甲","乙"],1,"解析不可回放"]]}/>\n~~~';
+    final source = AgentTurn('用图解释')
+      ..answer = '~~~figure\n<text>更早的图</text>\n~~~\n$chart\n$quiz'
+      ..finish();
+    String request(StudyIntent intent, {bool enabled = true}) {
+      final turn = AgentTurn('换一种画法')..study = source.study!.follow(intent);
+      final context = AgentContext(
+          turn: turn,
+          previous: [source],
+          window: 8192,
+          personalAllowed: false,
+          availableMemories: {},
+          figures: AgentFigures(enabled),
+          prompt: '助手');
+      final wire = context
+          .messages([turn.userMessage], [])
+          .map((m) => m['content'])
+          .join('\n');
+      expect(wire, isNot(contains('解析不可回放')));
+      expect(wire, isNot(contains('<quiz')));
+      expect(wire, isNot(contains('更早的图')));
+      expect(context.figures.originalInWindow, wire.contains(chart));
+      expect(wire.contains('上轮有一张可继续调整的图解'), wire.contains(chart));
+      return wire;
+    }
+
+    final follow = request(StudyIntent.follow);
+    expect(chart.allMatches(follow), hasLength(1));
+    expect(follow.indexOf(chart), greaterThan(follow.indexOf('先做哪一步')));
+    expect(follow, contains('先做哪一步'));
+    expect(request(StudyIntent.hint), isNot(contains('剂量')));
+    expect(request(StudyIntent.follow, enabled: false),
+        isNot(contains('<slider')));
+    source.answer = '$chart\n$expiredAgentFigure\n$quiz';
+    expect(request(StudyIntent.follow), isNot(contains('剂量')));
+    source.answer = '$chart\n$quiz';
+    source.steps.add(AgentStep('查活动', name: 'get_erke')..finish(true));
+    expect(request(StudyIntent.follow), isNot(contains('剂量')));
+  });
+
+  testWidgets('同侧相邻标注外置时不把引线拉到另一端', (t) async {
+    const source = '<plot x={[0,1]} y={[-1.2,1.2]} '
+        'curves={[x=>Math.cos(20*Math.PI*x)]} '
+        'marks={[[0,1,"波峰"],[0.1,1,"下一波峰"]]}/>';
+    await t.pumpWidget(
+        _page(const AgentAnswer('~~~figure\n$source\n~~~', streaming: false)));
+    await t.pumpAndSettle();
+    final d = t
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((w) => w.painter)
+        .whereType<FigurePainter>()
+        .single;
+    expect(d.circles, hasLength(2));
+    final first = d.labels.singleWhere((e) => e.text == '波峰').bounds;
+    final next = d.labels.singleWhere((e) => e.text == '下一波峰').bounds;
+    expect(first.overlaps(next), isFalse);
+    expect(next.center.dx, lessThan(d.plotArea!.center.dx));
+  });
+
+  testWidgets('小于一的图解读数保留有效小数，显式精度优先', (tester) async {
+    const text = '~~~figure\n'
+        '<metric label="初始比例" value={0.357}/>'
+        '<metric label="较小比例" value={0.00357}/>'
+        '<metric label="保留两位" value={0.357} digits={2}/>\n~~~';
+    await tester.pumpWidget(_page(const AgentAnswer(text, streaming: false)));
+    await tester.pumpAndSettle();
+    for (final value in ['0.357', '0.00357', '0.36']) {
+      expect(find.text(value), findsOneWidget);
+    }
   });
 
   test('复制保留文字和普通围栏；历史在权限过滤后只留最后一张，工具回放也精简', () {

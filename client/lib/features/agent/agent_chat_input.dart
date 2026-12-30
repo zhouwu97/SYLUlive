@@ -50,8 +50,7 @@ mixin _ChatInput on _ChatSession {
   }
 
   void fill(String prompt) {
-    studyDraft = null;
-    if (clarification == studyNeedsFile) setState(() => clarification = null);
+    if (reviewHint) setState(() => reviewHint = false);
     final start = input.text.trimRight();
     final text = start.isEmpty ? prompt : '$start\n$prompt';
     input.value = TextEditingValue(
@@ -67,7 +66,7 @@ mixin _ChatInput on _ChatSession {
     if (!current || busy) return;
     setState(() {
       turns.remove(turn);
-      studyDraft = null;
+      reviewHint = false;
       input.text = turn.question;
       photos
         ..clear()

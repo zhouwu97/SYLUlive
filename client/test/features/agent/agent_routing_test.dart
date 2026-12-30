@@ -465,9 +465,13 @@ void main() {
     expect(prefs.getString(first.key), isNot(contains('fixture-internal')));
   });
 
-  testWidgets('宿舍协议撤销后，已显示的重新回答按钮不能重发设备题卡提示', (tester) async {
+  Future<void> checkSource(WidgetTester tester,
+      {required bool diagram,
+      bool replaced = false,
+      bool typed = false,
+      String? exercise}) async {
     tester.view
-      ..physicalSize = const Size(800, 1200)
+      ..physicalSize = const Size(800, 2000)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     initialize();
@@ -497,15 +501,33 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('对话列表'));
     await tester.pumpAndSettle();
-    final quiz = AgentTurn('根据设备信息出题')
+    const ask = '为什么图里这项最高？';
+    const first = '~~~figure\n{@state v=7}<text>弯月风站：七级</text>'
+        '<slider label="风速范围" min={1} max={9} bind:value={v}/>'
+        '<button ask>$ask</button>\n~~~';
+    const second = '~~~figure\n<text>同条回复中的潮汐图</text>\n~~~';
+    final earlier = AgentTurn('先查看副表', lostFile: '副表.txt')
+      ..answer = '旧版副表答复'
+      ..finish();
+    final source = AgentTurn(diagram ? '绘制风速' : '根据设备信息出题',
+        lostFile: diagram ? '读数.txt' : null)
       ..personal = true
       ..deviceData = true
-      ..answer =
-          '~~~figure\n<quiz items={[["弯月风站在哪层？",["二层","三层"],0,"二层"]]}/>\n~~~'
+      ..answer = diagram
+          ? [first, second, if (exercise != null) '~~~figure\n$exercise\n~~~']
+              .join('\n')
+          : '~~~figure\n<quiz items={[["弯月风站在哪层？",["二层","三层"],0,"二层"]]}/>\n~~~'
+      ..finish();
+    final other = AgentTurn('绘制南山气压', lostFile: replaced ? '读数.txt' : '副表.txt')
+      ..answer = '~~~figure\n<text>另一张图中的气压</text>\n~~~'
       ..finish();
     tester.widget<AgentSidebar>(find.byType(AgentSidebar)).onOpen({
       'id': 'device',
-      'turns': [quiz.toJson()]
+      'turns': [
+        if (diagram && !typed) earlier.toJson(),
+        source.toJson(),
+        if (diagram && !typed) other.toJson(),
+      ]
     });
     await tester.pumpAndSettle();
 
@@ -525,9 +547,23 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await tester.tap(find.text('给我提示'));
+      if (typed) {
+        await tester.enterText(find.byType(TextField), ask);
+        await tester.pump();
+        await send(find.byTooltip('发送'));
+        expect(client.packets.single, contains('同条回复中的潮汐图'));
+        expect(client.packets.single, isNot(contains('弯月风站：七级')));
+        expect(client.packets.single, isNot(contains('不透出解析')));
+        return;
+      }
+      await tester.tap(find.text(diagram ? ask : '给我提示'));
       await tester.pumpAndSettle();
       await send(find.text('发送追问'));
+      if (replaced) {
+        expect(client.packets, isEmpty);
+        expect(find.textContaining('原资料已更换'), findsOneWidget);
+        return;
+      }
       expect(client.packets.length, 1);
       final last = find.byType(AgentMessages).last;
       final retry = find.descendant(of: last, matching: find.byTooltip('重新回答'));
@@ -537,7 +573,36 @@ void main() {
       for (final packet in client.packets) {
         final question = jsonDecode(packet)['messages'].last;
         expect(question['role'], 'user');
-        expect(question['content'], contains('弯月风站'));
+        expect(question['content'], contains(diagram ? ask : '弯月风站'));
+        if (diagram) {
+          expect(packet, contains('弯月风站：七级'));
+          expect(packet, contains('风速范围'));
+          expect(packet, isNot(contains('同条回复中的潮汐图')));
+          expect(packet, isNot(contains('不透出解析')));
+          expect(packet, isNot(contains('旧版副表答复')));
+          expect(packet, isNot(contains('南山气压')));
+        }
+      }
+      if (diagram) {
+        final saved = tester
+            .widgetList<AgentMessages>(find.byType(AgentMessages))
+            .map((row) => row.turn.toJson())
+            .toList();
+        await tester.tap(find.byTooltip('对话列表'));
+        await tester.pumpAndSettle();
+        tester.widget<AgentSidebar>(find.byType(AgentSidebar)).onOpen({
+          'id': 'reopened',
+          'turns': saved,
+        });
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), '那再换个画法');
+        await tester.pump();
+        await send(find.byTooltip('发送'));
+        expect(client.packets.length, 3);
+        expect(client.packets.last, contains('弯月风站：七级'));
+        expect(client.packets.last, isNot(contains('同条回复中的潮汐图')));
+        expect(client.packets.last, isNot(contains('旧版副表答复')));
+        expect(client.packets.last, isNot(contains('南山气压')));
       }
 
       // 保持旧按钮可点击，验证提交时重新检查授权。
@@ -545,11 +610,30 @@ void main() {
       expect(retry.hitTestable(), findsOneWidget);
       auth.legalConsentsActive = false;
       await send(retry);
-      expect(client.packets.length, 2, reason: '协议撤销后不能再发送题卡中的设备明细');
+      expect(client.packets.length, diagram ? 3 : 2,
+          reason: '协议撤销后不能再发送历史中的设备明细');
       expect(find.textContaining('资料授权已变化'), findsOneWidget);
       expect(tester.widget<AgentMessages>(last).retry, isNull);
     }, createHttpClient: (_) => client);
-  });
+  }
+
+  testWidgets('宿舍协议撤销后，已显示的重新回答按钮不能重发设备题卡提示',
+      (tester) => checkSource(tester, diagram: false));
+  testWidgets('点旧图追问、重试、重开继续都使用原图，授权撤销后不重发',
+      (tester) => checkSource(tester, diagram: true));
+  testWidgets('同名文件替换后，点旧图不能绕过资料失效检查',
+      (tester) => checkSource(tester, diagram: true, replaced: true));
+  for (final (kind, exercise) in [
+    ('测验', '<quiz items={[["判断趋势",["上升","下降"],1,"不透出解析"]]}/>'),
+    ('清单', '<plan tasks={["分析图形","检查边界"]}/>'),
+  ]) {
+    testWidgets('多图和$kind共存，点击首张图按选中的图继续',
+        (tester) => checkSource(tester, diagram: true, exercise: exercise));
+    testWidgets(
+        '多图和$kind共存，手输同一句话仍沿用最近的图',
+        (tester) => checkSource(tester,
+            diagram: true, typed: true, exercise: exercise));
+  }
 
   for (final own in [false, true]) {
     for (final (code, denied) in [

@@ -74,6 +74,7 @@ mixin _ChatSend on _ChatHistory, _ChatSettings {
       {AgentTurn? retry,
       String? prompt,
       AgentTurn? source,
+      int? figureAt,
       StudyIntent? intent}) async {
     if (!canStart || exhausted || refreshing) return;
     if (blocked != null) {
@@ -91,39 +92,37 @@ mixin _ChatSend on _ChatHistory, _ChatSettings {
       setState(() => clarification = '请先在「模型与接口」选择可用的模型。');
       return;
     }
-    final turn = AgentTurn(question.isEmpty ? '请根据附件内容帮我处理' : question,
+    final turn = AgentTurn(question.isEmpty ? '（仅发送附件）' : question,
         photos: fromInput ? List.of(photos) : retry?.photos ?? const [],
         file: fromInput ? file : retry?.file);
-    final draft = fromInput ? studyDraft : null;
     final parent = source ?? turns.lastOrNull;
     if (retry != null) {
       turn.study = retry.study;
-    } else if (draft != null) {
-      final choice = draft.request;
-      if (!turn.attached && draft.attached) {
-        setState(() => clarification = studyNeedsFile);
-        return;
-      }
-      turn.study = StudyPath.start(
-          topic: choice.topic.isEmpty ? null : choice.topic,
-          material: turn.attached,
-          intent: switch (choice.mode) {
-            StudyMode.practice => StudyIntent.practice,
-            StudyMode.trace => StudyIntent.trace,
-            _ => StudyIntent.learn,
-          });
+      turn.replyTo = retry.replyTo;
+      turn.figureAt = retry.figureAt;
     } else if (!turn.attached) {
       turn.study = parent?.study?.follow(intent ?? StudyIntent.follow);
     }
-    // 题卡生成的提问本身就可能含有资料，重试仍需在每次发包前复核原来源。
-    final origin = retry ?? (source?.study == null ? null : source);
+    // 明确点选图解或题卡时，生成的问题本身也要继承资料权限。
+    final linked = source != null && (source.study != null || figureAt != null);
+    if (linked) turn.linkSource(source, offset: figureAt);
+    final history = turn.branchBefore(turns, retry: retry);
+    if (turn.replyTo != null) {
+      final material =
+          history.reversed.where((t) => t.attached || t.lost).firstOrNull;
+      if (history.isEmpty ||
+          !history.last.sourcesKnown ||
+          turn.replacedFiles.contains(material?.fileName)) {
+        setState(() => clarification = '原资料已更换或失效，请重新提问。');
+        return;
+      }
+    }
+    final origin = retry ?? (linked ? source : null);
     if (origin != null) {
       turn.personal = origin.needsConsent(api?.recipient);
       turn.deviceData = origin.deviceData;
       turn.memorySources.addAll(origin.memorySources);
     }
-    final history = turns.takeWhile((t) => t != retry).toList();
-    if (source?.study != null) history.length = history.indexOf(source!) + 1;
     final repo = widget.repo;
     final edu = context.read<EduProvider>();
     final schedule = context.read<CourseScheduleProvider>();
@@ -131,7 +130,7 @@ mixin _ChatSend on _ChatHistory, _ChatSettings {
     setState(() {
       menu = null;
       if (fromInput) {
-        studyDraft = null;
+        reviewHint = false;
         input.clear();
         photos.clear();
         file = null;

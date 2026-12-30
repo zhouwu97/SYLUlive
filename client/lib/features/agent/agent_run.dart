@@ -17,13 +17,14 @@ import 'agent_store.dart';
 import 'agent_tools.dart';
 import 'agent_turn.dart';
 import 'figure/handbook.dart';
+import 'lesson.dart';
 import 'trace_lesson.dart';
 
 void checkAgentInput(AgentTurn turn) {
+  // 照片在选择时由 checkAgentPhoto 检查。正文和文件检查实际敏感字段，
+  // 不从提问中的设备名称推断照片内容或用户意图。
   if (privateAgentInput.hasMatch(turn.question) ||
-      turn.file?.contains(privateAgentInput) == true ||
-      turn.photos.isNotEmpty &&
-          RegExp('扫码|二维码|设备码|机身码|吹风机|洗衣机|饮水机').hasMatch(turn.question)) {
+      turn.file?.contains(privateAgentInput) == true) {
     throw const AiEndpointException(
         '请移除设备码、扫码图片或凭据后重发。查询设备请直接描述楼层和机位，扫码请到校园 → 宿舍设备。');
   }
@@ -48,12 +49,42 @@ class CampusAgentRun {
   // 在询问历史授权、匹配原图、重放工具之前确定范围。离开课堂后也不拾起更早的话题。
   static Iterable<AgentTurn> _history(
       Iterable<AgentTurn> past, AgentTurn turn) {
-    final study = turn.study;
-    if (study != null) return past.where((old) => old.study?.id == study.id);
     final items = past.toList();
-    return items.skip(
-        items.lastIndexWhere((old) => old.study != null || old.lesson != null) +
-            1);
+    final source = turn.inputStudy(items.lastOrNull);
+    if (source != null) {
+      final from = items.indexWhere((old) =>
+          old.study?.id == source.id && old.study?.intent == StudyIntent.other);
+      if (from < 0) {
+        return items.where((old) => old.study?.id == source.id);
+      }
+      // 自由对话中生成的卡片可依赖更早的输入规则。只补回连续的用户原话。
+      var start = from;
+      while (start > 0) {
+        final old = items[start - 1];
+        if (old.lesson != null ||
+            old.attached ||
+            old.lost ||
+            old.study != null &&
+                old.study!.intent != StudyIntent.other &&
+                old.study!.intent != StudyIntent.follow) {
+          break;
+        }
+        start--;
+      }
+      // 返回旧题组后只延续这一组，后开的题组及其分数不能作为用户原话带回。
+      return items.getRange(start, from).followedBy(
+          items.skip(from).where((old) => old.study?.id == source.id));
+    }
+    final boundary = items.lastIndexWhere((old) {
+      if (old.lesson != null) return true;
+      if (old.study == null) return false;
+      // 新附件可以承接题卡之后的普通追问。旧题卡和成绩留在原来的轮次。
+      return !turn.attached ||
+          old.study!.intent != StudyIntent.follow ||
+          old.attached ||
+          old.lost;
+    });
+    return items.skip(boundary + 1);
   }
 
   final AgentConfig config;
@@ -204,7 +235,8 @@ class CampusAgentRun {
       final personal = tools.access.allowed;
       if (turn.personal &&
           !personal &&
-          !(turn.study != null && turn.access.readPersonal)) {
+          !((turn.study != null || turn.replyTo != null) &&
+              turn.access.readPersonal)) {
         throw const AiEndpointException('资料授权已变化，请重新提问');
       }
       final available = _memoryAvailable && !turn.access.denied;
@@ -240,6 +272,11 @@ class CampusAgentRun {
           config.prompt,
           '理解用户本轮需要的帮助。学科、方法和例子由用户目标与已授权材料决定。区分概念解释、复习建议、逐步演示、出题和只要提示，尊重指定的题数和难度。'
               '换主题只使用新主题的依据，相关追问延续原题。指代不清先询问。用户要提示时不要泄露答案。严格遵守本轮的输出范围。只要最终值就仅写结果，只要选项且有编号就仅写编号，不重复选项文字。不得声称看过未提供的原题或成绩，错题回练可指引到对应测验的成绩页。',
+          '只说想复习、还没有可用内容时，简短邀请用户用「＋」发照片或文件、粘贴材料或直接提问，不要求先填主题或选模式。'
+              '收到复习材料后结合原话解答其中的问题，没指定问题时梳理重点和难点。先逐项核对材料、条件和推导再归纳，标题与正文结论须一致。'
+              '只发附件也要承接上轮需求。长文件先用本轮文件工具读取相关部分，读不到要说明，不能拿旧材料代替。'
+              '遵守用户限定的格式。要求引文时准确摘录，不另加尾注。要求改写或自编时保留事实和条件，用自己的话重新组织，逐项检查是否照搬原句。'
+              '用户委托你带着学时，按已读材料和目标主动安排顺序，直接教第一步，示范做法、指出易错点，适合时穿插可跳过的随堂自测。只问某点、只要提示或不想练时遵守范围。教学不代表授权查询个人数据或排日程。仅按用户明确要求使用复习规划技能安排日程。',
           if (visual) ...[
             figureHandbook,
             figureDataGuide,

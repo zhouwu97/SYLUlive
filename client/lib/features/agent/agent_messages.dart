@@ -36,6 +36,7 @@ class AgentMessages extends StatelessWidget {
       required this.retry,
       required this.edit,
       required this.ask,
+      this.onFigure,
       this.onStudy,
       required this.registry,
       required this.undo,
@@ -45,6 +46,7 @@ class AgentMessages extends StatelessWidget {
   final List<String> prompts;
   final VoidCallback? retry, edit;
   final ValueChanged<String>? ask;
+  final void Function(String, int)? onFigure;
   final void Function(String, StudyIntent)? onStudy;
   final ProposalRegistry registry;
   final ValueChanged<Remembered> undo;
@@ -59,9 +61,7 @@ class AgentMessages extends StatelessWidget {
       ContentReveal(child: _question(context)),
       ContentReveal(
           index: 1,
-          child: turn.error != null
-              ? _Failure(turn.error!, retry, edit)
-              : progress),
+          child: turn.error != null ? _Failure(turn, retry, edit) : progress),
       if (prompts.isNotEmpty)
         ContentReveal(
             index: 2,
@@ -157,6 +157,7 @@ class AgentMessages extends StatelessWidget {
             streaming: !turn.done,
             images: [for (final photo in turn.photos) photo.bytes],
             onAsk: turn.done ? ask : null,
+            onFigure: turn.done ? onFigure : null,
             onStudy: turn.done ? onStudy : null),
       for (final proposal in turn.proposals)
         AgentProposalCard(
@@ -199,12 +200,13 @@ class AgentMessages extends StatelessWidget {
 }
 
 class _Failure extends StatelessWidget {
-  const _Failure(this.error, this.retry, this.edit);
-  final String error;
+  const _Failure(this.turn, this.retry, this.edit);
+  final AgentTurn turn;
   final VoidCallback? retry, edit;
   @override
   Widget build(BuildContext context) {
     final t = AppThemeTokens.of(context);
+    final error = turn.error!;
     final stopped = error == '已停止';
     final secondary = appContentSecondaryColor(context, t.textSecondary);
     return AgentPanel(
@@ -232,10 +234,11 @@ class _Failure extends StatelessWidget {
               onPressed: retry,
               style: agentButton(context),
               child: const Text('重试')),
-          FilledButton(
-              onPressed: edit,
-              style: agentButton(context, muted: true),
-              child: const Text('编辑后重发'))
+          if (!turn.quotesCard)
+            FilledButton(
+                onPressed: edit,
+                style: agentButton(context, muted: true),
+                child: const Text('编辑后重发'))
         ])
       ]))
     ]));

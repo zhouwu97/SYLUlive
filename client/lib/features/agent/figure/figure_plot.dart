@@ -257,7 +257,17 @@ extension _PlotDrawing on FigurePainter {
     final lo = area.left + _measure('y').width / 2 + 4 + size.width / 2;
     final hi = viewBox.width - 3 - size.width / 2;
     if (lo > hi || size.height + 11 > area.top) return false;
-    for (final x in {anchor.dx.clamp(lo, hi), lo, hi}) {
+    // 同侧的相邻标注可共用上方空行，先尝试已有标签旁边的空位。
+    final pad = size.width / 2 + 5;
+    final slots = <double>{anchor.dx.clamp(lo, hi), lo, hi};
+    for (final label in labels) {
+      if (label.bounds.top > size.height + 8) continue;
+      slots.add(label.bounds.right + pad);
+      slots.add(label.bounds.left - pad);
+    }
+    final nearby = slots.where((x) => x >= lo && x <= hi).toList()
+      ..sort((a, b) => (a - anchor.dx).abs().compareTo((b - anchor.dx).abs()));
+    for (final x in nearby) {
       final box = this._box(text, Offset(x, 3 + size.height / 2));
       if (!_free(box)) continue;
       for (final shift in [18.0, -18.0, 0.0]) {

@@ -37,17 +37,13 @@ import 'agent_library.dart';
 import 'agent_repository.dart';
 import 'agent_run.dart';
 import 'agent_store.dart';
-import 'agent_study.dart';
 import 'agent_tools.dart';
 import 'agent_turn.dart';
 import 'agent_messages.dart';
-import 'dijkstra_view.dart';
 import 'figure/blocks.dart';
 import 'figure/figure_view.dart' show StudyProgress;
 import 'lesson_course.dart';
 import 'lesson.dart';
-import 'lesson_examples.dart';
-import 'study_entry.dart';
 
 part 'agent_chat_history.dart';
 part 'agent_chat_input.dart';
@@ -61,13 +57,13 @@ enum _Menu { attachments, effort, chat }
 class AgentChat extends StatefulWidget {
   const AgentChat(
       {super.key,
-      this.studyRequest,
+      this.startReview = false,
       required this.repo,
       required this.initial,
       required this.prefs});
   final AgentConfigRepository repo;
   final AgentConfig initial;
-  final StudyRequest? studyRequest;
+  final bool startReview;
   final AppPreferencesStore prefs;
   @override
   State<AgentChat> createState() => _AgentChatState();
@@ -200,7 +196,7 @@ class _AgentChatState extends State<AgentChat>
           }
         );
     return AgentMenuList([
-      item(AgentIcons.bookmark, '互动复习', study),
+      item(AgentIcons.bookmark, '复习', study),
       item(AgentIcons.temporary, temporary ? '退出临时对话' : '临时对话',
           () => changeChat(toggleTemporary: true)),
       if (chat != null) ...[
@@ -280,8 +276,9 @@ class _AgentChatState extends State<AgentChat>
                 recentChats: temporary || store.broken ? const [] : store.chats,
                 tools: config.tools,
                 visual: visual,
-                preview: idle ? (visual ? preview : settings) : null,
+                openSettings: idle ? settings : null,
                 study: idle ? study : null,
+                reviewHint: reviewHint,
                 temporary: temporary,
                 showPrompts: menu == null,
                 pickNotice: ready &&
@@ -310,15 +307,13 @@ class _AgentChatState extends State<AgentChat>
                           for (final turn in turns)
                             if (turn.lesson case final i?)
                               Padding(
-                                  key: lessonKeys[i],
+                                  key: ObjectKey(turn),
                                   padding: const EdgeInsets.only(bottom: 24),
                                   child: LessonBody(i, results: scores,
                                       complete: (missed) {
                                     setState(() => turn.mistakes = missed);
                                     saveChat();
-                                  },
-                                      next: idle ? openLesson : null,
-                                      plan: idle ? offlineCourse : null))
+                                  }, next: null, plan: null))
                             else
                               StudyProgress(turn.studyProgress, () {
                                 if (turn.done && !busy) saveChat();
@@ -337,10 +332,18 @@ class _AgentChatState extends State<AgentChat>
                                       retry: ready && canRetry(turn)
                                           ? () => send(retry: turn)
                                           : null,
-                                      edit: idle ? () => edit(turn) : null,
+                                      edit: idle && turn.replyTo == null
+                                          ? () => edit(turn)
+                                          : null,
                                       ask: ready
                                           ? (prompt) =>
                                               send(prompt: prompt, source: turn)
+                                          : null,
+                                      onFigure: ready
+                                          ? (prompt, offset) => send(
+                                              prompt: prompt,
+                                              source: turn,
+                                              figureAt: offset)
                                           : null,
                                       onStudy: ready
                                           ? (prompt, intent) => send(
@@ -360,19 +363,12 @@ class _AgentChatState extends State<AgentChat>
           if (clarification case final text?)
             _Notice(text, () {
               setState(() => clarification = null);
-              if (text == studyNeedsFile) {
-                toggleMenu(_Menu.attachments);
-              } else if (model.trim().isEmpty) {
+              if (model.trim().isEmpty) {
                 settings();
               } else {
                 focus.requestFocus();
               }
-            },
-                label: text == studyNeedsFile
-                    ? '选材料'
-                    : model.trim().isEmpty
-                        ? '去设置'
-                        : '补充'),
+            }, label: model.trim().isEmpty ? '去设置' : '补充'),
           if (blocked case final message?)
             _Notice(message, refresh, label: refreshing ? '刷新中' : '刷新')
           else if (exhausted)
@@ -412,12 +408,8 @@ class _AgentChatState extends State<AgentChat>
               effortOpen: menu == _Menu.effort,
               toggleEffort: () => toggleMenu(_Menu.effort),
               send: ready ? send : null,
-              // 用户编辑过的正文只按实际输入发送，不能沿用预填时的主题。
               onChanged: (_) {
-                studyDraft = null;
-                if (clarification == studyNeedsFile) {
-                  setState(() => clarification = null);
-                }
+                if (reviewHint) setState(() => reviewHint = false);
               },
               stop: busy ? stop : null,
               picking: picking)

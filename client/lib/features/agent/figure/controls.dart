@@ -10,8 +10,18 @@ Widget _component(BuildContext context, FigureNode n, List<Widget> children,
   final color = n.str('color', n.str('accent', 'blue'));
   final ink = figureTextColor(color, dark: t.isDark);
   final fill = figureSeriesColor(color, dark: t.isDark);
-  String reading(Object? v) =>
-      '${figureDisplay(v, digits: n.number("digits", 2).toInt())}$unit';
+  String reading(Object? v) {
+    // 小数读数默认保留三位有效数字，避免小幅变化被固定两位小数抹掉。
+    if (n.type == 'metric' &&
+        !n.props.containsKey('digits') &&
+        v is num &&
+        v != 0 &&
+        v.abs() < 1) {
+      return '${double.parse(v.toStringAsPrecision(3))}$unit';
+    }
+    return '${figureDisplay(v, digits: n.number("digits", 2).toInt())}$unit';
+  }
+
   Widget stack(List<Widget> items) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,

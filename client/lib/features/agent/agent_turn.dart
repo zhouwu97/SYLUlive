@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:agent_core/agent_core.dart';
 import '../../models/campus_timeline.dart';
+import '../../services/request_id.dart';
 import 'agent_attachment.dart';
 import 'agent_consent.dart';
 import 'agent_figures.dart' show agentDeviceHistorySources, archivedAgentAnswer;
@@ -22,6 +23,59 @@ class AgentTurn {
       {this.photos = const [], this.file, this.lostPhotos = 0, this.lostFile});
   final String question;
   StudyPath? study;
+
+  // 只为被点击的回复分配标识。重试、重开对话时按引用回到原图，不另存图或数据。
+  String? _anchor;
+  String? replyTo;
+  int? figureAt;
+  void linkSource(AgentTurn source, {int? offset}) {
+    replyTo = source._anchor ??= RequestId.newId();
+    // 受限图和推演在存档中会缩成摘要，沿用存档中的位置。
+    if (offset != null) {
+      figureAt = archivedAgentAnswer(source.answer.substring(0, offset)).length;
+    }
+  }
+
+  int? selectedFigure(AgentTurn source) =>
+      replyTo != null && replyTo == source._anchor ? figureAt : null;
+
+  // 选择旧图时，分支外更新的同名文件仍会使原来的答复失效。
+  final replacedFiles = <String>{};
+  String? get fileName => file?.name ?? lostFile;
+  List<AgentTurn> branchBefore(List<AgentTurn> past, {AgentTurn? retry}) {
+    var target = replyTo;
+    var afterRetry = retry != null;
+    final seen = <String>{};
+    final kept = <AgentTurn>[];
+    for (final old in past.reversed) {
+      if (old == retry) {
+        afterRetry = false;
+        continue;
+      }
+      if (!old.done || old.error != null) continue;
+      final skip = afterRetry || target != null && old._anchor != target;
+      if (old.fileName case final name? when seen.add(name) && skip) {
+        replacedFiles.add(name);
+      }
+      if (skip) continue;
+      kept.add(old);
+      target = old.replyTo;
+    }
+    return kept.reversed.toList();
+  }
+
+  // 题卡操作会把原题、选项或成绩写进问题，不能脱离其来源重发。
+  bool get quotesCard => switch (study?.intent) {
+        StudyIntent.hint || StudyIntent.explain || StudyIntent.next => true,
+        _ => false,
+      };
+
+  // 自动识别的是回复中的卡片，重试仍按生成它之前的原始输入取历史。
+  StudyPath? inputStudy(AgentTurn? previous) {
+    if (study?.intent != StudyIntent.other) return study;
+    return attached ? null : previous?.study;
+  }
+
   int? lesson;
   List<int>? mistakes;
   final studyProgress = <String, List<int>>{};
@@ -249,6 +303,9 @@ class AgentTurn {
   Data toJson() => {
         'question': question,
         'answer': archivedAgentAnswer(answer),
+        if (_anchor != null) 'anchor': _anchor,
+        if (replyTo != null) 'replyTo': replyTo,
+        if (figureAt != null) 'figureAt': figureAt,
         if (study != null) 'studyPath': study!.toJson(),
         if (lesson != null) 'lesson': lesson,
         if (mistakes != null) 'mistakes': mistakes,
@@ -296,6 +353,9 @@ class AgentTurn {
       ..watch.stop()
       ..done = true
       ..answer = archivedAgentAnswer(data['answer'])
+      .._anchor = data['anchor']
+      ..replyTo = data['replyTo']
+      ..figureAt = data['figureAt']
       ..lesson = data['lesson']
       ..mistakes = (data['mistakes'] as List?)?.cast<int>()
       .._elapsed = Duration(milliseconds: data['ms'])
@@ -390,9 +450,10 @@ class AgentTurn {
           sourceNotes[source] = '$label · 学校实时数据（$date）';
         }
       }
-      if (sources case {
-        'academic_situation': {'source': 'cache', 'synced_at': String date}
-      }) {
+      if (sources
+          case {
+            'academic_situation': {'source': 'cache', 'synced_at': String date}
+          }) {
         sourceNotes['academic_situation'] = '官方绩点未更新，使用 $date 的缓存';
       }
       missing[name] = [
@@ -430,8 +491,10 @@ class AgentTurn {
     error = failure;
     if (failure == null && lesson == null) {
       // 每份新题单或推演按实际回复划分。普通追问保留上一份上下文。
-      if (study == null || study?.intent == StudyIntent.follow) {
-        study = StudyPath.forExercise(answer, material: attached) ?? study;
+      final inherited = study?.intent == StudyIntent.follow;
+      if (study == null || inherited || study?.intent == StudyIntent.other) {
+        study = StudyPath.forExercise(answer, material: attached) ??
+            (inherited ? study : null);
       }
     }
     for (final step in steps.where((s) => s.success == null)) {

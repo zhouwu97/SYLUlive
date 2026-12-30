@@ -773,6 +773,40 @@ void main() {
     return jsonDecode(await tool.execute(args)) as Map;
   }
 
+  test('附件概览由模型按需请求，保留页码和空页，有限预览不能当完整正文', () async {
+    final pages = List.generate(53, (i) => '篇目$i ${'甲' * 280}');
+    pages[1] = '';
+    pages[2] = '${'乙' * 55}🧭保留未读段落';
+    final file = AgentFile.pdf('展览报告.pdf', pages);
+    expect(file.message, isNot(contains('篇目')));
+    final first =
+        await documentTool(file, 'read_file', {'part': 1, 'view': 'overview'});
+    expect(first['view'], 'overview');
+    expect(first['unit'], '页');
+    final items = first['items'] as List;
+    expect(items.length, inInclusiveRange(3, 52));
+    expect(items.first['part'], 1);
+    expect(items[1]['excerpt'], '');
+    expect(items[2]['excerpt'], '乙' * 55);
+    expect(items[2]['chars'], pages[2].length);
+    expect(
+        items.map((r) => r['excerpt']).join().length, lessThanOrEqualTo(3000));
+    expect(jsonEncode(first), isNot(contains('保留未读段落')));
+    final last = await documentTool(file, 'read_file', first['next']);
+    expect(last['items'].last['part'], 53);
+    expect(last, isNot(contains('next')));
+    final detail = await documentTool(file, 'read_file', {'part': 3});
+    expect(detail['items'].single['text'], pages[2]);
+    for (final extra in [
+      {'view': 'overview', 'offset': 3},
+      {'view': 'unknown'},
+      {'view': 42}
+    ]) {
+      expect(await documentTool(file, 'read_file', {'part': 1, ...extra}),
+          contains('error'));
+    }
+  });
+
   test('长 PDF 仅发目录，按原页码查找和读取，搜索词按字面匹配', () async {
     final file = AgentFile.pdf('讲义.pdf', ['${'甲' * 12000}AxB', '', '重点 a.b']);
     final first = AgentTurn('查考点', file: file).userMessage.toString();
@@ -817,6 +851,25 @@ void main() {
     expect(() => AgentFile('过长.csv', '一\n' * 50001), throwsFormatException);
     expect(() => AgentFile('过长.txt', '甲' * 2000001), throwsFormatException);
   });
+  test('图片说明里提到设备不等于上传了设备码，仍要校验实际内容', () {
+    final photos = [(bytes: Uint8List(1), path: '说明图.png')];
+    for (final question in [
+      '讲解这张洗衣机减振结构图，先别出题',
+      '饮水机图中的标注为什么会重叠',
+      '吹风机的电路图，帮我找出并联支路',
+    ]) {
+      expect(() => checkAgentInput(AgentTurn(question, photos: photos)),
+          returnsNormally);
+    }
+    for (final turn in [
+      AgentTurn('设备码:DEMO12345', photos: photos),
+      AgentTurn('读图',
+          photos: photos, file: AgentFile('记录.txt', '设备码:DEMO12345')),
+    ]) {
+      expect(() => checkAgentInput(turn), throwsA(isA<AiEndpointException>()));
+    }
+  });
+
   for (final count in [0, 3]) {
     test('本轮带入 $count 张图片，追问只保留文件名和图片数量', () {
       final turn = AgentTurn('查考试', file: AgentFile('通知.txt', '附件正文'), photos: [

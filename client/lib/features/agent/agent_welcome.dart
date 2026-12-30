@@ -9,49 +9,6 @@ import 'agent_motion.dart';
 import 'agent_suggestions.dart';
 import 'agent_tools.dart';
 import 'agent_turn.dart';
-import 'figure/figure_view.dart';
-import '../../widgets/app_bottom_sheet.dart';
-
-Future<bool?> previewAgentChart(BuildContext context, {required bool canAsk}) =>
-    showAppModalBottomSheet<bool>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      glass: false,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(children: [
-                Expanded(
-                    child: Text('体验图解',
-                        style: Theme.of(ctx).textTheme.titleLarge)),
-                IconButton(
-                    tooltip: '关闭示例',
-                    onPressed: () => Navigator.pop(ctx),
-                    icon: const Icon(Icons.close_rounded))
-              ]),
-              const Text('这是本机示例，不读取个人资料，也不消耗提问次数。点柱子看读数，或切换到表格。'),
-              const SizedBox(height: 12),
-              const FigureView('''<card title="二课学分 · 示例数据">
-<chart type="bar" labels={["志愿服务","文体活动","思想成长"]} series={[{label:"已修",values:[1,3,2]},{label:"要求",values:[3,3,2]}]} unit="学分"/>
-</card>'''),
-              if (canAsk) ...[
-                const Text('想查看自己的学分？填入问题后可修改，发送时按现有授权查询。'),
-                const SizedBox(height: 12),
-                FilledButton(
-                    onPressed: () => Navigator.pop(ctx, true),
-                    child: const Text('填入二课问题')),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
 
 const erkeChartQuestion = '二课各项学分还差多少？用柱状图对比已修学分和要求。';
 
@@ -139,8 +96,9 @@ class AgentWelcome extends StatelessWidget {
       required this.onSelect,
       this.tools,
       this.recentChats = const [],
-      this.preview,
+      this.openSettings,
       this.study,
+      this.reviewHint = false,
       this.visual = true,
       this.openDraft,
       this.pickNotice,
@@ -150,8 +108,9 @@ class AgentWelcome extends StatelessWidget {
   final ValueChanged<String>? onSelect;
   final Map<String, String>? tools;
   final Iterable<Map> recentChats;
-  final VoidCallback? preview;
+  final VoidCallback? openSettings;
   final VoidCallback? study;
+  final bool reviewHint;
   final bool visual;
   final VoidCallback? openDraft;
 
@@ -235,6 +194,27 @@ class AgentWelcome extends StatelessWidget {
       ]);
     }
 
+    if (reviewHint) {
+      return Center(
+          child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text('发来材料，或直接提问',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        fontSize: 22,
+                        height: 1.35,
+                        fontWeight: FontWeight.w600,
+                        color: t.textPrimary)),
+                const SizedBox(height: 10),
+                Text('点「＋」选照片或文件，也可以粘贴原文。',
+                    textAlign: TextAlign.center, style: small),
+                if (temporary)
+                  Text('这次聊天不留记录，发送后仍会调用模型。',
+                      textAlign: TextAlign.center, style: small),
+              ])));
+    }
+
     final hero = Column(mainAxisSize: MainAxisSize.min, children: [
       Text(temporary ? '这次聊天不留记录' : '${data.greeting}，${data.summary}',
           textAlign: TextAlign.center,
@@ -271,12 +251,12 @@ class AgentWelcome extends StatelessWidget {
           TextButton.icon(
               onPressed: study,
               icon: const Icon(Icons.school_outlined),
-              label: const Text('互动复习')),
-        if (preview != null)
+              label: const Text('复习')),
+        if (!visual && openSettings != null)
           TextButton.icon(
-            onPressed: preview,
+            onPressed: openSettings,
             icon: const Icon(Icons.bar_chart_rounded),
-            label: Text(visual ? '体验图解' : '可视化已关闭 · 去设置'),
+            label: const Text('可视化已关闭 · 去设置'),
           ),
       ]),
     ]);

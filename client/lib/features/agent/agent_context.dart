@@ -59,11 +59,18 @@ List<AgentMemory> selectAgentMemories(String question, List<AgentMemory> all) {
 }
 
 class _Exchange {
-  _Exchange(this.turn, Set<String> terms)
+  _Exchange(this.turn, Set<String> terms, {required this.questionOnly})
       : relevance = _score(terms, turn.question);
   final AgentTurn turn;
+  final bool questionOnly;
   late final String answer;
-  late final rows = [...turn.history(historyAnswer: answer), ...turn.receipts];
+  late final quote = <Data>[
+    {'role': 'user', 'content': turn.question},
+    {'role': 'assistant', 'content': '〔原回答省略〕'},
+  ];
+  late final rows = questionOnly
+      ? quote
+      : [...turn.history(historyAnswer: answer), ...turn.receipts];
   final int relevance;
   late final int cost = _tokens(jsonEncode(rows));
 }
@@ -84,10 +91,30 @@ class AgentContext {
     AgentFigures? figures,
   }) : figures = figures ?? AgentFigures(true) {
     final terms = _terms(turn.question);
-    for (final old in previous) {
+    final history = previous.toList();
+    // 同名附件再次上传后，旧文件的答复与由此推演的后续回答不再充当依据。
+    final latest = <String, AgentTurn>{
+      for (final old in history)
+        if (old.done && old.error == null)
+          if (old.fileName case final name?) name: old,
+      if (turn.file case final selected?) selected.name: turn,
+    };
+    final card = turn.inputStudy(history.lastOrNull);
+    var replaced = false;
+    for (final old in history) {
       // 本机教学及成绩不进入模型上下文。
       if (old.lesson != null) continue;
       if (!old.done || old.error != null) continue;
+      if (old.attached || old.lost) {
+        final name = old.fileName;
+        replaced = name != null &&
+            (latest[name] != old || turn.replacedFiles.contains(name));
+      }
+      final questionOnly = replaced ||
+          card != null && old.study?.id != card.id ||
+          turn.attached && old.study?.intent == StudyIntent.follow;
+      // 按钮文案可能引用旧图中的值，不能把它当作用户独立写下的要求。
+      if (questionOnly && (old.quotesCard || old.replyTo != null)) continue;
       // 旧版本没有记录模型看过的记忆和资料，仍可在历史页阅读。
       if (!old.sourcesKnown ||
           old.deviceData && !deviceAllowed ||
@@ -97,13 +124,20 @@ class AgentContext {
         _filtered = true;
         continue;
       }
-      _past.add(_Exchange(old, terms));
+      _past.add(_Exchange(old, terms, questionOnly: questionOnly));
     }
     // 先过滤授权，再确定最近一张完整图。预算和工具回放使用同一份精简文本。
-    var kept = false;
+    var kept = turn.figureAt != null &&
+        (_past.isEmpty || turn.selectedFigure(_past.last.turn) == null);
     var keptQuiz = false;
+    var reply = turn;
     for (final pair in _past.reversed) {
-      final text = pair.turn.answer;
+      final selected = reply.selectedFigure(pair.turn);
+      reply = pair.turn;
+      if (pair.questionOnly) continue;
+      final text = selected == null
+          ? pair.turn.answer
+          : archivedAgentAnswer(pair.turn.answer);
       if (pair.turn.summaryOnlyAnswer) {
         // 纯文本图也能复述查询明细。隐去最近的图或题组后不能退回更早的原件。
         kept |= text.contains(expiredAgentFigure) ||
@@ -112,45 +146,77 @@ class AgentContext {
         pair.answer = '';
         continue;
       }
-      // 点题时已有明确题干。自然追问只保留最近一组题面，不回放答案下标或解析。
-      if (turn.study != null && text.contains('<quiz')) {
-        final focused = turn.study?.intent == StudyIntent.hint ||
-            turn.study?.intent == StudyIntent.explain;
-        pair.answer = replaceFigures(text, (block) {
+      // 小测只带最近一组题面。自然追问还能沿用同条回复的图，点题时不带图源。
+      final withQuiz = turn.study != null &&
+          (text.contains('<quiz') || text.contains('<plan'));
+      final focused = turn.study?.intent == StudyIntent.hint ||
+          turn.study?.intent == StudyIntent.explain;
+      final keepDiagram = !withQuiz ||
+          (this.figures.enabled &&
+              !turn.attached &&
+              !turn.quotesCard &&
+              !keptQuiz);
+      bool studyBlock(AnswerFence block) =>
+          block.body.contains('<quiz') || block.body.contains('<plan');
+      final last = kept || !keepDiagram
+          ? null
+          : answerFences(text)
+              .where((f) =>
+                  f.figure &&
+                  f.closed &&
+                  (selected == null || f.start == selected) &&
+                  !(withQuiz && studyBlock(f)))
+              .lastOrNull;
+      // 存档用占位文字替换受限图，重开后不能把改图指令套到它之前的图。
+      final expired = text.lastIndexOf(expiredAgentFigure);
+      String? original;
+      final answer = replaceFigures(text, (block) {
+        if (selected != null && block.start != selected) return '〔图解已省略〕';
+        if (withQuiz && studyBlock(block)) {
           if (block.body.contains('<quiz') && (focused || keptQuiz)) {
             return '〔随堂题已省略〕';
           }
-          if (block.body.contains('<quiz') || block.body.contains('<plan')) {
-            if (block.body.contains('data_')) return '〔历史数据已省略〕';
-            final content =
-                copyAgentAnswer(text.substring(block.start, block.end));
-            return String.fromCharCodes(content.runes.take(2400));
-          }
-          return '〔图解已省略〕';
-        });
-        keptQuiz = true;
-        continue;
-      }
-      final last = kept
-          ? null
-          : answerFences(text).where((f) => f.figure && f.closed).lastOrNull;
-      // 存档用占位文字替换受限图，重开后不能把改图指令套到它之前的图。
-      final expired = text.lastIndexOf(expiredAgentFigure);
-      final answer = replaceFigures(text, (block) {
-        if (block.start != last?.start || block.start < expired) {
+          if (block.body.contains('data_')) return '〔历史数据已省略〕';
+          final content =
+              copyAgentAnswer(text.substring(block.start, block.end));
+          return String.fromCharCodes(content.runes.take(2400));
+        }
+        if (block.start != last?.start ||
+            selected == null && block.start < expired) {
           return '〔图解已省略〕';
         }
         _original = pair;
-        return this.figures.history(text, block, readable);
+        final source = this.figures.history(text, block, readable);
+        if (identical(pair.turn, history.last) &&
+            this.figures.enabled &&
+            !turn.attached &&
+            !turn.lost &&
+            !turn.quotesCard &&
+            source == text.substring(block.start, block.end)) {
+          _resumeDiagram = true;
+          if (withQuiz) {
+            original = source;
+            return '〔图解原件附在本条末尾〕';
+          }
+        }
+        return source;
       });
-      pair.answer = this.figures.enabled ? answer : plainAgentReply(answer);
-      kept |= last != null || expired >= 0;
+      // 长回答末尾常有练习。把可编辑原件放在题面之后，不重复占用上下文。
+      pair.answer = original != null
+          ? '$answer\n\n〔上轮图解原件，供本轮沿用对象、参数和控件〕\n$original'
+          : (this.figures.enabled ? answer : plainAgentReply(answer));
+      keptQuiz |= withQuiz;
+      kept |= selected != null || last != null || expired >= 0 || withQuiz;
     }
   }
   final AgentTurn turn;
   final int window;
   final AgentFigures figures;
   _Exchange? _original;
+  bool _resumeDiagram = false;
+  static const _editGuide = '\n上轮有一张可继续调整的图解。若本轮只补充一种画法、函数、图形或展示形式，默认是在修改上轮的图。'
+      '沿用图中实际对象、变量、单位、初值和可调范围，用新画法展示它们的关系，保留已有控件。'
+      '不要脱离原情境单独介绍画法。用户明确另起问题时按新问题回答。';
   final int? output;
   final Set<String> readable;
   final void Function(String, Object?)? recordSource;
@@ -184,13 +250,10 @@ class AgentContext {
     // 整轮保留，不从附件、生成的续讲请求、工具和回答中提取用户要求。
     for (final pair in _past.reversed) {
       final old = pair.turn;
-      if (old.attached || old.lost || old.study?.intent == StudyIntent.next) {
+      if (old.attached || old.lost || old.replyTo != null || old.quotesCard) {
         continue;
       }
-      final rows = <Data>[
-        {'role': 'user', 'content': old.question},
-        {'role': 'assistant', 'content': '〔原回答省略〕'},
-      ];
+      final rows = pair.quote;
       final cost = _tokens(jsonEncode(rows));
       if (pair.cost <= cost && pair.cost <= left) {
         keep.add(pair);
@@ -217,6 +280,7 @@ class AgentContext {
     // 只回放本次仍开放的工具，最近三轮优先。空间不够时整对舍弃。
     final expanded = <_Exchange, List<Data>>{};
     for (final (index, pair) in _past.reversed.take(3).indexed) {
+      if (pair.questionOnly) continue;
       final queries = pair.turn.replayQueries;
       if (queries.isEmpty) continue;
       take(pair);
@@ -260,11 +324,15 @@ class AgentContext {
       turn.memorySources.addAll(pair.turn.memorySources);
     }
     figures.originalInWindow = keep.contains(_original);
+    final editing = _resumeDiagram &&
+        figures.originalInWindow &&
+        left >= _tokens(_editGuide);
     final partial = _filtered || keep.length < _past.length;
     return [
       {
         'role': 'system',
         'content': prompt +
+            (editing ? _editGuide : '') +
             (partial ? '\n已按可用空间和权限节选历史，缺少依据时请用户补充。' : '') +
             (schemas.isEmpty ? '\n本次仅整理已有结果。未查到或未执行的部分如实说明，不再调用工具。' : '')
       },

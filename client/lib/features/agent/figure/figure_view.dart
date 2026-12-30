@@ -56,10 +56,12 @@ class FigureHost extends InheritedWidget {
       {super.key,
       required this.images,
       required this.onAsk,
+      this.onFigure,
       this.onStudy,
       required super.child});
   final List<Uint8List> images;
   final ValueChanged<String>? onAsk;
+  final void Function(String, int)? onFigure;
   final void Function(String, StudyIntent)? onStudy;
   static FigureHost? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<FigureHost>();
@@ -68,6 +70,7 @@ class FigureHost extends InheritedWidget {
   bool updateShouldNotify(FigureHost oldWidget) =>
       images != oldWidget.images ||
       onAsk != oldWidget.onAsk ||
+      onFigure != oldWidget.onFigure ||
       onStudy != oldWidget.onStudy;
 }
 
@@ -185,10 +188,15 @@ class _FigureViewState extends State<FigureView> {
     button.findAncestorStateOfType<_FigureFrameState>()?.close();
     if (intent != null && host?.onStudy != null) {
       host!.onStudy!(question, intent);
+    } else if (intent == null && host?.onFigure != null) {
+      host!.onFigure!(question, _offset);
     } else {
       ask(question);
     }
   }
+
+  int get _offset =>
+      switch (widget.key) { ValueKey<int>(:final value) => value, _ => 0 };
 
   // 一条回答可以有多个相同题组，滑杆也可以在同一位置换题。
   // 仅在该位置内容改变时计算一次标识。历史里不另存题目、答案或表单输入。
@@ -212,10 +220,7 @@ class _FigureViewState extends State<FigureView> {
         ? null
         : context.dependOnInheritedWidgetOfExactType<StudyProgress>();
     final canAsk = !widget.preview && FigureHost.of(context)?.onAsk != null;
-    final position = '${switch (widget.key) {
-      ValueKey<int>(:final value) => value,
-      _ => 0
-    }}/${node.path}';
+    final position = '$_offset/${node.path}';
     final slot = _studyKey(position, node);
     final legacy = result!.state.isEmpty ? position : null;
     void record(List<int> values) {

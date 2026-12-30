@@ -4,6 +4,7 @@ List<String> followUps(List<AgentTurn> turns, {bool visual = true}) {
   final turn = turns.last;
   if (!turn.done || turn.error != null) return const [];
   if (turn.study case final path?) {
+    if (path.intent == StudyIntent.follow) return const [];
     final quiz = turn.answer.contains('<quiz ');
     return [
       if (!quiz && path.intent != StudyIntent.hint) '出几道同类练习题',

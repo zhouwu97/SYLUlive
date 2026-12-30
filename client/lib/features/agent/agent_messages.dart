@@ -14,7 +14,7 @@ import '../../widgets/app_card.dart';
 import '../../widgets/motion/loading_motion.dart';
 import '../dorm_devices/dorm_devices_screen.dart';
 import 'agent_answer.dart';
-import 'agent_composer.dart' show AgentFileTile;
+import 'agent_composer.dart' show AgentFileTile, AgentPdfTile;
 import 'agent_icon.dart';
 import 'agent_memory.dart';
 import 'agent_motion.dart';
@@ -47,7 +47,7 @@ class AgentMessages extends StatelessWidget {
   final VoidCallback? retry, edit;
   final ValueChanged<String>? ask;
   final void Function(String, int)? onFigure;
-  final void Function(String, StudyIntent)? onStudy;
+  final void Function(String, StudyIntent, int)? onStudy;
   final ProposalRegistry registry;
   final ValueChanged<Remembered> undo;
   final ValueChanged<String> onResult;
@@ -98,13 +98,16 @@ class AgentMessages extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             spacing: 8,
             children: [
-              if (turn.photos.isNotEmpty)
+              if (turn.imageCount != 0)
                 Wrap(spacing: 6, runSpacing: 6, children: [
                   for (final photo in turn.photos)
                     ClipRRect(
                         borderRadius: BorderRadius.circular(AppRadius.md),
                         child: Image.memory(photo.bytes,
-                            width: 72, height: 72, fit: BoxFit.cover))
+                            width: 72, height: 72, fit: BoxFit.cover)),
+                  if (turn.file case final file?)
+                    for (final page in file.pageImages.keys)
+                      AgentPdfTile(file, page, size: 72),
                 ]),
               if (turn.file case final file?)
                 ClipRRect(
@@ -155,7 +158,7 @@ class AgentMessages extends StatelessWidget {
       if (turn.answer.isNotEmpty)
         AgentAnswer(turn.answer,
             streaming: !turn.done,
-            images: [for (final photo in turn.photos) photo.bytes],
+            images: turn.imageBytes,
             onAsk: turn.done ? ask : null,
             onFigure: turn.done ? onFigure : null,
             onStudy: turn.done ? onStudy : null),

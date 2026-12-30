@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderFittedBox;
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:markdown/markdown.dart' as md;
@@ -190,23 +191,103 @@ class _TexBuilder extends MarkdownElementBuilder {
     final style = TextStyle(
         color: AppThemeTokens.of(context).textPrimary,
         fontSize: display ? 18 : parentStyle?.fontSize ?? 16);
-    final formula = SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Math.tex(safe,
-            settings: const TexParserSettings(maxExpand: 128),
-            mathStyle: display ? MathStyle.display : MathStyle.text,
-            textStyle: style,
-            // WidgetSpan 已跟随正文缩放。
-            textScaleFactor: display ? null : 1,
-            onErrorFallback: (_) => Text(expression, style: style)));
+    final formula = Math.tex(safe,
+        settings: const TexParserSettings(maxExpand: 128),
+        mathStyle: display ? MathStyle.display : MathStyle.text,
+        textStyle: style,
+        // WidgetSpan 已跟随正文缩放。
+        textScaleFactor: display ? null : 1,
+        onErrorFallback: (_) => Text(expression, style: style));
     if (display) {
       return Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Center(child: formula));
+          child: Center(child: _DisplayFormula(formula)));
     }
     return Text.rich(TextSpan(children: [
-      WidgetSpan(alignment: PlaceholderAlignment.middle, child: formula)
+      WidgetSpan(
+          alignment: PlaceholderAlignment.middle,
+          child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal, child: formula))
     ]));
+  }
+}
+
+class _DisplayFormula extends StatefulWidget {
+  const _DisplayFormula(this.formula);
+  final Widget formula;
+
+  @override
+  State<_DisplayFormula> createState() => _DisplayFormulaState();
+}
+
+class _DisplayFormulaState extends State<_DisplayFormula> {
+  bool overflow = false;
+
+  @override
+  Widget build(BuildContext context) {
+    // 单元格需要能预先测量整式，超宽时由外层表格统一横滑。
+    if (context.findAncestorWidgetOfExactType<Table>() != null) {
+      return widget.formula;
+    }
+    return LayoutBuilder(
+        builder: (context, box) =>
+            Column(mainAxisSize: MainAxisSize.min, children: [
+              NotificationListener<ScrollMetricsNotification>(
+                  onNotification: (event) {
+                    final scrollable = event.metrics.maxScrollExtent > 0;
+                    if (overflow != scrollable) {
+                      setState(() => overflow = scrollable);
+                    }
+                    return false;
+                  },
+                  child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: _FitFormula(box.maxWidth, child: widget.formula))),
+              if (overflow)
+                Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text('左右滑动查看完整公式',
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: AppThemeTokens.of(context).textSecondary)))
+            ]));
+  }
+}
+
+/// 按排版后的实际尺寸判断。最多缩小 15%，更长时保留原字号横滑。
+class _FitFormula extends SingleChildRenderObjectWidget {
+  const _FitFormula(this.width, {required super.child});
+  final double width;
+
+  @override
+  _RenderFormula createRenderObject(BuildContext context) =>
+      _RenderFormula(width);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderFormula renderObject) {
+    if (renderObject.width != width) {
+      renderObject.width = width;
+      renderObject.markNeedsLayout();
+    }
+  }
+}
+
+class _RenderFormula extends RenderFittedBox {
+  _RenderFormula(this.width) : super(fit: BoxFit.scaleDown);
+  double width;
+  Size fitWidth(Size natural) =>
+      natural.width > width && natural.width * .85 <= width
+          ? Size(width, natural.height * width / natural.width)
+          : natural;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      fitWidth(super.computeDryLayout(constraints));
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    size = fitWidth(size);
   }
 }
 
@@ -223,7 +304,7 @@ class AgentAnswer extends StatefulWidget {
   final List<Uint8List> images;
   final ValueChanged<String>? onAsk;
   final void Function(String, int)? onFigure;
-  final void Function(String, StudyIntent)? onStudy;
+  final void Function(String, StudyIntent, int)? onStudy;
 
   @override
   State<AgentAnswer> createState() => _AgentAnswerState();
@@ -406,7 +487,8 @@ class _Markdown extends MarkdownBody {
       super.extensionSet,
       super.inlineSyntaxes,
       super.builders,
-      super.sizedImageBuilder});
+      super.sizedImageBuilder})
+      : super(softLineBreak: true);
 
   @override
   Widget build(BuildContext context, List<Widget>? children) =>

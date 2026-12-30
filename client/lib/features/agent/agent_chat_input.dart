@@ -1,6 +1,8 @@
 part of 'agent_chat.dart';
 
 mixin _ChatInput on _ChatSession {
+  int get photoSlots => 3 - photos.length - (file?.pageImages.length ?? 0);
+
   Future<void> attach(AttachmentSource source) async {
     if (!current || picking || busy) return;
     setState(() {
@@ -12,7 +14,13 @@ mixin _ChatInput on _ChatSession {
     });
     try {
       if (source == AttachmentSource.file) {
-        var selected = await pickAgentFile();
+        final limit = photoSlots;
+        var selected = await pickAgentFile(
+          pageLimit: limit,
+          active: () => current,
+          choosePages: (pdf, name, pages) => covered(
+              () => selectAgentPdfPages(context, pdf, name, pages, limit)),
+        );
         if (mounted && current && selected?.csv != null) {
           final csv = selected!;
           selected = await covered<AgentFile?>(
@@ -24,8 +32,8 @@ mixin _ChatInput on _ChatSession {
         }
         if (selected != null && current) file = selected;
       } else {
-        final selected =
-            await pickAgentPhotos(context, source, 3 - photos.length);
+        if (photoSlots <= 0) return;
+        final selected = await pickAgentPhotos(context, source, photoSlots);
         for (final photo in selected) {
           if (!current) return;
           await checkAgentPhoto(photo.path);

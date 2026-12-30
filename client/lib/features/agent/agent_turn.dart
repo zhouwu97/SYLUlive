@@ -1,15 +1,18 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:agent_core/agent_core.dart';
 import '../../models/campus_timeline.dart';
 import '../../services/request_id.dart';
 import 'agent_attachment.dart';
 import 'agent_consent.dart';
-import 'agent_figures.dart' show agentDeviceHistorySources, archivedAgentAnswer;
+import 'agent_figures.dart'
+    show agentDeviceHistorySources, archivedAgentAnswer, expiredAgentFigure;
 import 'agent_memory.dart' show recallName;
 import 'agent_skills.dart';
 import 'agent_store.dart';
 import 'agent_study.dart';
+import 'figure/blocks.dart' show traceArchiveMarkers, legacyStudyOffsets;
 import 'lesson.dart';
 
 part 'agent_step.dart';
@@ -20,8 +23,27 @@ String clock(DateTime date) => date.toIso8601String().substring(11, 16);
 
 class AgentTurn {
   AgentTurn(this.question,
-      {this.photos = const [], this.file, this.lostPhotos = 0, this.lostFile});
+      {this.photos = const [],
+      this.file,
+      this.lostPhotos = 0,
+      this.lostFile,
+      this.fromInput = false});
   final String question;
+  // 只在当前对话内标记输入框里的原话。历史、题卡和快捷追问不能推断为本人手输。
+  final bool fromInput;
+  bool get plainInput =>
+      fromInput &&
+      !attached &&
+      !lost &&
+      replyTo == null &&
+      study == null &&
+      lesson == null &&
+      !deviceData &&
+      !hasProposal &&
+      receipts.isEmpty &&
+      queries.isEmpty &&
+      steps.every((s) => s.name == recallName);
+
   StudyPath? study;
 
   // 只为被点击的回复分配标识。重试、重开对话时按引用回到原图，不另存图或数据。
@@ -205,19 +227,29 @@ class AgentTurn {
   String? error;
   bool done = false;
 
-  Data get userMessage {
-    final text = file == null ? question : '$question\n\n${file!.message}';
+  List<Uint8List> get imageBytes => [
+        for (final photo in photos) photo.bytes,
+        ...?file?.pageImages.values,
+      ];
+  int get imageCount => photos.length + (file?.pageImages.length ?? 0);
+
+  Data get userMessage => buildUserMessage(fileOverview: true);
+
+  Data buildUserMessage({required bool fileOverview}) {
+    final text = file == null
+        ? question
+        : '$question\n\n${file!.messageFor(photos.length, overview: fileOverview)}';
     return {
       'role': 'user',
-      'content': photos.isEmpty
+      'content': imageCount == 0
           ? text
           : [
               {'type': 'text', 'text': text},
-              for (final photo in photos)
+              for (final bytes in imageBytes)
                 {
                   'type': 'image_url',
                   'image_url': {
-                    'url': 'data:image/jpeg;base64,${base64Encode(photo.bytes)}'
+                    'url': 'data:image/jpeg;base64,${base64Encode(bytes)}'
                   }
                 }
             ]
@@ -256,8 +288,8 @@ class AgentTurn {
             '〔上次已继续学习，成绩和错题未重发〕'
           else
             question,
-          if (photos.isNotEmpty || lostPhotos > 0)
-            '（当时附有 ${photos.length + lostPhotos} 张照片，未随历史保留）',
+          if (imageCount + lostPhotos > 0)
+            '（当时附有 ${imageCount + lostPhotos} 张照片，未随历史保留）',
           if (file?.name ?? lostFile case final name?) '（当时附有文件《$name》，未随历史保留）',
         ].join('\n')
       },
@@ -299,19 +331,72 @@ class AgentTurn {
     ];
   }
 
+  // 进度键以围栏起点开头。同题可重复出现，不能只按题面认领成绩。
+  static Map<String, List<int>> _alignedStudy(
+      Map progress, Map<int, int> offsets,
+      {String? legacy}) {
+    // 旧档中摘要前的位置仍可靠。摘要后仅凭唯一的内容键还原，受限图已丢失则不猜。
+    var boundary = -1;
+    Map<String, int> unique = const {};
+    if (legacy != null) {
+      for (final marker in [expiredAgentFigure, ...traceArchiveMarkers]) {
+        final at = legacy.startsWith(marker) ? 0 : legacy.indexOf('\n$marker');
+        if (at >= 0 && (boundary < 0 || at < boundary)) boundary = at;
+      }
+      if (boundary >= 0 && !legacy.contains(expiredAgentFigure)) {
+        unique = legacyStudyOffsets(legacy, boundary);
+      }
+    }
+    final result = <String, List<int>>{};
+    for (final entry in progress.entries) {
+      final key = entry.key, value = entry.value;
+      if (key is! String || value is! List || !value.every((i) => i is int)) {
+        continue;
+      }
+      final slash = key.indexOf('/');
+      if (slash <= 0) continue;
+      final old = int.tryParse(key.substring(0, slash));
+      if (old == null) continue;
+      final suffix = key.substring(slash);
+      final shifted = boundary >= 0 && old >= boundary;
+      final offset = offsets[shifted ? unique[suffix] : old];
+      if (offset == null) continue;
+      final slot = '$offset$suffix';
+      if (shifted && result.containsKey(slot)) {
+        // 同一题组原位置和重开位置各有一份记录时，不按写入顺序猜测。
+        result.remove(slot);
+        unique.remove(suffix);
+      } else {
+        result[slot] = value.cast<int>();
+      }
+    }
+    return result;
+  }
+
+  Data _storedAnswer() {
+    final offsets = studyProgress.isEmpty ? null : <int, int>{};
+    final stored = archivedAgentAnswer(answer, retainedOffsets: offsets);
+    return {
+      'answer': stored,
+      if (offsets != null) ...{
+        'study': _alignedStudy(studyProgress, offsets),
+        'studyAligned': true,
+      },
+    };
+  }
+
   /// 存入本机历史。思考过程、照片和文件正文不保存，提案过期后也不能再执行。
   Data toJson() => {
         'question': question,
-        'answer': archivedAgentAnswer(answer),
+        ..._storedAnswer(),
         if (_anchor != null) 'anchor': _anchor,
         if (replyTo != null) 'replyTo': replyTo,
         if (figureAt != null) 'figureAt': figureAt,
         if (study != null) 'studyPath': study!.toJson(),
         if (lesson != null) 'lesson': lesson,
         if (mistakes != null) 'mistakes': mistakes,
-        if (studyProgress.isNotEmpty) 'study': studyProgress,
         'ms': elapsed.inMilliseconds,
-        'photos': photos.length + lostPhotos,
+        'photos': imageCount + lostPhotos,
         'file': file?.name ?? lostFile,
         'proposal': hasProposal,
         if (sourcesKnown)
@@ -348,11 +433,12 @@ class AgentTurn {
       };
 
   factory AgentTurn.fromJson(Map data) {
+    final offsets = data['study'] is Map ? <int, int>{} : null;
     final turn = AgentTurn(data['question'],
         lostPhotos: data['photos'], lostFile: data['file'])
       ..watch.stop()
       ..done = true
-      ..answer = archivedAgentAnswer(data['answer'])
+      ..answer = archivedAgentAnswer(data['answer'], retainedOffsets: offsets)
       .._anchor = data['anchor']
       ..replyTo = data['replyTo']
       ..figureAt = data['figureAt']
@@ -380,13 +466,9 @@ class AgentTurn {
     } else if (turn.lesson == null) {
       turn.study = StudyPath.forExercise(turn.answer, material: turn.lost);
     }
-    if (data['study'] case final Map progress) {
-      for (final entry in progress.entries) {
-        final value = entry.value;
-        if (value is List && value.every((i) => i is int)) {
-          turn.studyProgress[entry.key] = value.cast<int>();
-        }
-      }
+    if (offsets != null) {
+      turn.studyProgress.addAll(_alignedStudy(data['study'], offsets,
+          legacy: data['studyAligned'] == true ? null : data['answer']));
     }
     turn.sourcesKnown = sources != null;
     if (sources != null) {

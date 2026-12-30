@@ -5,21 +5,27 @@ import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as im;
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import '../../services/request_id.dart';
+import '../../theme/app_theme_tokens.dart';
 import '../../platform/app_platform.dart';
 import '../dorm_devices/dorm_platform.dart';
 import '../../widgets/app_bottom_sheet.dart';
+import '../../widgets/app_dialog.dart';
 import '../../services/schedule/notice_import.dart';
 import 'agent_document.dart';
 import 'agent_photo_picker.dart';
 import 'agent_surface.dart';
 
 export 'agent_document.dart' show AgentFile;
+
+part 'agent_pdf.dart';
+part 'agent_pdf_picker.dart';
 
 Future<AgentFile?> selectAgentColumns(BuildContext context, AgentFile file,
     {AgentFile? selection, bool temporary = false}) async {
@@ -158,7 +164,11 @@ String agentDocxText(Uint8List bytes) {
   return out.toString().trim();
 }
 
-Future<AgentFile?> pickAgentFile() async {
+Future<AgentFile?> pickAgentFile({
+  int pageLimit = 0,
+  bool Function()? active,
+  Future<List<int>?> Function(PdfDocument, String, List<String>)? choosePages,
+}) async {
   final file = (await FilePicker.platform.pickFiles(
           type: FileType.custom,
           allowedExtensions: const ['pdf', 'docx', 'txt', 'md', 'csv']))
@@ -173,18 +183,12 @@ Future<AgentFile?> pickAgentFile() async {
       await pdfrxFlutterInitialize();
       final pdf = await PdfDocument.openData(bytes);
       try {
-        if (pdf.pages.length > 200) {
-          throw const FormatException('PDF 超过 200 页，请拆分后再选择');
-        }
-        final pages = <String>[];
-        var length = 0;
-        for (final page in pdf.pages) {
-          final text = (await page.loadText())?.fullText ?? '';
-          length += text.length;
-          if (length > maxAgentDocumentChars) throw agentDocumentTooLong;
-          pages.add(text);
-        }
-        return AgentFile.pdf(file.name, pages);
+        return await readAgentPdf(pdf, file.name,
+            limit: pageLimit,
+            active: active ?? () => true,
+            choose: (pages) async => choosePages == null
+                ? const <int>[]
+                : await choosePages(pdf, file.name, pages));
       } finally {
         await pdf.dispose();
       }
@@ -196,6 +200,9 @@ Future<AgentFile?> pickAgentFile() async {
   } on FormatException {
     rethrow;
   } catch (_) {
+    if (file.extension?.toLowerCase() == 'pdf') {
+      throw const FormatException('无法读取或检查 PDF，请选择能直接打开且允许复制的文件');
+    }
     return AgentFile(file.name, null);
   }
 }

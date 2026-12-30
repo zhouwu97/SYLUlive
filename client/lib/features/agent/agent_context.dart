@@ -79,6 +79,7 @@ class _Exchange {
 class AgentContext {
   AgentContext({
     required this.turn,
+    this.attachmentInput,
     required Iterable<AgentTurn> previous,
     required this.window,
     required bool personalAllowed,
@@ -110,7 +111,9 @@ class AgentContext {
         replaced = name != null &&
             (latest[name] != old || turn.replacedFiles.contains(name));
       }
-      final questionOnly = replaced ||
+      final originalOnly = old == attachmentInput;
+      final questionOnly = originalOnly ||
+          replaced ||
           card != null && old.study?.id != card.id ||
           turn.attached && old.study?.intent == StudyIntent.follow;
       // 按钮文案可能引用旧图中的值，不能把它当作用户独立写下的要求。
@@ -120,7 +123,7 @@ class AgentContext {
           old.deviceData && !deviceAllowed ||
           privateAgentInput.hasMatch(old.question) ||
           (!personalAllowed && old.needsConsent(turn.recipient)) ||
-          !availableMemories.containsAll(old.memorySources)) {
+          !originalOnly && !availableMemories.containsAll(old.memorySources)) {
         _filtered = true;
         continue;
       }
@@ -147,7 +150,7 @@ class AgentContext {
         continue;
       }
       // 小测只带最近一组题面。自然追问还能沿用同条回复的图，点题时不带图源。
-      final withQuiz = turn.study != null &&
+      final withQuiz = (turn.study != null || selected != null) &&
           (text.contains('<quiz') || text.contains('<plan'));
       final focused = turn.study?.intent == StudyIntent.hint ||
           turn.study?.intent == StudyIntent.explain;
@@ -177,8 +180,9 @@ class AgentContext {
             return '〔随堂题已省略〕';
           }
           if (block.body.contains('data_')) return '〔历史数据已省略〕';
-          final content =
-              copyAgentAnswer(text.substring(block.start, block.end));
+          final content = copyAgentAnswer(
+              text.substring(block.start, block.end),
+              singleStudy: selected != null);
           return String.fromCharCodes(content.runes.take(2400));
         }
         if (block.start != last?.start ||
@@ -210,6 +214,7 @@ class AgentContext {
     }
   }
   final AgentTurn turn;
+  final AgentTurn? attachmentInput;
   final int window;
   final AgentFigures figures;
   _Exchange? _original;
@@ -321,7 +326,9 @@ class AgentContext {
       includedLimitedHistory |= pair.turn.summaryOnlyAnswer;
       turn.personal |= pair.turn.needsConsent(turn.recipient);
       turn.deviceData |= pair.turn.deviceData;
-      turn.memorySources.addAll(pair.turn.memorySources);
+      if (pair.turn != attachmentInput) {
+        turn.memorySources.addAll(pair.turn.memorySources);
+      }
     }
     figures.originalInWindow = keep.contains(_original);
     final editing = _resumeDiagram &&

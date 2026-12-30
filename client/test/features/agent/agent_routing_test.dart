@@ -15,6 +15,9 @@ import 'package:shenliyuan/features/academic/domain/academic_repository.dart';
 import 'package:shenliyuan/features/agent/agent_api.dart';
 import 'package:shenliyuan/features/agent/agent_attachment.dart';
 import 'package:shenliyuan/features/agent/agent_chat.dart';
+import 'package:shenliyuan/features/agent/agent_consent.dart';
+import 'package:shenliyuan/features/agent/agent_run.dart';
+import 'package:shenliyuan/features/agent/agent_tools.dart';
 import 'package:shenliyuan/features/agent/agent_composer.dart';
 import 'package:shenliyuan/features/agent/agent_messages.dart';
 import 'package:shenliyuan/features/agent/agent_repository.dart';
@@ -135,6 +138,17 @@ class _PolicyGrades extends EduProvider {
       ]);
 }
 
+class _MemoryStore extends Fake implements AgentStore {
+  @override
+  final int user = 7;
+  @override
+  final memories = <AgentMemory>[];
+  @override
+  final bool broken = false;
+  @override
+  final ready = Future<void>.value();
+}
+
 class _ModelHeaders extends Fake implements HttpHeaders {
   @override
   set contentType(ContentType? value) {}
@@ -161,6 +175,12 @@ class _ModelRequest extends Fake implements HttpClientRequest {
   set followRedirects(bool value) {}
   @override
   void add(List<int> data) => packets.add(utf8.decode(data));
+  final _aborted = Completer<HttpClientResponse>();
+  @override
+  Future<HttpClientResponse> get done => _aborted.future;
+  @override
+  void abort([Object? exception, StackTrace? stackTrace]) =>
+      _aborted.completeError(exception ?? StateError('cancelled'), stackTrace);
   @override
   Future<HttpClientResponse> close() async {
     if (scenario == 'third-party') {
@@ -195,12 +215,14 @@ class _ModelRequest extends Fake implements HttpClientRequest {
 
 class _ModelClient extends Fake implements HttpClient {
   _ModelClient(this.scenario);
+  VoidCallback? connected;
   final String scenario;
   final packets = <String>[];
   final paths = <String>[];
   @override
   Future<HttpClientRequest> postUrl(Uri url) async {
     paths.add(url.path);
+    connected?.call();
     return _ModelRequest(packets, scenario);
   }
 
@@ -465,10 +487,117 @@ void main() {
     expect(prefs.getString(first.key), isNot(contains('fixture-internal')));
   });
 
+  test('单发材料承接命中过记忆的手输要求，记忆和原回答仍隔离', () async {
+    initialize();
+    final prefs = await AppPreferencesStore.getInstance();
+    final key = AgentStore.memoryKey(7);
+    await prefs.setBool(key, true);
+    final store = _MemoryStore();
+    final memory = AgentMemory('速写偏好透明雨伞');
+    store.memories.add(memory);
+    final client = _ModelClient('device-hint');
+    final dio = Dio();
+    addTearDown(dio.close);
+    final access = AgentAccess(prefs, 'fixture-consent');
+    final edu = EduProvider(dio);
+    final schedule = CourseScheduleProvider();
+    Future<List> send(AgentTurn turn, List<AgentTurn> previous,
+        {bool revoked = false}) async {
+      final tools = AgentTools(
+          dio: dio,
+          edu: edu,
+          schedule: schedule,
+          user: 7,
+          epoch: 1,
+          student: 'fixture',
+          revision: 1,
+          current: () => true,
+          turn: turn,
+          cancel: CancelToken(),
+          access: access,
+          onProgress: () {},
+          openDraft: (_) => throw UnimplementedError(),
+          openAcademicLogin: (_) async => false,
+          openSyncLogin: (_, __, ___, ____, _____) async => false);
+      await HttpOverrides.runZoned(() async {
+        final run = CampusAgentRun(
+            config: AgentConfig(_config),
+            api: null,
+            tools: tools,
+            store: store,
+            previous: previous,
+            temporary: false,
+            effort: null,
+            changed: () => turn.access.pending?.choose(PermissionChoice.deny));
+        await run.execute(() async =>
+            AgentEndpoint('test', 'test', AppVersionHeaders.forTesting()));
+      }, createHttpClient: (_) => client);
+      if (revoked) return const [];
+      expect(turn.error, isNull);
+      return jsonDecode(client.packets.last)['messages'] as List;
+    }
+
+    const request = '我准备复习速写，下一份材料只解释第三段，不要出题。';
+    final first = AgentTurn(request, fromInput: true);
+    final initial = await send(first, []);
+    expect(jsonEncode(initial), contains(memory.text));
+    expect(first.memorySources, contains(memory.at.microsecondsSinceEpoch));
+    expect(first.answer, isNotEmpty);
+    final next = AgentTurn('（仅发送附件）', file: AgentFile('纸面.txt', '速写转折'));
+    final continued = await send(next, [first]);
+    expect(continued.where((row) => row['role'] == 'user').first['content'],
+        request);
+    expect(jsonEncode(continued), contains('速写转折'));
+    expect(jsonEncode(continued), isNot(contains(memory.text)));
+    expect(jsonEncode(continued), isNot(contains(first.answer)));
+    expect(next.memorySources, isEmpty);
+
+    AgentTurn attachment() =>
+        AgentTurn('（仅发送附件）', file: AgentFile('纸面.txt', '速写转折'));
+    AgentTurn prior({bool typed = true, String question = request}) =>
+        AgentTurn(question, fromInput: typed)
+          ..answer = '前一条回答'
+          ..memorySources.addAll(first.memorySources)
+          ..finish();
+    Future<void> excluded(AgentTurn origin) async {
+      final rows = await send(attachment(), [origin]);
+      expect(rows.where((row) => row['role'] == 'user'), hasLength(1));
+      expect(jsonEncode(rows), isNot(contains(origin.question)));
+      expect(jsonEncode(rows), isNot(contains(memory.text)));
+      expect(jsonEncode(rows), isNot(contains(origin.answer)));
+    }
+
+    await excluded(prior(typed: false));
+    await excluded(AgentTurn.fromJson(first.toJson()));
+    await excluded(prior()..sourcesKnown = false);
+    await excluded(prior()..linkSource(first));
+    await excluded(prior()..steps.add(AgentStep('查结果', name: 'get_schedule')));
+    await excluded(prior()..deviceData = true);
+    await excluded(prior(question: '设备码：abc1234'));
+    await excluded(prior()..personal = true);
+    access.conversation = true;
+    await excluded(prior()..recipient = 'other-recipient');
+    await prefs.setBool(key, false);
+    await excluded(first);
+    await prefs.setBool(key, true);
+    store.memories.clear();
+    await excluded(first);
+
+    // 连接建立期间撤掉记忆，发包前必须再次检查。
+    store.memories.add(memory);
+    client.connected = store.memories.clear;
+    final before = client.packets.length;
+    final pending = attachment();
+    await send(pending, [first], revoked: true);
+    expect(client.packets, hasLength(before));
+    expect(pending.error, contains('授权已变化'));
+  });
+
   Future<void> checkSource(WidgetTester tester,
       {required bool diagram,
       bool replaced = false,
       bool typed = false,
+      ({String text, bool includePaper})? paper,
       String? exercise}) async {
     tester.view
       ..physicalSize = const Size(800, 2000)
@@ -513,10 +642,14 @@ void main() {
         lostFile: diagram ? '读数.txt' : null)
       ..personal = true
       ..deviceData = true
-      ..answer = diagram
-          ? [first, second, if (exercise != null) '~~~figure\n$exercise\n~~~']
-              .join('\n')
-          : '~~~figure\n<quiz items={[["弯月风站在哪层？",["二层","三层"],0,"二层"]]}/>\n~~~'
+      ..answer = paper?.text ??
+          (diagram
+              ? [
+                  first,
+                  second,
+                  if (exercise != null) '~~~figure\n$exercise\n~~~'
+                ].join('\n')
+              : '~~~figure\n<quiz items={[["弯月风站在哪层？",["二层","三层"],0,"二层"]]}/>\n~~~')
       ..finish();
     final other = AgentTurn('绘制南山气压', lostFile: replaced ? '读数.txt' : '副表.txt')
       ..answer = '~~~figure\n<text>另一张图中的气压</text>\n~~~'
@@ -556,7 +689,17 @@ void main() {
         expect(client.packets.single, isNot(contains('不透出解析')));
         return;
       }
-      await tester.tap(find.text(diagram ? ask : '给我提示'));
+      if (paper != null) {
+        for (final label in ['二层', '东廊', '交卷查看成绩', '带成绩继续下一课']) {
+          final button = find.text(label).last;
+          await tester.ensureVisible(button);
+          await tester.pumpAndSettle();
+          await tester.tap(button);
+          await tester.pumpAndSettle();
+        }
+      } else {
+        await tester.tap(find.text(diagram ? ask : '给我提示'));
+      }
       await tester.pumpAndSettle();
       await send(find.text('发送追问'));
       if (replaced) {
@@ -574,6 +717,13 @@ void main() {
         final question = jsonDecode(packet)['messages'].last;
         expect(question['role'], 'user');
         expect(question['content'], contains(diagram ? ask : '弯月风站'));
+        if (paper != null) {
+          expect(question['content'], contains('首轮答对 1/2'));
+          expect(packet.contains('本卷答对的题'), paper.includePaper);
+          for (final hidden in ['另一卷题面', '另一组清单', '不能带出的解析', '隐藏列值']) {
+            expect(packet, isNot(contains(hidden)));
+          }
+        }
         if (diagram) {
           expect(packet, contains('弯月风站：七级'));
           expect(packet, contains('风速范围'));
@@ -621,6 +771,22 @@ void main() {
       (tester) => checkSource(tester, diagram: false));
   testWidgets('点旧图追问、重试、重开继续都使用原图，授权撤销后不重发',
       (tester) => checkSource(tester, diagram: true));
+  const otherPaper = '<quiz items={[["另一卷题面",["甲","乙"],0,"不相关"]]}/>';
+  const exam = '<quiz mode="exam" items={[["弯月风站在哪层？",["二层","三层"],1,"不能带出的解析"],'
+      '["本卷答对的题",["东廊","西廊"],0,"继续核对"]]}/>';
+  for (final (kind, content, includePaper) in [
+    ('独立围栏', '$otherPaper\n~~~\n~~~figure\n$exam', true),
+    ('混排题组', '$otherPaper\n$exam', false),
+    ('绑定数据', '{@const data_1_get_grades={"info":"隐藏列值"}}\n$exam', false),
+  ]) {
+    testWidgets(
+        '同条回复内交卷续课和重试只带选中的题组，撤权不重发 · $kind',
+        (tester) => checkSource(tester, diagram: false, paper: (
+              text:
+                  '~~~figure\n<plan tasks={["另一组清单"]}/>\n~~~\n~~~figure\n$content\n~~~',
+              includePaper: includePaper,
+            )));
+  }
   testWidgets('同名文件替换后，点旧图不能绕过资料失效检查',
       (tester) => checkSource(tester, diagram: true, replaced: true));
   for (final (kind, exercise) in [

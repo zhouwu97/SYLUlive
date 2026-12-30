@@ -3,8 +3,7 @@ part of 'agent_turn.dart';
 List<String> followUps(List<AgentTurn> turns, {bool visual = true}) {
   final turn = turns.last;
   if (!turn.done || turn.error != null) return const [];
-  if (turn.study case final path?) {
-    if (path.intent == StudyIntent.follow) return const [];
+  if (turn.study case final path? when path.intent != StudyIntent.follow) {
     final quiz = turn.answer.contains('<quiz ');
     return [
       if (!quiz && path.intent != StudyIntent.hint) '出几道同类练习题',
@@ -13,13 +12,12 @@ List<String> followUps(List<AgentTurn> turns, {bool visual = true}) {
         '换个例子讲讲',
     ];
   }
-  final names = turn.steps.where((s) => s.success == true).map((s) => s.name);
   // 仅用本机记录的成功调用判断已经覆盖的时间范围与明细。
   // 不从措辞猜测意图。旧记录没有查询参数时，宁可少给建议。
   final recent = turns.reversed.take(3);
   final queries = recent.expand((t) => t.queries);
-  Iterable<Map> arguments(String name) sync* {
-    for (final query in queries) {
+  Iterable<Map> arguments(String name, {bool currentOnly = false}) sync* {
+    for (final query in currentOnly ? turn.queries : queries) {
       if (query['name'] != name || query['arguments'] is! String) continue;
       try {
         final args = jsonDecode(query['arguments']);
@@ -30,6 +28,14 @@ List<String> followUps(List<AgentTurn> turns, {bool visual = true}) {
     }
   }
 
+  // 继承学习上下文时，只凭本轮成功且有查询条件的工具给建议。旧轮仅用于去重。
+  final names = {
+    for (final step in turn.steps)
+      if (step.success == true &&
+          (turn.study == null ||
+              arguments(step.name, currentOnly: true).isNotEmpty))
+        step.name,
+  };
   final now = DateTime.now();
   DateTime day(int offset) => DateTime(now.year, now.month, now.day + offset);
   bool covered(String name, int start, int days) => arguments(name).any((args) {
@@ -83,7 +89,8 @@ List<String> followUps(List<AgentTurn> turns, {bool visual = true}) {
     return suggest(['按考试时间帮我排个复习顺序']);
   }
   if (names.contains('search_competitions') &&
-      arguments('search_competitions').any((a) => !a.containsKey('query'))) {
+      arguments('search_competitions', currentOnly: turn.study != null)
+          .any((a) => !a.containsKey('query'))) {
     return suggest(['这些竞赛有哪些报名限制？']);
   }
   if (names.contains('get_schedule') &&

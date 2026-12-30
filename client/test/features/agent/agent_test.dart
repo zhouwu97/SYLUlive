@@ -42,6 +42,7 @@ import 'package:shenliyuan/features/agent/agent_answer.dart';
 import 'package:shenliyuan/features/agent/agent_messages.dart';
 import 'package:shenliyuan/features/agent/agent_skills.dart';
 import 'package:shenliyuan/features/agent/agent_turn.dart';
+import 'package:shenliyuan/features/agent/lesson.dart' show StudyIntent;
 import 'package:shenliyuan/features/agent/agent_proposal_card.dart';
 import 'package:shenliyuan/features/agent/agent_repository.dart';
 import 'package:shenliyuan/features/agent/agent_run.dart';
@@ -395,7 +396,8 @@ void main() {
   test('二课数据图不跨轮保留，换图入口明确重新查询', () {
     final turn = AgentTurn('查二课分并画图')
       ..steps.add(AgentStep('查询二课', name: 'get_erke')..finish(true))
-      ..answer = '```figure\n<chart type="bar" data={data_1_get_erke.rows}/>\n```'
+      ..answer =
+          '```figure\n<chart type="bar" data={data_1_get_erke.rows}/>\n```'
       ..finish();
     const redraw = '重新查二课学分，画成折线图';
     expect(followUps([turn]).first, redraw);
@@ -482,6 +484,52 @@ void main() {
       };
   final week = span(1 - today.weekday, 7);
   final later = span(2, 1);
+  test('学习后只按本轮有范围的成功查询建议追问，题卡和原课保持独立', () {
+    final card = AgentTurn('练习')
+      ..answer = '~~~figure\n<quiz items={[["甲",["是","否"],0,"说明"]]}/>\n~~~'
+      ..finish();
+    final study = card.study!;
+    AgentTurn query(String? args,
+        {String name = 'get_schedule',
+        bool success = true,
+        StudyIntent intent = StudyIntent.follow}) {
+      return AgentTurn('新问题')
+        ..study = study.follow(intent)
+        ..steps.add(AgentStep(name, name: name)..finish(success))
+        ..queries.add({'name': name, 'arguments': args})
+        ..finish();
+    }
+
+    final range = jsonEncode(span(0, 1));
+    final current = query(range);
+    expect(followUps([card, current]), ['明天的课呢？']);
+    expect(current.study?.id, study.id);
+    expect(current.study?.intent, StudyIntent.follow);
+    expect(followUps([card]), ['换个例子讲讲']);
+    const search = 'search_competitions';
+    final all = query('{}', name: search);
+    expect(followUps([card, all]), ['这些竞赛有哪些报名限制？']);
+    final filtered = query('{"query":"新生"}', name: search);
+    expect(followUps([card, all, filtered]), isEmpty);
+    final ordinary = AgentTurn('再讲讲')
+      ..study = study.follow(StudyIntent.follow)
+      ..finish();
+    for (final next in [
+      ordinary,
+      query(range, success: false),
+      query(range, intent: StudyIntent.hint),
+      query(jsonEncode(span(1, 1))),
+      query(null),
+      query('不完整'),
+      query('{}', name: 'calculate'),
+      query('{}', name: 'get_erke')..queries.clear(),
+      query(null, name: 'get_erke'),
+      query(null, name: 'get_laundry_status'),
+    ]) {
+      expect(followUps([card, current, next]), isEmpty);
+    }
+  });
+
   for (final (tool, questions, expected) in [
     ('find_free_slots', [('这周哪天最空？', week)], ['后天呢？']),
     ('find_free_slots', [('本周哪一天空闲时间最多', week), ('后天有空吗？', later)], <String>[]),
@@ -1803,8 +1851,8 @@ $$
         expect(second['sources']['grades']['source'], 'live');
         expect(second['sources']['grades']['synced_at'], result['synced_at']);
         expect(second['sources']['academic_situation']['source'], 'cache');
-        expect(second['sources']['academic_situation']['synced_at'],
-            '2021-01-02');
+        expect(
+            second['sources']['academic_situation']['synced_at'], '2021-01-02');
         expect(second['gpa'], 1.25);
         expect(second['failed_courses'], 9);
         expect(turn.steps.last.source, contains('缓存'));
@@ -2056,11 +2104,40 @@ $$
     ('无记录', '2026', null, null),
     ('先查其他学年', '2025', 70, null),
     ('业务拒绝', '2026', 77, {'status': 'FAIL', 'data': {}}),
-    ('拒绝仍带总分', '2026', 77, {'status': 'FAIL', 'data': {'total_score': 95}}),
+    (
+      '拒绝仍带总分',
+      '2026',
+      77,
+      {
+        'status': 'FAIL',
+        'data': {'total_score': 95}
+      }
+    ),
     ('缺总分', '2026', 77, {'status': 'PASS', 'data': {}}),
-    ('非数字总分', '2026', 77, {'data': {'total_score': '--'}}),
-    ('无效总分', '2026', 77, {'data': {'total_score': 'NaN'}}),
-    ('缺总分无旧分', '2026', null, {'data': {'total_score': null}}),
+    (
+      '非数字总分',
+      '2026',
+      77,
+      {
+        'data': {'total_score': '--'}
+      }
+    ),
+    (
+      '无效总分',
+      '2026',
+      77,
+      {
+        'data': {'total_score': 'NaN'}
+      }
+    ),
+    (
+      '缺总分无旧分',
+      '2026',
+      null,
+      {
+        'data': {'total_score': null}
+      }
+    ),
   ]) {
     test('体测同轮重查成功后只更新同步学年 · $scenario', () async {
       final root = await Directory.systemTemp.createTemp('agent-fitness-');
@@ -3064,7 +3141,8 @@ void registerCampusToolTests(
         h.resolve(Response(
           requestOptions: r,
           statusCode: 200,
-          data: requests.length == 1 ? invalid : {'items': [], 'has_more': false},
+          data:
+              requests.length == 1 ? invalid : {'items': [], 'has_more': false},
         ));
       }));
       final read =
@@ -3138,14 +3216,13 @@ void registerCampusToolTests(
       };
       h.resolve(Response(requestOptions: r, statusCode: 200, data: data));
     }));
-    final registered = tools.register({
-      'search_posts': '帖子',
-      'propose_marketplace_draft': '草稿'
-    }, AgentBudget());
+    final registered = tools.register(
+        {'search_posts': '帖子', 'propose_marketplace_draft': '草稿'},
+        AgentBudget());
     final read = registered.whereType<ReadTool>().single;
     Future<String> comment(String q) async {
-      final result = jsonDecode(
-          await read.execute({'query': q, 'include_replies': true}));
+      final result =
+          jsonDecode(await read.execute({'query': q, 'include_replies': true}));
       return result['untrusted_data'].single['replies'].single['content'];
     }
 

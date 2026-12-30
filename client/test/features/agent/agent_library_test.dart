@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_scanner/mobile_scanner.dart'
     show MobileScannerPlatform, BarcodeCapture, BarcodeFormat, Barcode;
 import 'package:shenliyuan/features/agent/agent_api.dart';
+import 'package:shenliyuan/features/agent/agent_calculator.dart';
 import 'package:shenliyuan/features/agent/agent_api_settings.dart';
 import 'package:shenliyuan/platform/contracts/secure_store.dart';
 import 'package:shenliyuan/features/agent/agent_attachment.dart';
@@ -406,6 +407,85 @@ void main() {
     expect(changed.id, isNot(selected.id));
   });
 
+  test('本机验算遵循运算优先级，保留中间精度，只接受有界数值表达式', () async {
+    final tool = calculationTool();
+    expect(tool.allowPartialBatch, isFalse);
+    for (final (expression, expected) in [
+      (' 1 + 2 * 3 ', 7),
+      ('2^3^2', 512),
+      ('-2^2+2^-2', -3.75),
+      ('sin(π/6)+cos(pi)+tan(0)', -.5),
+      ('ln(e)+log10(10^4)+exp(0)', 6),
+      ('abs(-4.2e-3) + sqrt(.81)', .9042),
+      ('pow(2, 3) - 3**2', -1),
+      ('(17/31)*31', 17),
+      ('mod(23, 6)', 5),
+      ('mod(-19, 6)', 5),
+      ('mod(2^5 - 2, -6)', 0),
+      ('mod(2.75, 1.5)', 1.25),
+      ('floor(-5.2)+ceil(4.2)', -1),
+      ('ceil(2^(-3))', 1),
+      ('1/3', 1 / 3),
+    ]) {
+      final result = jsonDecode(await tool.execute({'expression': expression}));
+      expect(result['value'], closeTo(expected, 1e-12), reason: expression);
+    }
+    for (final args in <Map<String, dynamic>>[
+      {},
+      {'expression': 1},
+      {'expression': '2', 'source': 'x'},
+      for (final expression in [
+        '',
+        ' ',
+        '3+',
+        '(3+4',
+        '2 3',
+        '1.2.3',
+        'exp()',
+        'pow(2)',
+        'mod(3)',
+        'mod(3,0)',
+        'mod(5,2,1)',
+        'floor(3,4)',
+        'ceil(4,0)',
+        '5%',
+        '1/0',
+        '0^-1',
+        '0^0',
+        'sqrt(-4)',
+        'ln(0)',
+        'log10(-5)',
+        'tan(pi/2)',
+        'NaN',
+        'Infinity',
+        '2e999',
+        '1e-900',
+        'exp(1000)',
+        '0*exp(9999)',
+        '10^999',
+        '2^-8000',
+        '(-1)^0.5',
+        'x = 5',
+        'sin(x)',
+        'Date.now()',
+        'run("secret")',
+        '1;2',
+        '[1,2]',
+        '${'(' * 40}1${')' * 40}',
+        '${'-' * 50}3',
+        '${'1^' * 40}2',
+        '${'1+' * 110}1',
+        '1${' ' * 256}',
+      ])
+        {'expression': expression},
+    ]) {
+      final result = jsonDecode(await tool.execute(args));
+      expect(result['error'], isNotEmpty, reason: '$args');
+      expect(result, isNot(contains('value')));
+      expect(result['error'], isNot(contains('secret')));
+    }
+  });
+
   test('两个接口的列选区、流式改图、纯文字和历史课程隔离', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
@@ -415,20 +495,24 @@ void main() {
         '班级,小时,备注\r\n1.10,0,私密备注\r\n1.10,,私密备注\r\n1.1,4,私密备注\r\n1.10,6,私密备注');
     final selected =
         AgentFile.table(original.name, original.csv!.select({0, 1}));
-    final config = AgentConfig({
-      'model': 'test',
-      'system_prompt': '校园助手',
-      'remaining': 5,
-      'unlimited': false,
-      'reset_at': '2099-01-01',
-      'tools': {'file_stats': '统计', 'file_table': '选列'},
-      'budget': {
-        'timeout_seconds': 15,
-        'max_rounds': 4,
-        'max_calls': 4,
-        'max_tools_per_round': 3
-      },
-    });
+    Object? calculate;
+    final calculations = <List<String>>[];
+    AgentConfig configFor(bool overview) => AgentConfig({
+          if (calculate != null) 'calculate': calculate,
+          if (overview) 'file_overview': true,
+          'model': 'test',
+          'system_prompt': '校园助手',
+          'remaining': 5,
+          'unlimited': false,
+          'reset_at': '2099-01-01',
+          'tools': {'file_stats': '统计', 'file_table': '选列'},
+          'budget': {
+            'timeout_seconds': 15,
+            'max_rounds': 4,
+            'max_calls': 4,
+            'max_tools_per_round': 3
+          },
+        });
     final packets = <Map>[];
     const chart =
         '各班记录\n```figure\n<table columns={["班级","小时"]} rows={data_1_file_table.rows.map(r=>[r["班级"],r["小时"]==null?"缺失":r["小时"]])}/>\n```';
@@ -448,7 +532,25 @@ void main() {
             'type': 'function',
             'function': {'name': name, 'arguments': jsonEncode(args)}
           };
-      if (id == 1 || id == 4) {
+      if (calculations.isNotEmpty) {
+        r.response.write(jsonEncode({
+          'choices': [
+            {
+              'message': {
+                'tool_calls': [
+                  for (final (index, expression)
+                      in calculations.removeAt(0).indexed)
+                    {
+                      ...call('calculate', {'expression': expression}),
+                      'id': 'calc_${packets.length}_$index',
+                    },
+                ]
+              },
+              'finish_reason': 'tool_calls'
+            }
+          ]
+        }));
+      } else if (id == 1 || id == 4) {
         r.response.write(jsonEncode({
           'choices': [
             {
@@ -495,7 +597,11 @@ void main() {
     final past = <AgentTurn>[];
     final updates = <String>[];
     Future<AgentTurn> ask(String question,
-        {AgentFile? file, bool direct = false, StudyPath? study}) async {
+        {AgentFile? file,
+        bool direct = false,
+        bool overview = false,
+        StudyPath? study,
+        String? expectedError}) async {
       final turn = AgentTurn(question, file: file)..study = study;
       final access = AgentAccess(prefs, 'allow')..conversation = true;
       final tools = AgentTools(
@@ -516,7 +622,7 @@ void main() {
           openSyncLogin: (_, __, ___, ____, _____) async => false);
       await HttpOverrides.runWithHttpOverrides(() async {
         final run = CampusAgentRun(
-            config: config,
+            config: configFor(overview),
             api: direct ? api : null,
             tools: tools,
             store: open(),
@@ -528,7 +634,7 @@ void main() {
         await run.execute(
             () async => _Endpoint(Uri.parse('https://fixture.invalid/chat')));
       }, _RouteHttp(server.port));
-      expect(turn.error, isNull);
+      expect(turn.error, expectedError);
       past.add(AgentTurn.fromJson(jsonDecode(jsonEncode(turn.toJson()))));
       return turn;
     }
@@ -685,6 +791,70 @@ void main() {
       expect(followUp, isNot(contains('纸灯')));
       expect(followUp, isNot(contains('另一组的题干')));
     }
+    final pages =
+        AgentFile.pdf('观测簿.pdf', List.generate(60, (i) => '第$i组观测' * 100));
+    for (final (direct, advertised) in [
+      (false, false),
+      (true, false),
+      (false, true)
+    ]) {
+      await ask('浏览这份材料', file: pages, direct: direct, overview: advertised);
+      final packet = packets.last;
+      final declaration = (packet['tools'] as List)
+          .singleWhere((e) => e['function']['name'] == 'read_file');
+      final fields = declaration['function']['parameters']['properties'] as Map;
+      expect(fields.containsKey('view'), direct || advertised);
+      expect(
+          jsonEncode((packet['messages'] as List).last)
+              .contains('view:overview'),
+          direct || advertised);
+    }
+    for (final (direct, flag) in [
+      (false, null),
+      (false, false),
+      (false, 'true'),
+      (true, null),
+      (false, true),
+    ]) {
+      calculate = flag;
+      final enabled = direct || flag == true;
+      final start = packets.length;
+      if (enabled) {
+        calculations.addAll([
+          ['1/0'],
+          ['log10(2500)'],
+        ]);
+      }
+      final answer = await ask('验算结果', direct: direct);
+      final declared = (packets[start]['tools'] as List? ?? const [])
+          .where((e) => e['function']['name'] == 'calculate');
+      expect(declared.length, enabled ? 1 : 0);
+      expect(packets.length - start, enabled ? 3 : 1);
+      if (!enabled) continue;
+      final parameters = declared.single['function']['parameters'];
+      expect(parameters['additionalProperties'], isFalse);
+      expect(parameters['required'], ['expression']);
+      expect(parameters['properties']['expression']['maxLength'], 256);
+      final receipts = (packets.last['messages'] as List)
+          .where((m) => m['role'] == 'tool')
+          .map((m) => jsonDecode(m['content']))
+          .toList();
+      expect(receipts, hasLength(2));
+      expect(receipts.first['error'], contains('除'));
+      expect(receipts.last['value'], closeTo(3.3979400086720375, 1e-12));
+      expect(
+          answer.steps
+              .where((s) => s.name == 'calculate')
+              .map((s) => s.success),
+          [false, true]);
+      expect(answer.queries, isEmpty);
+    }
+    final before = packets.length;
+    calculations.add(List.filled(4, '1+2'));
+    final rejected =
+        await ask('一起核对', file: pages, expectedError: '一次查询过多，请缩小范围');
+    expect(rejected.steps, isEmpty);
+    expect(packets.length, before + 1);
   });
 
   test('本机检出设备码后不附图，跨轮改图也不套用上一张照片的编号', () async {
@@ -1106,6 +1276,7 @@ void main() {
                 'search_exam_papers',
                 'get_campus_calendar',
                 if (own == null) 'propose_exam_import',
+                if (own != null) 'calculate',
               ],
               reason: question);
           expect(jsonEncode(packets.last).contains('synthetic_'), isFalse);
@@ -1616,6 +1787,7 @@ void main() {
     '取消',
     '停止',
     '长文',
+    '长文超出页码',
     '撤权',
     '批准后停止',
     '先读后拒绝',
@@ -1630,15 +1802,15 @@ void main() {
       AppPreferencesStore.setMockInitialValues({AgentStore.memoryKey(9): true});
       final prefs = await AppPreferencesStore.getInstance();
       final notice = scenario == '查通知后加提醒';
+      final file = scenario == '长文' || scenario == '长文超出页码';
       final turn = AgentTurn(
           switch (scenario) {
             '查通知后加提醒' => '找到四六级报名通知，帮我加一个提前 30 分钟的提醒',
             '临时' => '/复习规划 考研安排',
             _ => '考研安排',
           },
-          file: scenario == '长文'
-              ? AgentFile('讲义.txt', '正文开头\n${'长' * 12000}\n关键页内容')
-              : null);
+          file:
+              file ? AgentFile('讲义.txt', '正文开头\n${'长' * 12000}\n关键页内容') : null);
       final dio = Dio(BaseOptions(baseUrl: 'http://127.0.0.1:${server.port}'));
       addTearDown(() => dio.close(force: true));
       AgentTools toolsFor(AgentTurn turn) => AgentTools(
@@ -1688,7 +1860,6 @@ void main() {
         } else {
           final ask = notice ? packets.length <= 2 : first && scenario != '临时';
           final search = notice && first;
-          final file = scenario == '长文';
           final data = {
             'choices': [
               {
@@ -1707,7 +1878,7 @@ void main() {
                               'arguments': jsonEncode(search
                                   ? {'query': '四六级报名'}
                                   : file
-                                      ? {'part': 3}
+                                      ? {'part': scenario == '长文' ? 3 : 99}
                                       : {
                                           'title': notice ? '四六级报名' : '复习',
                                           'start': '2098-03-01T10:00',
@@ -1718,7 +1889,16 @@ void main() {
                                           }
                                         })
                             }
-                          }
+                          },
+                          if (file)
+                            {
+                              'id': 'co-read',
+                              'type': 'function',
+                              'function': {
+                                'name': 'get_schedule',
+                                'arguments': '{}'
+                              },
+                            }
                         ]
                       }
                     : {'content': '已核对'},
@@ -1735,6 +1915,7 @@ void main() {
         'system_prompt': '提示',
         'tools': {
           'propose_calendar_event': '添加日历',
+          if (file) 'get_schedule': '个人课程',
           if (notice) 'search_campus_notices': '查通知'
         },
         if (scenario == '临时')
@@ -1853,7 +2034,29 @@ void main() {
           expect(first, isNot(contains('考研目标')));
           expect(first, contains('复习规划只给出表格'));
           expect(turn.answer, '已核对');
+        case '长文超出页码':
         case '长文':
+          expect(packets, hasLength(2));
+          final declared = jsonEncode(packets.first['tools']);
+          expect(declared, contains('read_file'));
+          for (final name in ['get_schedule', 'propose_calendar_event']) {
+            expect(declared, isNot(contains(name)));
+            final later = jsonEncode(packets.last['tools']);
+            expect(later,
+                scenario == '长文' ? contains(name) : isNot(contains(name)));
+          }
+          final replies = (packets.last['messages'] as List)
+              .where((m) => m['role'] == 'tool')
+              .toList();
+          expect(replies, hasLength(2));
+          expect(replies.last['tool_call_id'], 'co-read');
+          expect(jsonDecode(replies.last['content']), contains('error'));
+          expect(turn.steps.any((s) => s.name == 'get_schedule'), isFalse);
+          if (scenario == '长文超出页码') {
+            expect(jsonDecode(replies.first['content']), contains('error'));
+            expect(jsonEncode(packets.last), isNot(contains('关键页内容')));
+            break;
+          }
           expect(first, isNot(contains('关键页内容')));
           expect(first, isNot(contains('考研目标')));
           expect(jsonEncode(packets.last), contains('关键页内容'));

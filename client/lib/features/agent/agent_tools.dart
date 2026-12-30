@@ -270,7 +270,9 @@ class AgentTools {
   bool offered(String name) =>
       _active() &&
       (name != 'propose_exam_import' ||
-          (turn.file?.onDemand != true && turn.photos.length <= 1)) &&
+          (turn.file?.onDemand != true &&
+              turn.file?.pageImages.isNotEmpty != true &&
+              turn.photos.length <= 1)) &&
       (name != 'propose_study_plan' ||
           (_studySlots.isNotEmpty &&
               turn.steps.any((s) =>

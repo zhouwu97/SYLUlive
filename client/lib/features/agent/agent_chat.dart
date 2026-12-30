@@ -255,7 +255,7 @@ class _AgentChatState extends State<AgentChat>
           null => null,
           _Menu.chat => chatMenu(),
           _Menu.attachments => AttachmentMenu(
-              pick: attach, canPhoto: photos.length < 3, canFile: file == null),
+              pick: attach, canPhoto: photoSlots > 0, canFile: file == null),
           _Menu.effort => effort == null
               ? null
               : EffortMenu(
@@ -346,9 +346,10 @@ class _AgentChatState extends State<AgentChat>
                                               figureAt: offset)
                                           : null,
                                       onStudy: ready
-                                          ? (prompt, intent) => send(
+                                          ? (prompt, intent, offset) => send(
                                               prompt: prompt,
                                               source: turn,
+                                              figureAt: offset,
                                               intent: intent)
                                           : null, onResult: (result) {
                                     final wait = turn.pendingReceipt;
@@ -394,11 +395,16 @@ class _AgentChatState extends State<AgentChat>
               file: file,
               editColumns: csvSource == null ? null : editColumns,
               remove: (i) => setState(() {
-                    if (i == photos.length) {
+                    final page = i - photos.length;
+                    if (page < 0) {
+                      photos.removeAt(i);
+                    } else if (file case final f?
+                        when page < f.pageImages.length) {
+                      file =
+                          f.removePageImage(f.pageImages.keys.elementAt(page));
+                    } else {
                       file = null;
                       csvSource = null;
-                    } else {
-                      photos.removeAt(i);
                     }
                   }),
               menu: menu == _Menu.attachments,

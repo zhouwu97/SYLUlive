@@ -86,6 +86,8 @@ class AgentConfig {
       : model = data['model'],
         maxEffort = data['max_reasoning_effort'] == 'low' ? 'low' : 'medium',
         prompt = data['system_prompt'],
+        fileOverview = data['file_overview'] == true,
+        calculate = data['calculate'] == true,
         tools = Map<String, String>.from(data['tools']),
         skills = [
           for (final s in data['skills'] ?? const []) AgentSkill(s as Map)
@@ -110,7 +112,7 @@ class AgentConfig {
   final Map<String, String> tools;
   final List<AgentSkill> skills;
   final int remaining, seconds, rounds, perRound, calls, contextTokens;
-  final bool unlimited;
+  final bool unlimited, fileOverview, calculate;
   final DateTime resetAt;
   bool get fresh => DateTime.now().isBefore(resetAt);
   String get quota => unlimited

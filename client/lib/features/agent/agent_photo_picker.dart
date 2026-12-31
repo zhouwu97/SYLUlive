@@ -1,4 +1,5 @@
 import 'package:timetable/campus_theme.dart' show AppSheetHandle;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:photo_manager/photo_manager.dart';
@@ -71,10 +72,22 @@ class _AgentPhotoPickerState extends State<AgentPhotoPicker> {
   bool loading = false, end = false, choosing = false;
   int page = 0;
 
+  /// 换相册或刷新后，之前还没返回的分页结果作废。
+  int ticket = 0;
+  late final AppLifecycleListener lifecycle;
+
   @override
   void initState() {
     super.initState();
+    // 只有真正离开过 App 才触发，系统授权弹窗不算。
+    lifecycle = AppLifecycleListener(onShow: refresh);
     open();
+  }
+
+  @override
+  void dispose() {
+    lifecycle.dispose();
+    super.dispose();
   }
 
   Future<Uint8List?> thumb(PhotoItem item) => thumbs.putIfAbsent(
@@ -89,18 +102,29 @@ class _AgentPhotoPickerState extends State<AgentPhotoPicker> {
       if (!mounted) return;
       setState(() => access = state);
       if (state == PhotoAccess.denied) return;
-      final list = await widget.library.albums();
+      final recent = await widget.library.recent();
       if (!mounted) return;
-      albums = list;
-      await select(
-          list.where((a) => a.id == album?.id).firstOrNull ?? list.firstOrNull);
+      if (albums.isEmpty && recent != null) albums = [recent];
+      await select(album ?? recent);
     } catch (_) {
       if (mounted) setState(() => access = PhotoAccess.denied);
+      return;
+    }
+    await loadAlbums();
+  }
+
+  Future<void> loadAlbums() async {
+    try {
+      final list = await widget.library.albums();
+      if (mounted) setState(() => albums = list);
+    } catch (_) {
+      // 相册列表读不到不影响选“全部图片”，下次切回时会再读。
     }
   }
 
   Future<void> select(PhotoAlbum? value) async {
     setState(() {
+      ticket++;
       album = value;
       choosing = false;
       items.clear();
@@ -115,17 +139,50 @@ class _AgentPhotoPickerState extends State<AgentPhotoPicker> {
     final from = album;
     if (loading || end || from == null) return;
     loading = true;
-    var next = const <PhotoItem>[];
+    final turn = ticket;
+    List<PhotoItem>? next;
     try {
       next = await widget.library.page(from, page, pageSize);
-    } catch (_) {}
-    if (!mounted || from != album) return;
+    } catch (_) {
+      // 读取失败不当作到底，继续滑动时重试这一页。
+    }
+    if (!mounted || turn != ticket) return;
     setState(() {
       loading = false;
-      items.addAll(next);
+      if (next == null) return;
+      // 翻页期间有新照片入库时，后面的照片会顺移，可能重复读到。
+      final shown = {for (final item in items) item.id};
+      items.addAll(next.where((item) => shown.add(item.id)));
       page++;
-      end = next.length < pageSize;
+      // 插件会跳过文件已不存在的记录，不足一页不代表到底。
+      end = next.isEmpty;
     });
+  }
+
+  /// 切出去存图再回来时重读已加载的部分，已选照片和滚动位置不变。
+  Future<void> refresh() async {
+    final from = album;
+    if (from == null) return;
+    final turn = ++ticket;
+    loading = true;
+    final pages = page == 0 ? 1 : page;
+    List<PhotoItem>? next;
+    try {
+      next = await widget.library.page(from, 0, pages * pageSize);
+    } catch (_) {
+      // 保留原来的列表。
+    }
+    if (!mounted || turn != ticket) return;
+    setState(() {
+      loading = false;
+      if (next == null) return;
+      items
+        ..clear()
+        ..addAll(next);
+      page = pages;
+      end = next.isEmpty;
+    });
+    await loadAlbums();
   }
 
   void toggle(PhotoItem item) {

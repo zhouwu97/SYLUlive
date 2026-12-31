@@ -16,6 +16,9 @@ abstract class PhotoLibrary {
   Future<PhotoAccess> access();
   Future<void> openSettings();
   Future<void> manageLimited();
+
+  /// 全部图片。单独查询，不必等所有相册统计完才显示照片。
+  Future<PhotoAlbum?> recent();
   Future<List<PhotoAlbum>> albums();
   Future<List<PhotoItem>> page(PhotoAlbum album, int page, int size);
 
@@ -44,21 +47,45 @@ class SystemPhotoLibrary implements PhotoLibrary {
   Future<void> manageLimited() =>
       PhotoManager.presentLimited(type: RequestType.image);
 
+  /// 安卓不传条件时插件不排序，最新的照片会落在最后。迁移来的旧照片入库时间相同，再按修改时间排。
+  /// 传条件后默认会排除查询之后入库和没有宽高的图片，两项都要关掉。iOS 不传条件就是最新在前。
+  static final _newestFirst = FilterOptionGroup(
+      imageOption: const FilterOption(
+          sizeConstraint: SizeConstraint(ignoreSize: true)),
+      createTimeCond: DateTimeCond.def().copyWith(ignore: true),
+      orders: const [
+        OrderOption(type: OrderOptionType.createDate),
+        OrderOption(type: OrderOptionType.updateDate),
+      ]);
+
+  Future<List<AssetPathEntity>> _paths({bool onlyAll = false}) =>
+      PhotoManager.getAssetPathList(
+          type: RequestType.image,
+          onlyAll: onlyAll,
+          filterOption: defaultTargetPlatform == TargetPlatform.android
+              ? _newestFirst
+              : null);
+
+  Future<PhotoAlbum> _album(AssetPathEntity p) async => (
+        id: p.id,
+        name: p.isAll
+            ? '全部图片'
+            : p.name.isEmpty
+                ? '其他'
+                : p.name,
+        count: await p.assetCountAsync,
+        raw: p
+      );
+
   @override
-  Future<List<PhotoAlbum>> albums() async => [
-        for (final p
-            in await PhotoManager.getAssetPathList(type: RequestType.image))
-          (
-            id: p.id,
-            name: p.isAll
-                ? '最近项目'
-                : p.name.isEmpty
-                    ? '其他'
-                    : p.name,
-            count: await p.assetCountAsync,
-            raw: p
-          ),
-      ];
+  Future<PhotoAlbum?> recent() async {
+    final all = (await _paths(onlyAll: true)).firstOrNull;
+    return all == null ? null : _album(all);
+  }
+
+  @override
+  Future<List<PhotoAlbum>> albums() async =>
+      [for (final p in await _paths()) await _album(p)];
 
   @override
   Future<List<PhotoItem>> page(PhotoAlbum album, int page, int size) async => [

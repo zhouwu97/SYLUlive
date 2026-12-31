@@ -18,19 +18,38 @@ class _Library implements PhotoLibrary {
   @override
   Future<void> manageLimited() async {}
   @override
+  Future<PhotoAlbum?> recent() async => (await albums()).first;
+  @override
   Future<List<PhotoAlbum>> albums() async => [
-        (id: 'all', name: '最近项目', count: 9, raw: null),
+        (id: 'all', name: '全部图片', count: 9, raw: null),
         (id: 'shots', name: '截图', count: 2, raw: null),
       ];
   @override
   Future<List<PhotoItem>> page(PhotoAlbum album, int page, int size) async => [
-        for (var i = 0; i < album.count; i++)
-          PhotoItem('${album.id}$i', 1080, 2400)
+        if (page == 0)
+          for (var i = 0; i < album.count; i++)
+            PhotoItem('${album.id}$i', 1080, 2400)
       ];
   @override
   Future<Uint8List?> image(
           PhotoItem item, int width, int height, int quality) async =>
       _png;
+}
+
+/// 按给定顺序分页的相册，可模拟读取失败和文件已丢失的记录。
+class _Paged extends _Library {
+  _Paged(this.ids, {this.missing = const {}});
+  final List<String> ids;
+  final Set<String> missing;
+  int failures = 0;
+  @override
+  Future<List<PhotoItem>> page(PhotoAlbum album, int page, int size) async {
+    if (page == 1 && failures-- > 0) throw Exception('读取失败');
+    return [
+      for (final id in ids.skip(page * size).take(size))
+        if (!missing.contains(id)) PhotoItem(id, 1080, 2400)
+    ];
+  }
 }
 
 void main() {
@@ -51,7 +70,7 @@ void main() {
     expect(find.text('还能选 2 张'), findsOneWidget);
     await tester.tap(photo('all4'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('最近项目'));
+    await tester.tap(find.text('全部图片'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('截图'));
     await tester.pumpAndSettle();
@@ -86,6 +105,48 @@ void main() {
     await tester.tap(find.text('添加'));
     await tester.pumpAndSettle();
     expect((result.single as PickedPhotos).items.single.id, 'all0');
+  });
+
+  testWidgets('切出去存图再回来能看到新照片，已选照片保留', (tester) async {
+    final library = _Paged(['a', 'b']);
+    final result = await open(tester, library);
+    await tester.tap(photo('b'));
+    await tester.pumpAndSettle();
+    library.ids.insert(0, 'new');
+    const away = [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused
+    ];
+    for (final state in [
+      ...away,
+      ...away.reversed.skip(1),
+      AppLifecycleState.resumed
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(photo('new')).dx,
+        lessThan(tester.getTopLeft(photo('a')).dx));
+    await tester.tap(photo('new'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('添加'));
+    await tester.pumpAndSettle();
+    expect((result.single as PickedPhotos).items.map((p) => p.id),
+        ['b', 'new']);
+  });
+
+  testWidgets('一页里有丢失的文件或读取失败，继续滑动仍能翻到后面', (tester) async {
+    final library =
+        _Paged([for (var i = 0; i < 200; i++) 'p$i'], missing: {'p3'})
+          ..failures = 1;
+    await open(tester, library);
+    for (var i = 0; i < 40 && photo('p199').evaluate().isEmpty; i++) {
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
+      await tester.pumpAndSettle();
+    }
+    expect(photo('p199'), findsOneWidget);
+    expect(library.failures, lessThan(0));
   });
 
   testWidgets('没有相册权限时可改用系统相册', (tester) async {

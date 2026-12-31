@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import '../../theme/app_motion.dart';
+import '../../widgets/opacity_safe_backdrop_filter.dart';
 
 import 'gift_backdrop.dart';
 import 'gift_controller.dart';

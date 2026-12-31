@@ -177,16 +177,15 @@ extension _GiftStageView on _GiftSceneState {
       // 长屏上下多出的边也要显示雪坡和盒子，只裁左右。
       child: ClipRect(clipper: const _StageClip(), child: stageView),
     );
-    final backdrop = Opacity(
-        opacity: veil,
-        child: BackdropFilter(
-            enabled: pose.night < 1,
-            filter: ui.ImageFilter.blur(sigmaX: 19, sigmaY: 19),
-            child: ColoredBox(
-                color: Color.lerp(
-                    dark ? const Color(0x96092546) : const Color(0x8aeaf2fc),
-                    const Color(0xff101e37),
-                    pose.night)!)));
+    final shade = Color.lerp(
+        dark ? const Color(0x96092546) : const Color(0x8aeaf2fc),
+        const Color(0xff101e37),
+        pose.night)!;
+    // 滤镜外不能再套透明层，淡入直接作用于模糊强度和底色。
+    final backdrop = OpacitySafeBackdropFilter(
+        enabled: pose.night < 1,
+        filter: ui.ImageFilter.blur(sigmaX: 19 * veil, sigmaY: 19 * veil),
+        child: ColoredBox(color: shade.withValues(alpha: shade.a * veil)));
     final content = Stack(fit: StackFit.expand, children: [
       if (veil > 0) ...[
         backdrop,

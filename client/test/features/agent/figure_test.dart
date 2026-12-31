@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -19,9 +20,11 @@ import 'package:shenliyuan/features/agent/agent_tools.dart';
 import 'package:shenliyuan/features/agent/agent_turn.dart';
 import 'package:shenliyuan/features/agent/figure/blocks.dart';
 import 'package:shenliyuan/features/agent/figure/figure_view.dart';
-import 'package:shenliyuan/features/agent/figure/handbook.dart';
 import 'package:shenliyuan/features/agent/figure/language.dart';
 import 'package:shenliyuan/features/agent/figure/lesson_lab.dart';
+import 'package:shenliyuan/features/agent/figure/svg_painter.dart';
+import 'package:shenliyuan/features/agent/figure/svg_shapes.dart';
+import 'package:shenliyuan/features/agent/lesson.dart';
 import 'package:shenliyuan/features/agent/trace_diagram.dart';
 import 'package:shenliyuan/features/agent/trace_view.dart';
 
@@ -50,6 +53,293 @@ Future<void> _activate(WidgetTester tester, Finder button) async {
 }
 
 void main() {
+  testWidgets('SVG 标准属性保留文字对齐和描边，拖动后图形随动', (tester) async {
+    const source = '''
+{@state shift=0}
+<card title="轨道标记" subtitle="调整标记的位置">
+  <svg viewBox="0 0 240 120">
+    <text x={120} y={24} text-anchor="end">中线</text>
+    <line x1={16} y1={75} x2={224} y2={75} stroke="gray" stroke-width={3}/>
+    <circle cx={80+shift} cy={75} r={7} fill="teal"/>
+  </svg>
+  <slider min={0} max={40} step={10} bind:value={shift} label="位移"/>
+</card>''';
+    final parsed = FigureParser().parse(source);
+    expect(
+        parsed
+            .evaluate({})
+            .nodes
+            .single
+            .children
+            .first
+            .children
+            .first
+            .props['textAnchor'],
+        'end');
+    await tester.pumpWidget(
+        _page(const AgentAnswer('~~~figure\n$source\n~~~', streaming: false)));
+    await tester.pumpAndSettle();
+    SafeSvgDocument drawing() =>
+        tester.widget<InlineSvgCanvas>(find.byType(InlineSvgCanvas)).doc;
+    List<SafeSvgNode> shapes() =>
+        (drawing().nodes.single as SafeSvgGroup).children;
+    expect(drawing().labels, contains('中线'));
+    expect(shapes().whereType<SafeSvgText>().single.style.textAnchor, 'end');
+    expect(shapes().whereType<SafeSvgLine>().single.style.strokeWidth, 3);
+    expect(shapes().whereType<SafeSvgCircle>().single.cx, 80);
+    await tester.drag(find.byType(Slider), const Offset(280, 0));
+    await tester.pumpAndSettle();
+    expect(shapes().whereType<SafeSvgCircle>().single.cx, 120);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('SVG 兼容写法仍拒绝同名重复属性、未知属性和事件', () {
+    for (final attrs in [
+      'text-anchor="start" textAnchor="end"',
+      'textAnchor="start" text-anchor="end"',
+      'stroke-width={1} stroke-width={2}',
+      'unsupported-prop="x"',
+      'on-click="x"',
+    ]) {
+      expect(() => FigureParser().parse('<svg><text $attrs>刻度</text></svg>'),
+          throwsA(isA<FigureLangException>()),
+          reason: attrs);
+    }
+  });
+  testWidgets('一条回答的多张图最多三个建议，保留重置和学习控件', (tester) async {
+    const response =
+        '~~~figure\n<button ask>如何开始？</button><button ask>还有哪些用处？</button>\n~~~\n'
+        '~~~figure\n{@state x=1}<button onClick={()=>x=2}>修改数值</button><button ask>取值范围是什么？</button><button ask>还有别的方法吗？</button>\n~~~';
+    final sent = <String>[];
+    await tester.pumpWidget(
+        _page(AgentAnswer(response, streaming: false, onAsk: sent.add)));
+    for (final q in ['如何开始？', '还有哪些用处？', '取值范围是什么？', '修改数值']) {
+      expect(find.text(q), findsOneWidget);
+    }
+    expect(find.text('还有别的方法吗？'), findsNothing);
+    expect(sent, isEmpty);
+    await tester.pumpWidget(_page(AgentAnswer(response,
+        streaming: false, otherSuggestions: 2, onAsk: sent.add)));
+    expect(find.text('如何开始？'), findsOneWidget);
+    expect(find.text('还有哪些用处？'), findsNothing);
+    expect(find.text('取值范围是什么？'), findsNothing);
+    expect(find.text('修改数值'), findsOneWidget);
+  });
+  test('安全整数判断区分边界数、普通整数和非数字，不做隐式转换', () {
+    final template = FigureParser().parse('''
+{@state v=0}
+<metric value={Number.isSafeInteger(v)}/>
+<metric value={Number.isInteger(v)}/>
+''');
+    List<Object?> result(Object? value) => template
+        .evaluate({'v': value})
+        .nodes
+        .map((node) => node.props['value'])
+        .toList();
+    const max = 9007199254740991;
+    for (final value in [0, -2.0, max, -max]) {
+      expect(result(value), [true, true]);
+    }
+    for (final value in [max + 1, -max - 1, 1e20]) {
+      expect(result(value), [false, true]);
+    }
+    for (final value in [1.5, true, null, '12']) {
+      expect(result(value), [false, false]);
+    }
+  });
+
+  test('数值谓词直接检查输入的类型，不把空值、布尔值或文本转成数字', () {
+    final parser = FigureParser();
+    final template = parser.parse('''
+{@state v=0}
+<metric value={Number.isInteger(v)}/><metric value={Number.isFinite(v)}/>
+''');
+    Object? result(Object? v) => template
+        .evaluate({'v': v})
+        .nodes
+        .map((node) => node.props['value'])
+        .toList();
+    for (final value in [-8, 0, 9.0]) {
+      expect(result(value), [true, true]);
+    }
+    expect(result(0.5), [false, true]);
+    for (final value in [null, false, '9']) {
+      expect(result(value), [false, false]);
+    }
+    expect(
+        parser
+            .parse('<metric value={Number("9")}/>')
+            .evaluate()
+            .nodes
+            .single
+            .props['value'],
+        9);
+    expect(
+        () => parser
+            .parse('<text>{false ? Number.unknown(1) : 0}</text>')
+            .evaluate(),
+        throwsA(isA<FigureLangException>()));
+    expect(
+        () => parser
+            .parse('<text>{Number["not"+"Allowed"](1)}</text>')
+            .evaluate(),
+        throwsA(isA<FigureLangException>()));
+  });
+
+  test('带分支的输入卡在小数、空值和整数之间切换，重新计算合法结果', () {
+    final template = FigureParser().parse('''
+{@state count=3}
+<card>
+  <input type="number" label="件数" bind:value={count}/>
+  {#if count===null}
+    <text>尚未填写</text>
+  {:else if count<0 || !Number.isInteger(count)}
+    <text>件数无效</text>
+  {:else}
+    {@const packs=Math.ceil(count/4)}
+    <metric label="箱数" value={packs}/>
+  {/if}
+</card>
+''');
+    FigureNode last(num? count) =>
+        template.evaluate({'count': count}).nodes.single.children.last;
+    expect(last(3).props['value'], 1);
+    expect(last(null).text, '尚未填写');
+    expect(last(3.5).text, '件数无效');
+    expect(last(-2).text, '件数无效');
+    expect(last(5).props['value'], 2);
+  });
+
+  for (final (start, end, step, lower, upper, count) in [
+    ('0', '1e-7', '1e-8', '0', '1e-7', 10),
+    ('-1e-12', '2.1e-12', '1e-12', '-1e-12', '2e-12', 3),
+    ('1', '1.0000000001', '1e-11', '1', '1.0000000001', 10),
+    ('0', '0.99999999995', '0.1', '0', '0.9', 9),
+    ('-0.3', '0', '0.1', '-0.3', '0', 3),
+    ('2e8', '2.14e8', '1e6', '200000000', '214000000', 14),
+  ]) {
+    testWidgets('滑杆量级 $step 保留首末档、非整除上限及联动读数', (t) async {
+      final source = '{@state v=$start}'
+          '<slider label="跨度" min={$start} max={$end} step={$step} unit="m" bind:value={v}/>'
+          '<text>档位{Math.round((v-($start))/$step)}</text>';
+      await t.pumpWidget(
+          _page(AgentAnswer('~~~figure\n$source\n~~~', streaming: false)));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      final track = find.byType(Slider);
+      expect(find.text('$lower m'), findsNWidgets(2));
+      expect(find.text('$upper m'), findsOneWidget);
+      expect(find.text('档位0'), findsOneWidget);
+      await t.drag(track, const Offset(260, 0));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      expect(find.text('$upper m'), findsNWidgets(2));
+      expect(find.text('档位$count'), findsOneWidget);
+      await t.drag(track, const Offset(-260, 0));
+      await t.pumpAndSettle();
+      expect(find.text('$lower m'), findsNWidgets(2));
+      expect(find.text('档位0'), findsOneWidget);
+    });
+  }
+
+  testWidgets('滑杆跨度超出有限数值范围时保留相邻内容，不提供虚构的档位', (t) async {
+    const source = '{@state v=-1e308}'
+        '<slider label="跨度" min={-1e308} max={1e308} step={1} bind:value={v}/>'
+        '<text>其他内容</text>';
+    await t.pumpWidget(
+        _page(const AgentAnswer('~~~figure\n$source\n~~~', streaming: false)));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(find.text('其他内容'), findsOneWidget);
+    final slider = t.widget<Slider>(find.byType(Slider));
+    expect(slider.min, slider.max);
+  });
+
+  testWidgets('滑杆两端标明可到达的上下限和单位，大字下保留当前值', (t) async {
+    const source = '{@state amount=3.75}'
+        '<slider label="观测时间" unit="min" min={-1.25} max={10.1} step={1.25} bind:value={amount}/>';
+    for (final dark in [false, true]) {
+      await t.pumpWidget(const SizedBox.shrink());
+      await t.pumpWidget(_page(
+          const AgentAnswer('~~~figure\n$source\n~~~', streaming: false),
+          scale: 1.6,
+          dark: dark));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      expect(find.byType(Slider), findsOneWidget);
+      for (final bound in ['-1.25 min', '10 min']) {
+        final caption = find.text(bound);
+        expect(caption, findsOneWidget);
+        expect(t.getCenter(caption).dy,
+            greaterThan(t.getCenter(find.byType(Slider)).dy));
+      }
+      expect(find.text('10.1 min'), findsNothing);
+      expect(find.text('3.75 min'), findsOneWidget);
+      final slider = t.widget<Slider>(find.byType(Slider));
+      slider.onChanged!(slider.max);
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      expect(find.text('10 min'), findsNWidgets(2));
+    }
+  });
+
+  testWidgets('横向区间随端点变化，标签和箭头留在刻度外', (t) async {
+    for (final end in [-1.99, 0, 3, 6]) {
+      final source = '<plot x={[-2,6]} y={[-8,8]} curves={[x=>x]} '
+          'span={[-2,$end,"观测时段","green"]} marks={[[0,0,"交点"]]}/>';
+      await t.pumpWidget(_page(
+          AgentAnswer('~~~figure\n$source\n~~~', streaming: false),
+          scale: 1.3,
+          dark: end < 0));
+      await t.pumpAndSettle();
+      final d = t
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((w) => w.painter)
+          .whereType<FigurePainter>()
+          .single;
+      final area = d.plotArea!;
+      final title = d.labels.singleWhere((l) => l.text == '观测时段');
+      expect(title.bounds.top, greaterThan(area.bottom));
+      expect(title.bounds.left, greaterThanOrEqualTo(0));
+      expect(title.bounds.right, lessThanOrEqualTo(d.viewBox.width));
+      expect(title.bounds.bottom, lessThanOrEqualTo(d.viewBox.height));
+      final line = d.strokes.singleWhere((s) =>
+          s.points.length == 2 &&
+          s.points.first.dy > area.bottom &&
+          s.points.last.dy == s.points.first.dy);
+      expect(line.points.first.dx, closeTo(area.left, .001));
+      expect(line.points.last.dx,
+          closeTo(area.left + area.width * (end + 2) / 8, .001));
+      expect(line.points.first.dy, lessThan(title.bounds.top));
+      expect(t.takeException(), isNull);
+    }
+  });
+
+  test('横向区间无效时拒绝，超出视窗或重合时不虚构距离', () {
+    final parser = FigureParser();
+    Object? span(String args) => parser
+        .parse('<plot x={[0,5]} curves={[x=>x]} span={[$args]}/>')
+        .evaluate()
+        .nodes
+        .single
+        .props['span'];
+    for (final args in [
+      '0',
+      '"甲",2',
+      '1,3,""',
+      '1,3,"两\\n行"',
+      '0,3,"标签",false',
+      '1,2,"x","blue",4'
+    ]) {
+      expect(() => span(args), throwsA(isA<FigureLangException>()),
+          reason: args);
+    }
+    for (final args in ['-2,1', '3,3', '4,6']) {
+      expect(span(args), isNull);
+    }
+    expect(span('3,1'), [1, 3]);
+  });
+
   group('工具图历史边界', () {
     String plot(String name) =>
         '~~~figure\n<chart data={$name.rows} $chartFields/>\n~~~';
@@ -475,8 +765,17 @@ void main() {
         isEmpty);
   });
 
-  final example = answerFences(figureHandbook).single;
-  test('手册示例的递推来源、结果与待算格随滑杆一起变化', () {
+  const exampleBlock = r'''```figure
+{@state i=4}
+{@const a=[1,1,2,3,5,8]}
+<card title="爬楼梯">
+  <tiles values={[a]} index arcs from={[i-1,i-2]} result={i} pending={a.map((v,j)=>j).slice(i+1)}/>
+  <text>第 {i} 阶有 {a[i-2]} + {a[i-1]} = {a[i]} 种走法。</text>
+  <slider label="台阶" min={2} max={5} step={1} bind:value={i}/>
+</card>
+```''';
+  final example = answerFences(exampleBlock).single;
+  test('测试图解的递推来源、结果与待算格随滑杆一起变化', () {
     final initial = FigureParser().parse(example.body).evaluate();
     final slider = initial.allNodes.singleWhere((n) => n.type == 'slider');
     final next = slider.events['onChange']!(3);
@@ -490,7 +789,7 @@ void main() {
   testWidgets('拖动后继续流式追加、回答结束和滚出再返回保留读数与代码块', (tester) async {
     final turn = AgentTurn('讲讲递推');
     const prefix = '先看下面的图。\n';
-    final block = figureHandbook.substring(example.start);
+    const block = exampleBlock;
     final registry = proposalRegistry(() => 1);
     Future<void> show(String text, {bool finish = false}) async {
       turn.answer = splitMemory(text, streaming: !finish).$1;
@@ -517,7 +816,7 @@ void main() {
     await tester.pumpAndSettle();
     const reading = '第 5 阶有 3 + 5 = 8 种走法。';
     expect(find.text(reading), findsOneWidget);
-    final more = '$prefix$block\n```js\nconst x = 3;\n```\n继续';
+    const more = '$prefix$block\n```js\nconst x = 3;\n```\n继续';
     await show(more);
     expect(find.text('JavaScript'), findsOneWidget);
     final code = tester.widget<AgentCodeBlock>(find.byType(AgentCodeBlock));
@@ -550,6 +849,106 @@ void main() {
     expect(find.text('C++'), findsOneWidget);
     expect(find.text('FooLang'), findsOneWidget);
     expect(find.byType(Math), findsOneWidget);
+  });
+
+  testWidgets('行内公式和代码里的竖线不拆散表格与末列', (tester) async {
+    const answer = r'''运算 | 表达式 | 结论
+--- | --- | ---
+距离 | $|p-q|+|u-v|$ | 判定保留
+概率 | \(P(X|Y)\) | 条件保留
+代码 | `left|right` | 末列保留
+转义 | `a\|b` | 仍在原列''';
+    for (final streaming in [true, false]) {
+      expect(prepareAgentAnswer(answer, streaming: streaming), answer);
+      await tester.pumpWidget(
+          _page(AgentAnswer(answer, streaming: streaming), scale: 1.4));
+      expect(find.byType(Table), findsOneWidget);
+      for (final label in [
+        '判定保留',
+        '条件保留',
+        '末列保留',
+        '仍在原列',
+        'left|right',
+        'a|b'
+      ]) {
+        expect(find.text(label, findRichText: true), findsOneWidget);
+      }
+      expect(find.byType(Math), findsNWidgets(2));
+      for (final widget in tester.widgetList<Math>(find.byType(Math))) {
+        expect(widget.parseError, isNull);
+      }
+      expect(copyAgentAnswer(answer), answer);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('窄屏长公式只需拖动整张表，正文仍可在列内换行', (tester) async {
+    const answer = r'''| 组别 | 计算过程 | 判断 |
+| --- | --- | --- |
+| 甲 | $|39-11|+|68-42|+|77-19|=28+26+58=112$ | 已复核 |
+| 乙 | $|37-12|+|61-35|+|84-22|=25+26+62=113$ | 应保留 |''';
+    await tester.pumpWidget(_page(const AgentAnswer(answer, streaming: false)));
+    final table = find.byType(Table);
+    final equations = find.descendant(of: table, matching: find.byType(Math));
+    expect(equations, findsNWidgets(2));
+    final inside =
+        find.descendant(of: table, matching: find.byType(Scrollable));
+    for (final s in tester.stateList<ScrollableState>(inside)) {
+      expect(s.position.maxScrollExtent, lessThanOrEqualTo(.5));
+    }
+    expect(tester.getSize(table).width, greaterThan(320));
+    final end = find.text('应保留', findRichText: true);
+    await tester.dragFrom(
+        tester.getTopLeft(equations.first) + const Offset(30, 6),
+        const Offset(-950, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getTopRight(end).dx, lessThanOrEqualTo(320));
+    expect(tester.getTopLeft(end).dx, greaterThan(0));
+    expect(tester.takeException(), isNull);
+
+    const paragraph = '''| 备注 | 说明 |
+| --- | --- |
+| 甲 | 这段说明允许自然换行，避免阅读一行普通文字时需要不停地左右滑动。 |''';
+    await tester
+        .pumpWidget(_page(const AgentAnswer(paragraph, streaming: false)));
+    expect(tester.getSize(table).width, lessThan(360));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('表头公式完整，表外代码不多出反斜杠', (tester) async {
+    const answer = r'''| $|x|$ | $$|y|$$ |
+| --- | --- |
+| 比较 | 结束 |
+
+表外 `off|stage`''';
+    await tester.pumpWidget(_page(const AgentAnswer(answer, streaming: false)));
+    expect(find.byType(Table), findsOneWidget);
+    expect(find.byType(Math), findsNWidgets(2));
+    expect(find.text('结束', findRichText: true), findsOneWidget);
+    expect(
+        find.textContaining('off|stage', findRichText: true), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('不配对的符号和价格不吞列，畸形表头后继续排版', (tester) async {
+    const answer = r'''左 | 右 | 多一列
+--- | ---
+没有匹配的表头
+
+左 | 中 | 右
+--- | --- | ---
+$8 | $11 | 独立金额
+甲\|乙 | `x | 未闭合代码
+\$x | $y | 未闭合公式
+
+**其后正文**''';
+    await tester.pumpWidget(_page(const AgentAnswer(answer, streaming: false)));
+    expect(find.byType(Table), findsOneWidget);
+    expect(find.byType(Math), findsNothing);
+    for (final label in ['没有匹配的表头', '独立金额', '甲|乙', '未闭合代码', '未闭合公式', '其后正文']) {
+      expect(find.textContaining(label, findRichText: true), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('闭合前隐藏源码，失败和截断只显示说明，保留前后正文', (tester) async {
@@ -618,6 +1017,292 @@ void main() {
     expect(find.text(figureError), findsNothing);
     expect(find.text('小结'), findsOneWidget);
     expect(find.byType(Math), findsOneWidget);
+  });
+
+  test('点选清单任务按目标继续，不把任务或成绩自动改成出题请求', () {
+    const plan = '~~~figure\n<plan tasks={["说明材料差异","比较假设"]}/>\n~~~';
+    final selected = AgentTurn('列出步骤')
+      ..answer = plan
+      ..finish();
+    final next = selected.study!.follow(StudyIntent.next);
+    for (final visual in [true, false]) {
+      final guide = next.guide(visual: visual, attached: false);
+      expect(guide, contains('选中的任务'));
+      expect(guide, contains('错题'));
+      expect(guide, isNot(contains('同类练习')));
+      expect(guide, isNot(contains('quiz')));
+      expect(guide, isNot(contains('出题后等用户作答')));
+    }
+  });
+
+  test('同条回复中图解后有小测，追问保留最近原图，提示和关闭图解不回传图源', () {
+    const chart = '~~~figure\n'
+        '{@state u=4}<slider label="剂量" min={1} max={6} bind:value={u}/>'
+        '<metric label="比例" value={u/6}/>\n~~~';
+    const quiz = '~~~figure\n'
+        '<quiz items={[["先做哪一步",["甲","乙"],1,"解析不可回放"]]}/>\n~~~';
+    final source = AgentTurn('用图解释')
+      ..answer = '~~~figure\n<text>更早的图</text>\n~~~\n$chart\n$quiz'
+      ..finish();
+    String request(StudyIntent intent, {bool enabled = true}) {
+      final turn = AgentTurn('换一种画法')..study = source.study!.follow(intent);
+      final context = AgentContext(
+          turn: turn,
+          previous: [source],
+          window: 8192,
+          personalAllowed: false,
+          availableMemories: {},
+          figures: AgentFigures(enabled),
+          prompt: '助手');
+      final wire = context
+          .messages([turn.userMessage], [])
+          .map((m) => m['content'])
+          .join('\n');
+      expect(wire, isNot(contains('解析不可回放')));
+      expect(wire, isNot(contains('<quiz')));
+      expect(wire, isNot(contains('更早的图')));
+      expect(context.figures.originalInWindow, wire.contains(chart));
+      expect(wire.contains('上轮有一张可继续调整的图解'), wire.contains(chart));
+      return wire;
+    }
+
+    final follow = request(StudyIntent.follow);
+    expect(chart.allMatches(follow), hasLength(1));
+    expect(follow.indexOf(chart), greaterThan(follow.indexOf('先做哪一步')));
+    expect(follow, contains('先做哪一步'));
+    expect(request(StudyIntent.hint), isNot(contains('剂量')));
+    expect(request(StudyIntent.follow, enabled: false),
+        isNot(contains('<slider')));
+    source.answer = '$chart\n$expiredAgentFigure\n$quiz';
+    expect(request(StudyIntent.follow), isNot(contains('剂量')));
+    source.answer = '$chart\n$quiz';
+    source.steps.add(AgentStep('查活动', name: 'get_erke')..finish(true));
+    expect(request(StudyIntent.follow), isNot(contains('剂量')));
+  });
+
+  test('多条函数共用原预算，变化的密集序列保留完整周期与两条边界', () {
+    final template = FigureParser()
+        .parse('{@state gain=0.8}<plot x={[0,1]} y={[-2.5,2.5]} curves={['
+            'u=>(1+gain*Math.sin(2*Math.PI*u))*Math.cos(90*Math.PI*u),'
+            'u=>1+gain*Math.sin(2*Math.PI*u),'
+            'u=>-1-gain*Math.sin(2*Math.PI*u)]}/>');
+    for (final gain in [0.0, 0.8, 0.95]) {
+      final plot = template.evaluate({'gain': gain}).nodes.single;
+      final curves = plot.props['curves'] as List;
+      expect(curves, hasLength(3));
+      final points = (curves.first['paths'] as List).single as List;
+      expect(points.first.first, 0);
+      expect(points.last.first, 1);
+      expect([
+        for (var i = 1; i < points.length; i++)
+          if ((points[i - 1][1] < 0) != (points[i][1] < 0)) i,
+      ], hasLength(90));
+      for (final curve in curves.skip(1)) {
+        expect((curve['paths'] as List).single, hasLength(129));
+      }
+    }
+  });
+
+  test('采样网格上的整周期和非整周期曲线均连续，插值保持在一个像素内', () {
+    for (final cycles in [32, 63.25, 64, 128]) {
+      final curve = FigureParser()
+          .parse('<plot x={[0,1]} y={[-1.2,1.2]} '
+              'curves={[x=>Math.cos(${2 * cycles}*Math.PI*x)]}/>')
+          .evaluate()
+          .nodes
+          .single;
+      final path = ((curve.props['curves'] as List).single['paths'] as List)
+          .single as List;
+      expect(path.length, lessThanOrEqualTo(4097));
+      double error = 0;
+      for (var i = 1; i < path.length; i++) {
+        final a = path[i - 1], b = path[i];
+        // 半个周期的两端和中点也能共线，四分点能识别这种混叠。
+        for (final t in [0.25, 0.5, 0.75]) {
+          final x = a[0] * (1 - t) + b[0] * t;
+          final y = a[1] * (1 - t) + b[1] * t;
+          final expected = math.cos(2 * cycles * math.pi * x);
+          error = math.max(error, (expected - y).abs());
+        }
+      }
+      expect(error * 188 / 2.4, lessThan(1), reason: '$cycles 周期');
+    }
+  });
+
+  test('跳变和极点仍断开，陡直连续函数穿过绘图区', () {
+    List paths(String fn) {
+      final plot = FigureParser()
+          .parse('<plot x={[0,1]} y={[-1,1]} curves={[x=>$fn]}/>')
+          .evaluate()
+          .nodes
+          .single;
+      return (plot.props['curves'] as List).single['paths'] as List;
+    }
+
+    for (final (fn, gap) in [
+      ('x+(x<0.5109?0:0.03)', 0.5109),
+      ('1e-6/(x-0.3)', 0.3),
+      ('x===0.5?null:x', 0.5),
+    ]) {
+      final parts = paths(fn);
+      expect(parts, hasLength(2), reason: fn);
+      expect(parts.first.last.first, lessThan(gap));
+      expect(parts.last.first.first, greaterThan(gap));
+    }
+    final line = paths('1e6*(x-0.35)').single;
+    expect(line.first.last, closeTo(-1, 1e-8));
+    expect(line.last.last, closeTo(1, 1e-8));
+    expect(paths('0.1').single.length, lessThanOrEqualTo(129));
+  });
+
+  testWidgets('图示细节 · 读数按指定小数位保留零，默认和文本读数不补位', (t) async {
+    const source = '''
+<metric value={38} digits={1} unit="mm"/>
+<metric value={1.5} digits={3}/>
+<metric value={-0} digits={2}/>
+<metric value={2.6} digits={0}/>
+<metric value={17}/>
+<metric value="7.8" digits={2}/>
+''';
+    await t.pumpWidget(
+        _page(const AgentAnswer('~~~figure\n$source\n~~~', streaming: false)));
+    await t.pumpAndSettle();
+    for (final expected in ['38.0mm', '1.500', '0.00', '3', '17', '7.8']) {
+      expect(find.text(expected), findsOneWidget);
+    }
+  });
+
+  for (final (rule, label) in [
+    ('x={[-5,5]} y={[-0.5,6]} curves={[x=>Math.abs(x)]}', '原点'),
+    ('x={[0,10]} y={[0,10]} curves={[x=>x]} guides={{x:[3,7],y:[4]}}', '线段起点'),
+    (
+      'x={[-2,5]} y={[-1,5]} curves={[x=>x>0?0:-x]} guides={{x:[0,2],y:[0]}}',
+      '变化点'
+    ),
+  ]) {
+    testWidgets('图示细节 · 靠近轴和斜线的标注使用局部空白 $label', (t) async {
+      final source = '<plot $rule marks={[[0,0,"$label"]]}/>';
+      await t.pumpWidget(
+          _page(AgentAnswer('~~~figure\n$source\n~~~', streaming: false)));
+      await t.pumpAndSettle();
+      final d = t
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((w) => w.painter)
+          .whereType<FigurePainter>()
+          .single;
+      final box = d.labels.singleWhere((e) => e.text == label).bounds;
+      final dot = d.circles.single.center;
+      final tip = Offset(
+        dot.dx.clamp(box.left, box.right),
+        dot.dy.clamp(box.top, box.bottom),
+      );
+      expect((tip - dot).distance, lessThan(75));
+      expect(d.plotArea!.contains(box.topLeft), isTrue);
+      expect(d.plotArea!.contains(box.bottomRight), isTrue);
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  for (final sign in [1, -1]) {
+    testWidgets('联动图 · 贴边短标签留在参考线附近 $sign', (t) async {
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      for (final width in [320.0, 430.0]) {
+        t.view.physicalSize = Size(width, 740);
+        for (final x in [0, 4]) {
+          final domain = sign > 0 ? '[0,18]' : '[-18,0]';
+          const label = '观测位置';
+          final source = '<plot x={$domain} y={[0,36]} '
+              'curves={[{points:[[0,0],[${sign * 5},15],[${sign * 9},15],[${sign * 18},24]]}]} '
+              'guides={{x:[${sign * 5},${sign * 9}],y:[15]}} '
+              'marks={[[${sign * x},${x * 3},"$label"]]}/>';
+          await t.pumpWidget(
+              _page(AgentAnswer('~~~figure\n$source\n~~~', streaming: false)));
+          await t.pumpAndSettle();
+          final d = t
+              .widgetList<CustomPaint>(find.byType(CustomPaint))
+              .map((w) => w.painter)
+              .whereType<FigurePainter>()
+              .single;
+
+          final box = d.labels.singleWhere((e) => e.text == label).bounds;
+          final dot = d.circles.single.center;
+          final tip = Offset(dot.dx.clamp(box.left, box.right),
+              dot.dy.clamp(box.top, box.bottom));
+          final area = d.plotArea!;
+
+          expect((tip - dot).distance, lessThan(area.height / 2),
+              reason: 'x=$x width=$width');
+          expect(area.contains(box.topLeft) && area.contains(box.bottomRight),
+              isTrue);
+          if (x == 0) {
+            for (final line in d.strokes
+                .where((s) => !s.clipped && s.points.first == dot)) {
+              final direction = line.points.last - dot;
+              expect(direction.dx.abs(), greaterThan(2));
+              expect(direction.dy.abs(), greaterThan(2));
+            }
+          }
+          expect(t.takeException(), isNull);
+        }
+      }
+    });
+  }
+
+  testWidgets('底角短标注优先使用附近空位，避免跨过整个画布', (t) async {
+    for (final line in [
+      'x=>x-10',
+      '{scatter:Array.from({length:39},(_,i)=>[i,i-10])}',
+    ]) {
+      final source = '<plot x={[-1,40]} y={[-11,31]} curves={[$line]} '
+          'guides={{x:[1],y:[0]}} marks={[[1,-9,"入口"]]}/>';
+      await t.pumpWidget(
+          _page(AgentAnswer('~~~figure\n$source\n~~~', streaming: false)));
+      await t.pumpAndSettle();
+      final d = t
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((w) => w.painter)
+          .whereType<FigurePainter>()
+          .single;
+      final box = d.labels.singleWhere((e) => e.text == '入口').bounds;
+      final dot = d.circles.single.center;
+      final tip = Offset(
+          dot.dx.clamp(box.left, box.right), dot.dy.clamp(box.top, box.bottom));
+      expect((tip - dot).distance, lessThan(65), reason: line);
+      expect(d.plotArea!.contains(box.topLeft), isTrue);
+      expect(d.plotArea!.contains(box.bottomRight), isTrue);
+    }
+  });
+
+  testWidgets('同侧相邻标注外置时不把引线拉到另一端', (t) async {
+    const source = '<plot x={[0,1]} y={[-1.2,1.2]} '
+        'curves={[x=>Math.cos(20*Math.PI*x)]} '
+        'marks={[[0,1,"波峰"],[0.1,1,"下一波峰"]]}/>';
+    await t.pumpWidget(
+        _page(const AgentAnswer('~~~figure\n$source\n~~~', streaming: false)));
+    await t.pumpAndSettle();
+    final d = t
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((w) => w.painter)
+        .whereType<FigurePainter>()
+        .single;
+    expect(d.circles, hasLength(2));
+    final first = d.labels.singleWhere((e) => e.text == '波峰').bounds;
+    final next = d.labels.singleWhere((e) => e.text == '下一波峰').bounds;
+    expect(first.overlaps(next), isFalse);
+    expect(next.center.dx, lessThan(d.plotArea!.center.dx));
+  });
+
+  testWidgets('小于一的图解读数保留有效小数，显式精度优先', (tester) async {
+    const text = '~~~figure\n'
+        '<metric label="初始比例" value={0.357}/>'
+        '<metric label="较小比例" value={0.00357}/>'
+        '<metric label="保留两位" value={0.357} digits={2}/>\n~~~';
+    await tester.pumpWidget(_page(const AgentAnswer(text, streaming: false)));
+    await tester.pumpAndSettle();
+    for (final value in ['0.357', '0.00357', '0.36']) {
+      expect(find.text(value), findsOneWidget);
+    }
   });
 
   test('复制保留文字和普通围栏；历史在权限过滤后只留最后一张，工具回放也精简', () {
@@ -922,6 +1607,241 @@ void main() {
       expect(sent.join(), isNot(contains(hidden)));
     }
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('整卷可跳题和改选，交卷前不判分或泄露答案，交卷后逐题核对并保留首轮成绩', (tester) async {
+    const answer = '''~~~figure
+<quiz mode="exam" items={[["第一处",["左岸","右岸"],0,"第一处解析"],["第二处",["林间","路口"],1,"第二处解析"]]}/>
+~~~''';
+    final progress = <String, List<int>>{};
+    final sent = <String>[];
+    var saves = 0;
+    Widget page({bool allowed = true}) => _page(
+        StudyProgress(progress, () => saves++,
+            child: AgentAnswer(answer,
+                streaming: false, onAsk: allowed ? sent.add : null)),
+        scale: 1.6,
+        dark: true);
+    Future<void> press(String label) => _activate(tester, find.text(label));
+    const submit = '交卷查看成绩';
+    FilledButton button() => tester.widget<FilledButton>(find.ancestor(
+        of: find.text(submit), matching: find.byType(FilledButton)));
+    void notGraded() {
+      expect(progress, isEmpty);
+      expect(saves, 0);
+      for (final word in ['答对', '答错', '正确答案', '解析', '有误', '追问本题']) {
+        expect(find.textContaining(word), findsNothing);
+      }
+      final options = tester.widgetList<Semantics>(find.byWidgetPredicate(
+          (w) => w is Semantics && w.properties.selected != null));
+      expect(options.where((w) => w.properties.selected == true), isNotEmpty);
+      for (final option in options) {
+        expect(option.properties.label, isNot(contains('正确答案')));
+        expect(option.properties.label, isNot(contains('有误')));
+      }
+    }
+
+    await tester.pumpWidget(page());
+    expect(find.text('1. 第一处'), findsOneWidget);
+    expect(find.text('2. 第二处'), findsOneWidget);
+    expect(find.text('查看前题题干'), findsNothing);
+    expect(button().onPressed, isNull);
+    await press('路口');
+    expect(find.text('已答 1 / 2 题'), findsOneWidget);
+    expect(button().onPressed, isNull);
+    notGraded();
+    await press('还有 1 题未答，前往第 1 题');
+    expect(find.text('1. 第一处').hitTestable(), findsOneWidget);
+    await press('左岸');
+    await press('林间');
+    expect(button().onPressed, isNotNull);
+    notGraded();
+    await _activate(tester, find.text('给我提示').last);
+    await press('取消');
+    expect(sent, isEmpty);
+    await _activate(tester, find.text('给我提示').last);
+    await press('发送追问');
+    expect(sent.single, contains('第二处'));
+    for (final hidden in ['第一处', '我的选择', '第二处解析', '答对']) {
+      expect(sent.single, isNot(contains(hidden)));
+    }
+    await tester.pumpWidget(page(allowed: false));
+    expect(find.text('给我提示'), findsNothing);
+    notGraded();
+    await press(submit);
+    expect(progress.values.single, [1]);
+    expect(saves, 1);
+    expect(find.text('首次答对 1 / 2 题'), findsOneWidget);
+    expect(find.text('带成绩继续下一课'), findsNothing);
+    await tester.pumpWidget(page());
+    await press('第 2 题 · 答错');
+    expect(find.text('第二处解析'), findsOneWidget);
+    expect(find.textContaining('正确答案是 B'), findsOneWidget);
+    await press('追问本题');
+    await press('发送追问');
+    expect(sent.last, contains('我的选择是 A'));
+    await press('返回成绩');
+    await press('回练错题');
+    expect(find.text('1. 第一处'), findsNothing);
+    final count = sent.length;
+    await press('查看前题题干');
+    expect(find.text('1. 第一处'), findsOneWidget);
+    for (final hidden in ['左岸', '右岸', '解析', '正确答案']) {
+      expect(find.textContaining(hidden), findsNothing);
+    }
+    expect(progress.values.single, [1]);
+    expect(saves, 1);
+    expect(sent, hasLength(count));
+    expect(button().onPressed, isNull);
+    await press('收起前题题干');
+    expect(find.text('1. 第一处'), findsNothing);
+    await press('林间');
+    await press('放弃本轮，返回成绩');
+    expect(find.text('首次答对 1 / 2 题'), findsOneWidget);
+    await press('回练错题');
+    expect(find.text('已答 0 / 1 题'), findsOneWidget);
+    expect(find.text('返回成绩'), findsOneWidget);
+    expect(saves, 1);
+    await press('路口');
+    expect(find.text('第二处解析'), findsNothing);
+    await press(submit);
+    expect(find.text('本轮回练答对 1 / 1 题'), findsOneWidget);
+    await press('第 2 题 · 答对');
+    expect(find.text('2. 第二处'), findsOneWidget);
+    expect(find.text('回答正确'), findsOneWidget);
+    await press('返回成绩');
+    await press('重新测试');
+    await press('左岸');
+    await press('路口');
+    await press(submit);
+    expect(find.text('本次重测答对 2 / 2 题'), findsOneWidget);
+    expect(find.text('第 1 题 · 答对'), findsOneWidget);
+    expect(find.text('第 2 题 · 答对'), findsOneWidget);
+    expect(saves, 1);
+    await press('带成绩继续下一课');
+    await press('发送追问');
+    expect(sent.last, contains('首轮答对 1/2'));
+    expect(sent.last, contains('第二处'));
+    expect(sent.last, isNot(contains('第一处')));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(page());
+    expect(find.text('首次答对 1 / 2 题'), findsOneWidget);
+    await press('第 2 题 · 答错');
+    expect(find.text('第二处解析'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('整卷和即时模式题面相同时，旧成绩和新成绩各自恢复', (tester) async {
+    final progress = <String, List<int>>{
+      '0//0': [0]
+    };
+    Widget page(bool exam) => _page(StudyProgress(progress, () {},
+        child: AgentAnswer(
+            '~~~figure\n<quiz ${exam ? 'mode="exam"' : ''} '
+            'items={[["单题",["甲","乙"],0,"理由"]]}/>\n~~~',
+            streaming: false)));
+    await tester.pumpWidget(page(true));
+    expect(find.text('已答 0 / 1 题'), findsOneWidget);
+    await _activate(tester, find.text('甲'));
+    await _activate(tester, find.text('交卷查看成绩'));
+    expect(find.text('首次答对 1 / 1 题'), findsOneWidget);
+    await tester.pumpWidget(page(false));
+    expect(find.text('首次答对 0 / 1 题'), findsOneWidget);
+    await tester.pumpWidget(page(true));
+    expect(find.text('首次答对 1 / 1 题'), findsOneWidget);
+  });
+
+  testWidgets('存档压缩推演与受限图后，相同整卷分别恢复成绩，清单保留勾选', (t) async {
+    const trace = '''~~~trace
+{"title":"移动","kind":"array","cases":[{"name":"起点","initial":["甲"],"steps":[{"values":["乙"],"why":"移动一格"}]}]}
+~~~''';
+    const quiz =
+        '~~~figure\n<quiz mode="exam" items={[["单题",["对","错"],0,"理由"]]}/>\n~~~';
+    const hidden =
+        '~~~figure\n{@const data_1_get_erke={}}\n<text>只显示一次</text>\n~~~';
+    const plan = '~~~figure\n<plan tasks={["复查"]}/>\n~~~';
+    final live = AgentTurn('推演后测验')
+      ..answer = '开始\n$trace\n$quiz\n$hidden\n$quiz\n$plan'
+      ..finish();
+    Future<void> show(AgentTurn turn) async {
+      await t.pumpWidget(const SizedBox());
+      await t.pumpWidget(_page(StudyProgress(turn.studyProgress, () {},
+          child: AgentAnswer(turn.answer, streaming: false))));
+      await t.pumpAndSettle();
+    }
+
+    await show(live);
+    await _activate(t, find.text('错').first);
+    await _activate(t, find.text('交卷查看成绩').first);
+    await _activate(t, find.text('对').last);
+    await _activate(t, find.text('交卷查看成绩').last);
+    await _activate(t, find.text('复查'));
+    final before = jsonEncode(live.studyProgress);
+    expect(live.studyProgress, hasLength(3));
+    var current = live;
+    for (var i = 0; i < 2; i++) {
+      final saved = jsonEncode(current.toJson());
+      expect(saved, isNot(contains('移动一格')));
+      expect(saved, isNot(contains('只显示一次')));
+      current = AgentTurn.fromJson(jsonDecode(saved));
+      await show(current);
+      final first = find.text('首次答对 0 / 1 题');
+      final second = find.text('首次答对 1 / 1 题');
+      expect(first, findsOneWidget);
+      expect(second, findsOneWidget);
+      expect(t.getTopLeft(first).dy, lessThan(t.getTopLeft(second).dy));
+      expect(find.text('冲刺清单 · 已完成 1/1'), findsOneWidget);
+    }
+    expect(jsonEncode(live.studyProgress), before);
+  });
+
+  testWidgets('旧存档压缩推演后只迁移内容唯一的题组，重复卷不串分', (t) async {
+    const trace = '''~~~trace
+{"title":"观察","kind":"array","cases":[{"name":"起点","initial":["甲"],"steps":[{"values":["乙"],"why":"移到后一格"}]}]}
+~~~''';
+    const quiz = '~~~figure\n<quiz items={[["单题",["甲","乙"],0,"理由"]]}/>\n~~~';
+    const plan = '~~~figure\n<plan tasks={["检查答案"]}/>\n~~~';
+    final live = AgentTurn('复习')
+      ..answer = '$trace\n$quiz\n$plan\n$quiz'
+      ..finish();
+    await t.pumpWidget(_page(StudyProgress(live.studyProgress, () {},
+        child: AgentAnswer(live.answer, streaming: false))));
+    await _activate(t, find.byKey(const ValueKey('lesson-option-1')).first);
+    await _activate(t, find.text('检查答案'));
+    expect(live.studyProgress, hasLength(2));
+    final old = live.toJson()
+      ..remove('studyAligned')
+      ..['study'] = live.studyProgress;
+    final first = AgentTurn.fromJson(jsonDecode(jsonEncode(old)));
+    final restored = AgentTurn.fromJson(jsonDecode(jsonEncode(first.toJson())));
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(_page(StudyProgress(restored.studyProgress, () {},
+        child: AgentAnswer(restored.answer, streaming: false))));
+    expect(find.text('冲刺清单 · 已完成 1/1'), findsOneWidget);
+    expect(find.text('已答 0 / 1 题'), findsNWidgets(2));
+    // 旧版曾在重开后继续作答，原位置与压缩后位置各留了一份互相冲突的进度。
+    old['study'] = {
+      ...live.studyProgress,
+      restored.studyProgress.keys.single: <int>[],
+    };
+    expect(AgentTurn.fromJson(old).studyProgress, isEmpty);
+  });
+
+  test('旧位置进度遇到已缩短的原文，不把早一卷成绩认到同题的后一卷', () {
+    const quiz = '~~~figure\n<quiz items={[["单题",["甲","乙"],0,"理由"]]}/>\n~~~';
+    final raw = AgentTurn('复习')
+      ..answer = '$quiz\n$expiredAgentFigure\n$quiz\n$quiz'
+      ..finish();
+    final old = raw.toJson();
+    final other = raw.answer.lastIndexOf(quiz);
+    old['study'] = {
+      '0//0': [0],
+      '$other//0': [0],
+    };
+    final restored = AgentTurn.fromJson(jsonDecode(jsonEncode(old)));
+    expect(restored.studyProgress, {
+      '0//0': [0]
+    });
   });
 
   testWidgets('同轮重复题组各自记分，图解参数更新后按内容恢复对应测验与清单', (tester) async {
@@ -1229,6 +2149,8 @@ $quiz
     ('非法数值', '<slider value={1/0}/>'),
     ('追问未说明问题', '<button ask>操作</button>'),
     ('未知属性', '<button submit>操作</button>'),
+    ('未知测验模式', '<quiz mode="future" items={[["题",["甲","乙"],0,"解析"]]}/>'),
+    ('测验模式类型', '<quiz mode={true} items={[["题",["甲","乙"],0,"解析"]]}/>'),
   ]) {
     test('拒绝$reason', () {
       expect(() => FigureParser().parse(source).evaluate(),

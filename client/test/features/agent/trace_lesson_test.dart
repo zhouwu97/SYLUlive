@@ -2,22 +2,25 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shenliyuan/features/agent/agent_surface.dart';
 import 'package:shenliyuan/features/agent/trace_lesson.dart';
+import 'package:shenliyuan/features/agent/trace_view.dart';
 
 import 'trace_samples_v1.dart';
 
 void main() {
-  test('trace v1.0.0 本地源码和样例锁', () {
+  test('trace v1.2.0 本地源码和样例锁', () {
     String digest(String path) {
       final source = File(path).readAsStringSync().replaceAll('\r\n', '\n');
       return sha256.convert(utf8.encode(source)).toString();
     }
 
     expect(digest('lib/features/agent/trace_core_v1.dart'),
-        'feb9cd86deea974592e7f23f6552062417a1726a72f3d8fc022041f3cc34883b');
+        'aae0e4d0496369bce6ae1292c3f7ad91925878eafb4f77cec80aedf6b6c6c6db');
     expect(digest('test/features/agent/trace_samples_v1.dart'),
-        '779071f599445c806f675623f85d5738897e1b3e120da7a01769c8c0a935edae');
+        'cd3c5087ddc0f8c3aa94a0103f3b4297c5a80d47f137be13e1f8714147205c69');
   });
 
   group('trace v1', () {
@@ -28,7 +31,12 @@ void main() {
         test('${input['title']} ${legacy ? '旧记录' : '版本 1'}', () {
           final player = TracePlayer(decode(input)!);
           expect(player.revealed, isNull);
-          for (final _ in player.current.steps) {
+          for (final frame in player.current.steps) {
+            if (frame.choices.isNotEmpty) {
+              player.advance();
+              expect(player.next, same(frame));
+              player.predict(0);
+            }
             player.advance();
           }
           expect(player.done, isTrue);
@@ -97,6 +105,51 @@ void main() {
       expect(TraceLesson.parse(source.padRight(32769)), isNull);
     });
 
+    test('序列按本帧范围高亮新增和改写的格子，缩短时不保留已移除的下标', () {
+      final player = TracePlayer(decode({
+        ...traceMotion,
+        'steps': [
+          {'values': List.generate(24, (i) => i), 'why': '补齐'},
+          {
+            'values': [0],
+            'why': '保留第一项'
+          },
+          {'values': [], 'why': '清空'},
+        ],
+      })!);
+      player.advance();
+      expect(player.revealed!.active, List.generate(23, (i) => i + 1));
+      player.advance();
+      expect(player.revealed!.active, isEmpty);
+      player.advance();
+      expect(player.values, isEmpty);
+      expect(player.revealed!.active, isEmpty);
+    });
+
+    test('连续预测不能空选跳步，错选后继续使用正确状态', () {
+      final player = TracePlayer(decode(traceConsecutive)!);
+      player.predict(0);
+      player.advance();
+      expect(player.correct, isFalse);
+      expect(player.values, ['3']);
+      expect(player.guess, isNull);
+      player.advance();
+      expect(player.step, 1);
+      expect(player.prediction, 0);
+      expect(player.values, ['3']);
+      player.predict(0);
+      player.back();
+      player.advance();
+      expect(player.step, 0);
+      expect(player.guess, isNull);
+      player.predict(1);
+      player.restart();
+      player.advance();
+      expect(player.step, 0);
+      expect(player.guess, isNull);
+      expect(player.revealed, isNull);
+    });
+
     test('预测、回放、回退、重置与换题', () {
       final player = TracePlayer(decode({
         'title': traceMotion['title'],
@@ -138,6 +191,95 @@ void main() {
     });
   });
 
+  Future<void> openTrace(WidgetTester t, Map<String, Object> spec) async {
+    final lesson = TraceLesson.parse(jsonEncode(spec))!;
+    await t.pumpWidget(MaterialApp(
+      home: Builder(
+          builder: (context) => Theme(
+                data: agentTheme(context),
+                child: Scaffold(
+                    body: SizedBox(
+                        width: 320,
+                        child: SingleChildScrollView(
+                          child: TraceView(lesson: lesson),
+                        ))),
+              )),
+    ));
+  }
+
+  Future<void> tapTrace(WidgetTester t, String name) async {
+    final target = find.byKey(ValueKey('trace-$name'));
+    await t.ensureVisible(target);
+    await t.pumpAndSettle();
+    await t.tap(target);
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+  }
+
+  testWidgets('预测须先选，取消、推进、回退和重来均重新锁定揭晓', (t) async {
+    await openTrace(t, traceConsecutive);
+    Future<void> press(String name) => tapTrace(t, name);
+    VoidCallback? action() => t
+        .widget<FilledButton>(find.byKey(const ValueKey('trace-next')))
+        .onPressed;
+    void expectPending() {
+      expect(action(), isNull);
+      expect(find.text('请先选择'), findsOneWidget);
+      expect(find.text('三翻倍得到六。'), findsNothing);
+    }
+
+    expectPending();
+    await press('choice-0');
+    expect(action(), isNotNull);
+    expect(find.text('加一得到三。'), findsNothing);
+    await press('choice-0');
+    expectPending();
+    await press('choice-0');
+    await press('next');
+    expectPending();
+    expect(find.text('加一得到三。'), findsOneWidget);
+    expect(find.text('再翻倍呢？'), findsOneWidget);
+    await press('choice-1');
+    await press('back');
+    expectPending();
+    expect(find.text('加一得到三。'), findsNothing);
+    await press('choice-1');
+    await press('next');
+    await press('choice-0');
+    await press('next');
+    expect(find.text('三翻倍得到六。'), findsOneWidget);
+    await press('restart');
+    expectPending();
+  });
+
+  testWidgets('窄屏序列从空开始，预测、回退、清空和重新加入按帧显示', (t) async {
+    await openTrace(t, traceResized);
+    Future<void> press(String name) => tapTrace(t, name);
+
+    expect(find.text('空序列'), findsOneWidget);
+    expect(find.text('乙'), findsNothing);
+    await press('next');
+    expect(find.text('乙'), findsOneWidget);
+    await press('choice-1');
+    expect(find.text('乙'), findsOneWidget);
+    expect(find.text('移走末项后保留首项。'), findsNothing);
+    await press('next');
+    expect(find.text('乙'), findsNothing);
+    expect(find.text('甲'), findsOneWidget);
+    expect(find.textContaining('猜对了'), findsOneWidget);
+    await press('next');
+    expect(find.text('空序列'), findsOneWidget);
+    await press('back');
+    expect(find.text('甲'), findsOneWidget);
+    expect(find.textContaining('猜对了'), findsOneWidget);
+    await press('next');
+    await press('next');
+    expect(find.text('丙'), findsOneWidget);
+    await press('restart');
+    expect(find.text('空序列'), findsOneWidget);
+    expect(find.textContaining('猜对了'), findsNothing);
+  });
+
   const task = {
     'ask': '从首格移一枚到中间，首格还剩多少？',
     'choices': [2, 1, 0],
@@ -177,6 +319,7 @@ void main() {
     expect(
         read({
           ...single,
+          'labels': ['甲'],
           'initial': [1]
         }),
         isNull);
@@ -274,6 +417,22 @@ void main() {
     }
   });
 
+  test('相同的短帧在无标签序列中有效，在固定标签序列中拒绝', () {
+    final shrunk = scenario(step: {
+      ...task,
+      'values': [1, 2]
+    });
+    expect(parse([shrunk]), isNotNull);
+    expect(
+        parse([
+          {
+            ...shrunk,
+            'labels': ['甲', '乙', '丙']
+          }
+        ]),
+        isNull);
+  });
+
   test('拒绝不完整题、错误下标、越界规模和混入操作的模型输出', () {
     for (final bad in [
       {...task, 'answer': 3},
@@ -284,10 +443,6 @@ void main() {
         'choices': ['同', '同']
       },
       {...task, 'choices': null},
-      {
-        ...task,
-        'values': [1, 2]
-      },
       {
         ...task,
         'active': [3]

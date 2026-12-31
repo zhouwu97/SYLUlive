@@ -8,6 +8,7 @@ import 'agent_consent.dart';
 import 'agent_icon.dart';
 import 'agent_memory.dart';
 import 'agent_skills.dart';
+import 'agent_tools.dart' show agentToolNames, isAgentRead;
 import 'agent_turn.dart';
 
 String _elapsed(Duration time) {
@@ -37,11 +38,22 @@ AgentIcons _icon(String name) => switch (name) {
       _ => AgentIcons.search
     };
 
+String _label(AgentStep step) => switch (step.name) {
+      'read_file' || 'search_file' => '查阅附件',
+      _ => step.label,
+    };
+
+// 只看已交付状态与工具类型，不从回答文字推测成败。写操作始终保留失败提示。
+bool _reportFailure(AgentTurn turn, AgentStep step) =>
+    step.failed &&
+    (turn.done && (turn.error != null || turn.answer.trim().isEmpty) ||
+        !isAgentRead(step.name) && agentToolNames.contains(step.name));
+
 /// 收起后的一行：做了什么、用了多久。
 String _summary(AgentTurn turn) {
   final labels = {
     for (final s in turn.steps)
-      if (s.success == true && !s.guide) s.label
+      if (!s.guide && (s.success == true || _reportFailure(turn, s))) _label(s)
   };
   final skipped = turn.steps.where((s) => s.skipped && !s.guide).length;
   final names = labels.isEmpty
@@ -53,22 +65,46 @@ String _summary(AgentTurn turn) {
 int _seconds(AgentTurn turn) =>
     (turn.elapsed.inMilliseconds / 1000).round().clamp(1, 1 << 30);
 
-typedef _Entry = ({String? thought, AgentStep? step});
+class _Entry {
+  final thoughts = <String>[];
+  final steps = <AgentStep>[];
+  int get count => steps.length + thoughts.length;
 
-/// 每轮先思考再查询，按实际先后排成一列。
+  String get title {
+    final pages = {
+      for (final step in steps)
+        if (step.success != false) ...step.displayPages
+    }.toList()
+      ..sort();
+    return [
+      steps.isEmpty ? '思考' : _label(steps.first),
+      if (pages.isNotEmpty)
+        _pages(pages)
+      else if (count > 1)
+        '$count 次'
+      else if (steps.firstOrNull?.fileOverview == true)
+        '概览',
+    ].join(' · ');
+  }
+}
+
+/// 同一行动保留首次出现的位置，后续轮次只更新这一行。原始记录不动。
 List<_Entry> _timeline(AgentTurn turn) {
   final rounds = {
     ...turn.thoughts.keys,
     for (final step in turn.steps) step.round
   }.toList()
     ..sort();
-  return [
-    for (final round in rounds) ...[
-      if (turn.thoughts[round] case final text?) (thought: text, step: null),
-      for (final step in turn.steps)
-        if (step.round == round) (thought: null, step: step)
-    ]
-  ];
+  final groups = <String?, _Entry>{};
+  for (final round in rounds) {
+    if (turn.thoughts[round] case final text?) {
+      groups.putIfAbsent(null, _Entry.new).thoughts.add(text);
+    }
+    for (final step in turn.steps.where((s) => s.round == round)) {
+      groups.putIfAbsent(_label(step), _Entry.new).steps.add(step);
+    }
+  }
+  return groups.values.toList();
 }
 
 class AgentProgress extends StatefulWidget {
@@ -105,11 +141,13 @@ class _AgentProgressState extends State<AgentProgress> {
     final pending = !turn.done && turn.answer.isEmpty;
     final request = turn.access.pending;
     final step = turn.steps.lastOrNull;
-    final failed = turn.steps.where((s) => s.failed).length;
+    final failed = turn.steps.where((s) => _reportFailure(turn, s)).length;
     final incomplete = turn.steps.any((s) => s.skipped && !s.guide);
-    final details = step != null || turn.thoughts.isNotEmpty;
+    final entries = _timeline(turn);
+    final details = entries.isNotEmpty;
+    final single = entries.singleOrNull;
     final waiting = turn.pendingReceipt != null;
-    final expanded = manual ?? (pending && !waiting);
+    final expanded = manual ?? (pending && !waiting && single == null);
     final style = TextStyle(
         fontSize: 14,
         height: 1.45,
@@ -122,7 +160,10 @@ class _AgentProgressState extends State<AgentProgress> {
     }
     if (request != null) return ConsentCard(request);
     final spinning = pending && !waiting;
-    final entries = expanded ? _timeline(turn) : const <_Entry>[];
+    final heading = single == null
+        ? null
+        : '${spinning ? turn.waitMessage ?? single.title : single.title} · ${_seconds(turn)} 秒';
+    final status = single?.steps.singleOrNull;
     final process =
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (pending || details || waiting)
@@ -158,19 +199,44 @@ class _AgentProgressState extends State<AgentProgress> {
                               ? _Shimmer(
                                   enabled: !still,
                                   child: Text(
-                                      '${turn.waitMessage ?? (step == null || step.success == true && step.name == loadSkillName ? '正在思考' : step.success == null ? '正在${step.label}' : '正在整理结果')} · ${_seconds(turn)} 秒',
+                                      heading ??
+                                          '${turn.waitMessage ?? (step == null || step.success == true && step.name == loadSkillName ? '正在思考' : step.success == null ? '正在${_label(step)}' : '正在整理结果')} · ${_seconds(turn)} 秒',
+                                      maxLines: single == null ? null : 1,
+                                      overflow: single == null
+                                          ? null
+                                          : TextOverflow.ellipsis,
                                       style: style))
-                              : Text.rich(TextSpan(
-                                  text: waiting ? '等你确认' : _summary(turn),
-                                  style: waiting
-                                      ? style.copyWith(color: t.warning)
-                                      : style,
-                                  children: [
-                                      if (failed > 0)
-                                        TextSpan(
-                                            text: ' · $failed 项失败',
-                                            style: TextStyle(color: t.error))
-                                    ]))),
+                              : Text.rich(
+                                  TextSpan(
+                                      text: waiting
+                                          ? '等你确认'
+                                          : heading ?? _summary(turn),
+                                      style: waiting
+                                          ? style.copyWith(color: t.warning)
+                                          : style,
+                                      children: [
+                                        if (failed > 0)
+                                          TextSpan(
+                                              text: ' · $failed 项失败',
+                                              style: TextStyle(color: t.error))
+                                      ]),
+                                  maxLines:
+                                      single == null || failed > 0 ? null : 1,
+                                  overflow: single == null || failed > 0
+                                      ? null
+                                      : TextOverflow.ellipsis)),
+                      if (status != null &&
+                          (status.skipped ||
+                              spinning &&
+                                  status.success == null &&
+                                  status.displayPages.isEmpty)) ...[
+                        const SizedBox(width: 8),
+                        Flexible(
+                            child: Text(status.detail,
+                                style: style,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis)),
+                      ],
                       if (details) ...[
                         const SizedBox(width: 4),
                         AnimatedRotation(
@@ -191,13 +257,14 @@ class _AgentProgressState extends State<AgentProgress> {
                 (turn.access.denied || pending || expanded))
               Text(turn.access.decision!, style: style),
             if (expanded) ...[
-              for (final (:thought, :step) in entries)
-                _StepRow(
-                    thought: thought,
-                    step: step,
-                    live: pending &&
-                        thought != null &&
-                        thought == turn.thoughts[turn.round]),
+              if (single != null)
+                _details(context, turn, single)
+              else
+                for (final entry in entries)
+                  _StepRow(
+                      key: ObjectKey(entry.steps.firstOrNull ?? turn),
+                      entry: entry,
+                      turn: turn),
               if (turn.cards.containsKey('find_free_slots'))
                 Text(
                     turn.missing['find_free_slots']?.contains('考试安排') == true
@@ -218,13 +285,38 @@ class _AgentProgressState extends State<AgentProgress> {
   }
 }
 
-/// 一步一行：做了什么、查了什么、结果，点开看全文。
+String _pages(Iterable<int> pages) => '第 ${pages.join('、')} 页';
+
+String _detail(AgentStep step) => [
+      step.label,
+      if (step.fileOverview) '概览',
+      if (step.displayPages.isNotEmpty) _pages(step.displayPages),
+      if (step.query.isNotEmpty) step.query,
+      if (step.detail.isNotEmpty) step.detail,
+      if (step.source.isNotEmpty) step.source,
+      if (!step.guide && !step.saved) '用时 ${_elapsed(step.watch.elapsed)}'
+    ].join(' · ');
+
+Widget _details(BuildContext context, AgentTurn turn, _Entry entry) {
+  final t = AppThemeTokens.of(context);
+  final soft = TextStyle(fontSize: 13, height: 1.5, color: t.textSecondary);
+  return Padding(
+      padding: const EdgeInsets.only(left: 29, top: 2),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final text in entry.thoughts) Text(text, style: soft),
+        for (final (i, step) in entry.steps.indexed)
+          Text(entry.count == 1 ? _detail(step) : '${i + 1}. ${_detail(step)}',
+              style: _reportFailure(turn, step)
+                  ? soft.copyWith(color: t.error)
+                  : soft),
+      ]));
+}
+
+/// 每种操作一行，点开后按原顺序查看每次调用。
 class _StepRow extends StatefulWidget {
-  const _StepRow(
-      {required this.thought, required this.step, required this.live});
-  final String? thought;
-  final AgentStep? step;
-  final bool live;
+  const _StepRow({super.key, required this.entry, required this.turn});
+  final _Entry entry;
+  final AgentTurn turn;
   @override
   State<_StepRow> createState() => _StepRowState();
 }
@@ -235,15 +327,21 @@ class _StepRowState extends State<_StepRow> {
   @override
   Widget build(BuildContext context) {
     final t = AppThemeTokens.of(context);
-    final step = widget.step;
-    final soft = TextStyle(fontSize: 13, height: 1.5, color: t.textSecondary);
-    final note = step == null
-        ? widget.thought!
-        : [step.query, step.source].where((v) => v.isNotEmpty).join(' · ');
-    final running = step != null && step.success == null;
-    final full = open || widget.live;
+    final entry = widget.entry;
+    final first = entry.steps.firstOrNull;
+    final running = entry.steps.any((s) => s.success == null);
+    final failed =
+        entry.steps.where((s) => _reportFailure(widget.turn, s)).firstOrNull;
+    final summary = failed?.detail ??
+        switch (first) {
+          _ when entry.count > 1 => '',
+          null =>
+            open ? '' : entry.thoughts.first.replaceAll(RegExp(r'\s+'), ' '),
+          _ when first.displayPages.isNotEmpty && !first.failed => '',
+          _ => first.failed ? '已尝试' : first.detail,
+        };
     return AiPressable(
-        onTap: running ? null : () => setState(() => open = !open),
+        onTap: () => setState(() => open = !open),
         child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 38),
             child: Padding(
@@ -255,45 +353,36 @@ class _StepRowState extends State<_StepRow> {
                         SizedBox(
                             width: 18,
                             child: AgentIcon(
-                                step == null
+                                first == null
                                     ? AgentIcons.star
-                                    : _icon(step.name),
+                                    : _icon(first.name),
                                 size: 17,
                                 color: running ? t.primary : t.textSecondary)),
                         const SizedBox(width: 11),
-                        Text(step?.label ?? '思考',
-                            style: TextStyle(
-                                fontSize: 14.5,
-                                height: 1.5,
-                                color: t.textPrimary)),
-                        const SizedBox(width: 12),
                         Expanded(
-                            child: Text(
-                                step?.detail ??
-                                    (full
-                                        ? ''
-                                        : note.replaceAll(RegExp(r'\s+'), ' ')),
-                                maxLines: open ? 4 : 1,
+                            child: Text(entry.title,
+                                maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.end,
-                                style: step?.failed == true
-                                    ? soft.copyWith(color: t.error)
-                                    : soft))
+                                style: TextStyle(
+                                    fontSize: 14.5,
+                                    height: 1.5,
+                                    color: t.textPrimary))),
+                        if (summary.isNotEmpty) ...[
+                          const SizedBox(width: 12),
+                          Expanded(
+                              child: Text(summary,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.end,
+                                  style: TextStyle(
+                                      fontSize: 13,
+                                      height: 1.5,
+                                      color: failed != null
+                                          ? t.error
+                                          : t.textSecondary)))
+                        ]
                       ]),
-                      if (full)
-                        Padding(
-                            padding: const EdgeInsets.only(left: 29, top: 2),
-                            child: Text(
-                                [
-                                  if (note.isNotEmpty) note,
-                                  if (step != null &&
-                                      !step.guide &&
-                                      !step.saved)
-                                    '用时 ${_elapsed(step.watch.elapsed)}'
-                                ].join('\n'),
-                                maxLines: open ? null : 3,
-                                overflow: open ? null : TextOverflow.ellipsis,
-                                style: soft))
+                      if (open) _details(context, widget.turn, entry)
                     ]))));
   }
 }

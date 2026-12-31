@@ -329,8 +329,13 @@ class _Runtime {
       }
     }
     return switch (expr.name) {
-      'Math' || 'Array' || 'Object' || 'Date' => _namespaces[expr.name],
-      'String' || 'Number' => _Builtin(null, expr.name),
+      'Math' ||
+      'Array' ||
+      'Object' ||
+      'Date' ||
+      'Number' =>
+        _namespaces[expr.name],
+      'String' => _Builtin(null, expr.name),
       _ => fail(expr.at, '${expr.name} 在初始化前被读取'),
     };
   }

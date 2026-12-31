@@ -67,7 +67,10 @@ const _mathMethods = {
   'trunc',
 };
 
+// Number 既能显式转换值，也提供不做类型转换的数值判断。
+const _numberFunction = _Builtin(null, 'Number');
 const _namespaces = {
+  'Number': _numberFunction,
   'Array': _Namespace.array,
   'Object': _Namespace.object,
   'Math': _Namespace.math,
@@ -88,6 +91,8 @@ bool _hasMember(Object? obj, String key) {
     if (key == 'length' || int.tryParse(key)?.toString() == key) return true;
   }
   return switch (obj) {
+    _numberFunction =>
+      const {'isInteger', 'isSafeInteger', 'isFinite'}.contains(key),
     _Namespace.array => key == 'from',
     _Namespace.date => key == 'parse',
     _Namespace.object => const {'keys', 'values', 'entries'}.contains(key),
@@ -129,6 +134,15 @@ extension _Builtins on _Runtime {
     if (obj == null) {
       if (key == 'Number') return args.isEmpty ? 0 : number(first, at);
       return args.isEmpty ? '' : string(first, at);
+    }
+    if (obj == _numberFunction) {
+      if (first is! num || !first.isFinite) return false;
+      if (key == 'isFinite') return true;
+      if (first != first.truncateToDouble()) return false;
+      // JavaScript 能连续精确表示的整数范围，两端都按 2^53 − 1 校验。
+      const limit = 9007199254740991;
+      return key == 'isInteger' ||
+          (key == 'isSafeInteger' && first >= -limit && first <= limit);
     }
     if (obj == _Namespace.math) return _math(key, args, at);
     if (obj == _Namespace.array) return _from(args, at);

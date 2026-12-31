@@ -10,6 +10,12 @@ import 'model_adapter.dart';
 import 'session.dart';
 import 'token_usage.dart';
 
+/// 结构化保留供应商的窗口反馈，调用方无需解析本地化文案。
+class ModelWindowRejection extends AiEndpointException {
+  const ModelWindowRejection(this.feedback) : super(ContextRejection.hint);
+  final ContextRejection feedback;
+}
+
 /// 从发出请求等到首个有效输出，包含等待响应头。推理、摘要、正文和工具增量都算进度。
 class ModelExchange {
   ModelExchange(this.client, this.budget, {this.onWait});
@@ -276,8 +282,15 @@ class ModelExchange {
     bool Function(String)? safeDraft,
     int? maxTokens,
     int? maxBytes,
+    int? maxAttempts,
   }) => budget.withinDeadline(() async {
     _retries = 0;
+    // 分批调用可为后续批次和正式作答留出次数。重发和兼容重建共用此上限。
+    final initial = budget.remainingModels;
+    bool mayRepeat() =>
+        maxAttempts == null ||
+        (initial > budget.remainingModels &&
+            initial - budget.remainingModels < maxAttempts);
     var compatibility = false, continuable = true;
     Completion? draft;
 
@@ -327,7 +340,7 @@ class ModelExchange {
       }
       final result = await send<Completion?>(
         endpoint,
-        canRetry: () => draft == null && !started,
+        canRetry: () => draft == null && !started && mayRepeat(),
         hasPendingToolCall: () =>
             partial?.calls.isNotEmpty == true && !partial!.finished,
         replanRetry: () => !last && budget.remainingModels == 1,
@@ -350,8 +363,12 @@ class ModelExchange {
             if (budget.observeUsage) {
               budget.observe(TokenUsage.fromErrorBody(body));
             }
-            if ((status == 400 || status == 422) &&
+            // 窗口错误也会列出 max_tokens，不因此原样重发整份输入。
+            final rejection = ContextRejection.parse(status, body);
+            if (rejection == null &&
+                (status == 400 || status == 422) &&
                 budget.remainingModels > 0 &&
+                mayRepeat() &&
                 draft == null) {
               if (adapter.rejectEffort(status, body)) {
                 compatibility = true;
@@ -368,8 +385,8 @@ class ModelExchange {
               }
             }
             checkError?.call(status, body);
-            if (ContextRejection.parse(status, body) != null) {
-              throw const AiEndpointException(ContextRejection.hint);
+            if (rejection != null) {
+              throw ModelWindowRejection(rejection);
             }
             if ((status == 400 || status == 422) &&
                 fields.containsKey(outputField) &&
@@ -443,6 +460,7 @@ class ModelExchange {
       return first;
     draft = first;
     if (continuable &&
+        mayRepeat() &&
         budget.remainingModels > 0 &&
         budget.remaining > _deliveryReserve * 2 &&
         safe(first.text)) {

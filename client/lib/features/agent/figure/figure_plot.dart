@@ -66,6 +66,9 @@ extension _PlotDrawing on FigurePainter {
     final axis = ink.withValues(alpha: .67);
     _label('x', Offset(area.right + right / 2, area.center.dy));
     _label('y', Offset(area.left, _measure('y').height / 2 + 1));
+    if (p['span'] case final List span) {
+      _interval(span, x(span[0]), x(span[1]));
+    }
     final marks = p['marks'] as List? ?? [];
     bool labeled(List m) =>
         m.length >= 3 && m[2] != null && '${m[2]}'.trim().isNotEmpty;
@@ -214,6 +217,35 @@ extension _PlotDrawing on FigurePainter {
     _gridBehindLabels(grid, firstMark);
   }
 
+  // 刻度下方单独留一行，不挤占曲线或遮住标记。极短的区间用端线。
+  void _interval(List span, double start, double end) {
+    final tone = span.length == 4 ? span[3] as String : 'orange';
+    final color = _tone(tone);
+    final y = viewBox.height + 7;
+    _path([Offset(start, y), Offset(end, y)], color);
+    final head = math.min(5.0, (end - start) / 3);
+    for (final (at, offset) in [(start, head), (end, -head)]) {
+      final wing = head < 2 ? at : at + offset;
+      _path(
+          [Offset(wing, y - 3.5), Offset(at, y), Offset(wing, y + 3.5)], color);
+    }
+    viewBox = Size(viewBox.width, y + 7);
+    if (span.length < 3) return;
+    var text = _short(span[2]);
+    final available = viewBox.width - 8;
+    for (final count in [16, 10, 6, 3, 1]) {
+      if (_measure(text).width <= available) break;
+      text = '${text.characters.take(count)}…';
+    }
+    final size = _measure(text);
+    if (size.width > available) return;
+    final pad = 4 + size.width / 2;
+    final x = ((start + end) / 2).clamp(pad, viewBox.width - pad);
+    _label(text, Offset(x, viewBox.height + size.height / 2));
+    _tintLast(tone);
+    viewBox = Size(viewBox.width, viewBox.height + size.height + 3);
+  }
+
   // 标签贴着点时先试四个象限，再试正上、正下及两侧。贴边的居中候选沿边向内移。
   bool _nearMark(String text, Offset anchor) {
     final area = plotArea!.deflate(3);
@@ -222,6 +254,12 @@ extension _PlotDrawing on FigurePainter {
     final w = size.width / 2, h = size.height / 2;
     final midX = anchor.dx.clamp(area.left + w, area.right - w);
     final midY = anchor.dy.clamp(area.top + h, area.bottom - h);
+    bool fits(Rect box) =>
+        box.left >= area.left &&
+        box.right <= area.right &&
+        box.top >= area.top &&
+        box.bottom <= area.bottom &&
+        _free(box);
     for (final gap in [8.0, 15.0, 23.0]) {
       final right = anchor.dx + w + gap, left = anchor.dx - w - gap;
       final up = anchor.dy - h - gap, down = anchor.dy + h + gap;
@@ -236,19 +274,57 @@ extension _PlotDrawing on FigurePainter {
         Offset(left, midY),
       ]) {
         final box = this._box(text, center);
-        if (box.left < area.left ||
-            box.right > area.right ||
-            box.top < area.top ||
-            box.bottom > area.bottom ||
-            !_free(box)) {
-          continue;
-        }
+        if (!fits(box)) continue;
+        labels.add((text: text, bounds: box));
+        return true;
+      }
+    }
+    // 底部的点如果被曲线和参考线夹住，先在附近用短引线，再考虑顶部空行。
+    if (anchor.dy - area.top < 64 || size.width > area.width * .4) return false;
+    // 坐标轴和斜线同时经过锚点时，正上方和对角线往往都被占用。
+    // 沿两轴交错探测短引线，避免标注跨过整幅图。
+    final insetLeft = (anchor.dx - w - 8).clamp(area.left + w, area.right - w);
+    final insetRight = (anchor.dx + w + 8).clamp(area.left + w, area.right - w);
+    for (var gap = 32.0; gap < area.height / 2; gap += 8) {
+      final right = anchor.dx + w + gap, left = anchor.dx - w - gap;
+      final up = anchor.dy - h - gap, down = anchor.dy + h + gap;
+      for (final center in [
+        Offset(right, midY),
+        Offset(left, midY),
+        Offset(midX, up),
+        Offset(midX, down),
+        for (final x in [right, left]) ...[
+          Offset(x, anchor.dy - h - 8),
+          Offset(x, anchor.dy + h + 8),
+        ],
+        for (final y in [up, down]) ...[
+          Offset(insetRight, y),
+          Offset(insetLeft, y),
+        ],
+      ]) {
+        final box = this._box(text, center);
+        if (!fits(box)) continue;
+        // 沿点到字框中心的射线停在框外，避免沿着边缘坐标轴描线。
+        final delta = center - anchor;
+        final scale =
+            math.max(delta.dx.abs() / (w + 3), delta.dy.abs() / (h + 3));
+        if (scale <= 1) continue;
+        final tip = center - delta / scale;
+        if (!_clearLeader(anchor, tip)) continue;
+        _path([anchor, tip], _series(1), width: 1.1);
         labels.add((text: text, bounds: box));
         return true;
       }
     }
     return false;
   }
+
+  bool _clearLeader(Offset anchor, Offset tip) =>
+      !labels.any((l) => _crosses(l.bounds.inflate(2), anchor, tip)) &&
+      !circles.any((c) =>
+          c.center != anchor &&
+          _crosses(Rect.fromCircle(center: c.center, radius: c.radius + 1),
+              anchor, tip));
 
   // 利用绘图区上方的留白，不改变数据比例和控件占位。引线不得穿过已有标签或其他点。
   bool _callout(String text, Offset anchor) {
@@ -257,7 +333,17 @@ extension _PlotDrawing on FigurePainter {
     final lo = area.left + _measure('y').width / 2 + 4 + size.width / 2;
     final hi = viewBox.width - 3 - size.width / 2;
     if (lo > hi || size.height + 11 > area.top) return false;
-    for (final x in {anchor.dx.clamp(lo, hi), lo, hi}) {
+    // 同侧的相邻标注可共用上方空行，先尝试已有标签旁边的空位。
+    final pad = size.width / 2 + 5;
+    final slots = <double>{anchor.dx.clamp(lo, hi), lo, hi};
+    for (final label in labels) {
+      if (label.bounds.top > size.height + 8) continue;
+      slots.add(label.bounds.right + pad);
+      slots.add(label.bounds.left - pad);
+    }
+    final nearby = slots.where((x) => x >= lo && x <= hi).toList()
+      ..sort((a, b) => (a - anchor.dx).abs().compareTo((b - anchor.dx).abs()));
+    for (final x in nearby) {
       final box = this._box(text, Offset(x, 3 + size.height / 2));
       if (!_free(box)) continue;
       for (final shift in [18.0, -18.0, 0.0]) {
@@ -265,18 +351,7 @@ extension _PlotDrawing on FigurePainter {
           (anchor.dx + shift).clamp(box.left, box.right),
           box.bottom + 3,
         );
-        if (labels.any((l) => _crosses(l.bounds.inflate(2), anchor, tip)) ||
-            circles.any(
-              (c) =>
-                  c.center != anchor &&
-                  _crosses(
-                    Rect.fromCircle(center: c.center, radius: c.radius + 1),
-                    anchor,
-                    tip,
-                  ),
-            )) {
-          continue;
-        }
+        if (!_clearLeader(anchor, tip)) continue;
         _path([anchor, tip], _series(1), width: 1.1);
         labels.add((text: text, bounds: box));
         return true;

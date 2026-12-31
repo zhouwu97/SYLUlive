@@ -29,7 +29,7 @@ class PinnedPostSummaryBar extends StatelessWidget {
       applyCardStyle: false,
       themeArt: false,
       followCardOpacity: false,
-      decoration: BoxDecoration(color: tokens.card),
+      decoration: BoxDecoration(color: FeedSharedSurface.colorOf(context)),
       foregroundDecoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: tokens.divider, width: .5)),
       ),

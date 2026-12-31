@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shenliyuan/features/gift/gift_home.dart';
 import 'package:shenliyuan/models/user.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/providers/edu_provider.dart';
@@ -63,6 +64,35 @@ class _HomeAuthProvider extends ChangeNotifier implements AuthProvider {
 }
 
 void main() {
+  testWidgets('普通弹层保留首页发布键，礼盒打开才隐藏，收好后恢复', (tester) async {
+    final page = await _pumpHome(tester);
+    await page.themeProvider.setBottomNavStyle(BottomNavStyle.normal);
+    for (final size in [
+      GoldenViewports.phone390x844,
+      GoldenViewports.tabletLandscape1280x800
+    ]) {
+      await setGoldenViewport(tester, size);
+      await tester.pumpAndSettle();
+      final context = tester.element(find.byType(HomeScreen));
+      final publish = find.byType(FloatingActionButton);
+      final onScene =
+          tester.widget<GiftHome>(find.byType(GiftHome)).onSceneChanged;
+      unawaited(showDialog<void>(
+          context: context, builder: (_) => const AlertDialog()));
+      await tester.pumpAndSettle();
+      expect(publish, findsOneWidget);
+      Navigator.pop(context);
+      await tester.pumpAndSettle();
+      onScene(true);
+      await tester.pump();
+      expect(publish, findsNothing);
+      onScene(false);
+      await tester.pumpAndSettle();
+      expect(publish, findsOneWidget);
+    }
+    await _disposeHome(tester, page);
+  });
+
   testWidgets('详情返回与侧栏底栏快速切换重叠时，首页发布按钮不产生重复 Hero', (tester) async {
     final page = await _pumpHome(tester);
     await page.themeProvider.setBottomNavStyle(BottomNavStyle.normal);

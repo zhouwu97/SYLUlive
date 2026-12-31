@@ -463,11 +463,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Flexible(
               child: PhotoTextGlow(child: Text(
                 user?.nickname ?? '未登录',
-                style: TextStyle(
+                style: AppThemeStyle.of(context).title(TextStyle(
                   fontSize: fontSize,
                   fontWeight: FontWeight.w700,
                   color: tokens.textPrimary,
-                ),
+                )),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               )),
@@ -486,8 +486,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
 
     final resolved = ThemeHeaderResolved.of(context, 'me');
-    if (!resolved.isCustomized) {
-      return Container(
+    if (!resolved.usesInfoCard) {
+      final header = Container(
         padding: const EdgeInsets.fromLTRB(20, 4, 16, 8),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
@@ -544,6 +544,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ],
         ),
+      );
+      return ThemeHeaderFrame(
+        slot: 'me',
+        defaultBuilder: (_) => header,
+        standardInfoBuilder: (_, __) => header,
+        compactInfoBuilder: (_, __) => header,
       );
     }
 

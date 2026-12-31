@@ -2,6 +2,9 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shenliyuan/features/theme_pack/theme_appearance.dart';
+import 'package:shenliyuan/features/theme_pack/theme_motion.dart';
+import 'package:shenliyuan/features/theme_pack/theme_presentation.dart';
 import 'package:shenliyuan/models/user.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/providers/message_provider.dart';
@@ -9,8 +12,10 @@ import 'package:shenliyuan/providers/post_provider.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/providers/water_section_provider.dart';
 import 'package:shenliyuan/screens/shuitie_screen.dart';
+import 'package:shenliyuan/widgets/feed/feed_post_layout.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:visibility_detector/visibility_detector.dart';
+import 'theme_pack/theme_pack_test.dart' show themeImage;
 
 class _FeedAuthProvider extends ChangeNotifier implements AuthProvider {
   _FeedAuthProvider({required this.client, required this.loggedIn});
@@ -105,13 +110,67 @@ void main() {
 
     await _disposeFeed(tester, page);
   });
+
+  testWidgets('套上页头图后顶栏和列表位置不变', (tester) async {
+    Map<String, Rect> layout() => {
+          for (final label in ['最新', '综合', '精华', '关注'])
+            label: tester.getRect(find.text(label)),
+          for (final tip in ['校园服务', '搜索', '通知'])
+            tip: tester.getRect(find.byTooltip(tip)),
+          'indicator': tester
+              .getRect(find.byKey(const ValueKey('home-feed-tab-indicator'))),
+          'list': tester.getRect(find.byType(CustomScrollView).first),
+        };
+    final plain = await _pumpFeed(tester);
+    final before = layout();
+    await _disposeFeed(tester, plain);
+
+    final themed = await _pumpFeed(tester, headerArt: true);
+    expect(find.byKey(const ValueKey('theme-hero-home')), findsNWidgets(2));
+    expect(layout(), before);
+    expect(tester.takeException(), isNull);
+    await _disposeFeed(tester, themed);
+  });
+
+  testWidgets('首页环境动效画在实色底和帖子之间，关闭动态效果后不显示', (tester) async {
+    final on = await _pumpFeed(tester, theme: _AmbientTheme());
+    final feed = find.byType(ShuitieScreen);
+    final ambient =
+        find.descendant(of: feed, matching: find.byType(ThemeAmbientLayer));
+    expect(ambient, findsOneWidget);
+    expect(
+        FeedSharedSurface.colorOf(
+            tester.element(find.byType(CustomScrollView).first)),
+        Colors.transparent);
+    await _disposeFeed(tester, on);
+
+    final off = await _pumpFeed(tester);
+    expect(ambient, findsNothing);
+    await _disposeFeed(tester, off);
+  });
+}
+
+class _AmbientTheme extends ThemeProvider {
+  _AmbientTheme() : super(loadOnStart: false);
+
+  @override
+  ThemePlayback get playback => ThemePlayback.full;
+
+  @override
+  Map<String, dynamic>? get themeAmbient => const {
+        'type': 'snow',
+        'count': 3,
+        'periodMs': 6000,
+        'pages': ['home'],
+      };
 }
 
 FontWeight? _modeWeight(WidgetTester tester, String label) {
   return tester.widget<Text>(find.text(label)).style?.fontWeight;
 }
 
-Future<_FeedTestPage> _pumpFeed(WidgetTester tester) async {
+Future<_FeedTestPage> _pumpFeed(WidgetTester tester,
+    {bool headerArt = false, ThemeProvider? theme}) async {
   AppPreferencesStore.setMockInitialValues({});
   tester.view.physicalSize = const Size(400, 800);
   tester.view.devicePixelRatio = 1;
@@ -141,7 +200,7 @@ Future<_FeedTestPage> _pumpFeed(WidgetTester tester) async {
   final auth = _FeedAuthProvider(client: dio, loggedIn: false);
   final postProvider = PostProvider(dio, enableCache: false);
   final messageProvider = MessageProvider(Dio());
-  final themeProvider = ThemeProvider(loadOnStart: false);
+  final themeProvider = theme ?? ThemeProvider(loadOnStart: false);
   final sectionProvider = WaterSectionProvider(null);
   final widget = MultiProvider(
     providers: [
@@ -152,7 +211,23 @@ Future<_FeedTestPage> _pumpFeed(WidgetTester tester) async {
       ChangeNotifierProvider<WaterSectionProvider>.value(
           value: sectionProvider),
     ],
-    child: const MaterialApp(home: ShuitieScreen()),
+    child: MaterialApp(
+      home: headerArt
+          ? ThemePresentationOverride(
+              appearance: const ThemeAppearance({
+                'decoration': {
+                  'light': {
+                    'home': {
+                      'background': {'image': 'hero.png'},
+                    },
+                  },
+                },
+              }),
+              assetResolver: (_) => MemoryImage(themeImage(260, 100)),
+              child: const ShuitieScreen(),
+            )
+          : const ShuitieScreen(),
+    ),
   );
   await tester.pumpWidget(widget);
   await tester.pump();

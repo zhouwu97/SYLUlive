@@ -31,6 +31,7 @@ import '../widgets/publish_fab.dart';
 import '../widgets/bottom_nav.dart';
 import '../widgets/bottom_nav_setup_hint.dart';
 import '../widgets/theme_store_setup_hint.dart';
+import '../features/gift/gift_home.dart';
 import '../features/theme_pack/theme_hero_layer.dart'
     show ThemeHeroScrollListener, ThemeStatusBarScrim;
 import '../widgets/global_background_wrapper.dart' show CustomBackgroundLayer;
@@ -165,6 +166,8 @@ class _HomeScreenState extends State<HomeScreen>
   late final AnimationController _contentTabController;
   late final ValueNotifier<double> _mainVisualIndexListenable;
   final _fabVisible = ValueNotifier(true);
+  final _giftOpen = ValueNotifier(false);
+  final _noticesReady = ValueNotifier<int?>(null);
   Animation<double>? _mainTabAnimation;
   double _mainAnimationStartVisualIndex = 0;
   double _mainAnimationEndVisualIndex = 0;
@@ -454,6 +457,8 @@ class _HomeScreenState extends State<HomeScreen>
     _contentTabController.dispose();
     _mainVisualIndexListenable.dispose();
     _fabVisible.dispose();
+    _giftOpen.dispose();
+    _noticesReady.dispose();
     _announcementTimer?.cancel();
     _announcementRetryTimer?.cancel();
     _initialUpdateFallbackTimer?.cancel();
@@ -673,6 +678,8 @@ class _HomeScreenState extends State<HomeScreen>
       return;
     }
 
+    final epoch = auth.accountSessionEpoch;
+    _noticesReady.value = null;
     _isCheckingAnnouncements = true;
     try {
       if (!skipAdminTasks) {
@@ -684,6 +691,7 @@ class _HomeScreenState extends State<HomeScreen>
       }
       // 1. Get lightweight unread count first
       final countResult = await _fetchUnreadCount(auth);
+      if (!mounted || auth.accountSessionEpoch != epoch) return;
       if (countResult == null) {
         _scheduleAnnouncementRetry();
         return;
@@ -699,7 +707,9 @@ class _HomeScreenState extends State<HomeScreen>
       // 2. Only auto-popup for the single highest-priority modal/urgent announcement
       if (hasUrgent) {
         final unread = await _loadUnreadAnnouncements(auth);
-        if (unread.isEmpty || !mounted) return;
+        if (unread.isEmpty || !mounted || auth.accountSessionEpoch != epoch) {
+          return;
+        }
 
         // Filter for modal/urgent announcements that are not dismissed/seen/snoozed
         final candidates = unread.where((item) {
@@ -712,7 +722,8 @@ class _HomeScreenState extends State<HomeScreen>
         if (candidates.isNotEmpty) {
           final top = candidates.first;
           final topId = _announcementId(top);
-          if (!(await _isSnoozed(topId, auth.user?.id ?? 0))) {
+          if (!(await _isSnoozed(topId, auth.user?.id ?? 0)) &&
+              mounted && auth.accountSessionEpoch == epoch) {
             await _showSingleUrgentModal(top);
             // Do NOT chain another modal — next check will catch remaining
           }
@@ -720,8 +731,16 @@ class _HomeScreenState extends State<HomeScreen>
       }
     } catch (e) {
       debugPrint('检查未读公告失败: $e');
+      if (mounted && epoch == auth.accountSessionEpoch) {
+        _scheduleAnnouncementRetry();
+      }
     } finally {
       _isCheckingAnnouncements = false;
+      if (mounted && epoch != auth.accountSessionEpoch) {
+        unawaited(_checkUnreadAnnouncements());
+      } else if (mounted && _announcementRetryTimer == null) {
+        _noticesReady.value = epoch;
+      }
     }
   }
 
@@ -1332,8 +1351,20 @@ class _HomeScreenState extends State<HomeScreen>
     return _tabPages.putIfAbsent(index, () {
       switch (index) {
         case 0:
-          return ShuitieScreen(
-            onPublish: () => _showPublishTypeSheet(context),
+          return ValueListenableBuilder<bool>(
+            valueListenable: _giftOpen,
+            builder: (_, open, __) => ShuitieScreen(
+              onPublish: open ? null : () => _showPublishTypeSheet(context),
+              feedOverlay: (sort, hasDetail) => GiftHome(
+                sort: sort,
+                hasDetail: hasDetail,
+                noticesReady: _noticesReady,
+                fabVisible: _fabVisible,
+                onSceneChanged: (active) {
+                  if (mounted) _giftOpen.value = active;
+                },
+              ),
+            ),
           );
         case 1:
           return const MarketScreen();
@@ -1587,9 +1618,14 @@ class _HomeScreenState extends State<HomeScreen>
               _buildNavigation(authProvider, Axis.horizontal),
             ]),
       floatingActionButton: _currentIndex == 0 && useBottomNav
-          ? PublishFab(
-              visible: _fabVisible,
-              onPressed: () => _showPublishTypeSheet(context),
+          ? ValueListenableBuilder<bool>(
+              valueListenable: _giftOpen,
+              builder: (_, open, child) =>
+                  Offstage(offstage: open, child: child),
+              child: PublishFab(
+                visible: _fabVisible,
+                onPressed: () => _showPublishTypeSheet(context),
+              ),
             )
           : null,
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,

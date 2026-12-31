@@ -1841,7 +1841,7 @@ void main() {
     );
   });
 
-  testWidgets('P1.6 页头三预设、贴纸不遮挡交互与语义、窄屏大字号与分栏边界及卡片描边阴影', (tester) async {
+  testWidgets('P1.6 有页头图时排版与不套主题一致，图不遮挡交互，窄屏大字号与卡片描边阴影', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 800);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -1893,6 +1893,25 @@ void main() {
     });
 
     var actionTapped = 0;
+    final plainHeader = CampusHeader(
+      semester: '2026—2027学年 · 第一学期',
+      date: DateTime(2026, 10, 18),
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: MediaQuery(
+        data: const MediaQueryData(
+            size: Size(360, 800), textScaler: TextScaler.linear(1.5)),
+        child: Scaffold(
+          body: ListView(children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: plainHeader,
+            ),
+          ]),
+        ),
+      ),
+    ));
+    final plainSize = tester.getSize(find.byType(CampusHeader));
     for (final preset in const ['standard', 'compact', 'immersive']) {
       await tester.runAsync(() async {
         for (final slot in const ['home', 'campus', 'me']) {
@@ -1952,7 +1971,7 @@ void main() {
       );
       await settleEmojiQAImages(
         tester,
-        tester.element(find.byType(HomeThemedHeaderBanner)),
+        tester.element(find.byType(CampusHeader)),
         tester
             .widgetList<Image>(find.byType(Image))
             .map((image) => image.image),
@@ -1960,15 +1979,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
 
-      // 沉浸模板在正式页面里只留锚点和叠在 hero 上的标题，hero 图由主壳背景层绘制。
-      expect(find.byKey(const ValueKey('theme-hero-anchor-home')),
-          findsOneWidget);
-      expect(find.byKey(const ValueKey('home-themed-header-immersive')),
+      // 图由背景层绘制，页头只多一个不占高度的锚点；不出现信息卡和内嵌图片区。
+      expect(tester.getSize(find.byType(CampusHeader)), plainSize);
+      expect(find.byKey(const ValueKey('theme-hero-anchor-campus')),
           findsOneWidget);
       expect(find.byKey(const ValueKey('home-themed-header-info')),
           findsNothing);
-      expect(find.byKey(const ValueKey('theme-header-decoration-home')),
-          findsNothing);
+      expect(find.byKey(const ValueKey('campus-week-badge')), findsNothing);
       // 卡片按钮可正常点击，不被装饰层劫持
       await tester.ensureVisible(find.text('卡片按钮'));
       await tester.tap(find.text('卡片按钮'));
@@ -1999,38 +2016,6 @@ void main() {
           .first,
     );
     expect(pillOuter.decoration, isNull);
-
-    // 分栏宽度约束下装饰区不越过 380px 分栏边界
-    tester.view.physicalSize = const Size(960, 800);
-    await tester.binding.setSurfaceSize(const Size(960, 800));
-    await tester.pumpWidget(
-      host(
-        const Scaffold(
-          body: Row(
-            children: [
-              SizedBox(
-                width: 380,
-                child: HomeThemedHeaderBanner(feedModeLabel: '综合'),
-              ),
-              VerticalDivider(width: 1),
-              Expanded(child: SizedBox()),
-            ],
-          ),
-        ),
-      ),
-    );
-    await settleEmojiQAImages(
-      tester,
-      tester.element(find.byType(HomeThemedHeaderBanner)),
-      tester.widgetList<Image>(find.byType(Image)).map((image) => image.image),
-    );
-    await tester.pumpAndSettle();
-    // 平板分栏内使用完整插画，不再向整屏背景登记手机 hero。
-    final splitHeaderRect = tester.getRect(
-      find.byKey(const ValueKey('theme-header-decoration-home')),
-    );
-    expect(splitHeaderRect.right, lessThanOrEqualTo(380.0));
-    expect(find.byType(ThemeHeroAnchor), findsNothing);
 
     // 设置编辑页在 360px + 1.5x 字号下无溢出渲染
     tester.view.physicalSize = const Size(360, 800);
@@ -2071,7 +2056,7 @@ void main() {
     });
     var taps = 0;
     for (final brightness in Brightness.values) {
-      for (final slot in ['home', 'campus', 'me']) {
+      for (final slot in ['campus', 'me']) {
         for (final (size, columnWidth) in [
           (const Size(834, 1194), 690.0),
           (const Size(1280, 800), 1000.0),
@@ -2084,9 +2069,9 @@ void main() {
           final tablet = size.width >= 600;
           final header = ThemeHeaderFrame(
             slot: slot,
-            defaultBuilder: (_) => const SizedBox(),
-            standardInfoBuilder: (_, __) => FilledButton(
+            defaultBuilder: (_) => FilledButton(
                 onPressed: () => taps++, child: const Text('打开页面')),
+            standardInfoBuilder: (_, __) => const SizedBox(),
             compactInfoBuilder: (_, __) => const SizedBox(),
           );
           await tester.pumpWidget(host(Scaffold(body: Stack(children: [
@@ -2108,20 +2093,20 @@ void main() {
           expect(tester.takeException(), isNull);
           final anchor = find.byType(ThemeHeroAnchor);
           expect(anchor, findsOneWidget);
-          expect(find.byKey(ValueKey('theme-header-decoration-$slot')), findsNothing);
           if (tablet) {
             final hero = tester.getRect(find.byKey(ValueKey('theme-hero-$slot')));
             expect(hero.left, size.width - columnWidth);
             expect(hero.right, size.width);
             expect(hero.top, 0);
-            expect(hero.bottom, tester.getRect(anchor).bottom + ThemeHeroLayer.overlap);
+            expect(hero.height, ThemeHeroLayer.heightFor(
+                columnWidth, tester.getRect(anchor).bottom));
           }
           await tester.tap(find.text('打开页面'));
           await tester.pump();
         }
       }
     }
-    expect(taps, 30);
+    expect(taps, 20);
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
   });
@@ -2136,7 +2121,8 @@ void main() {
         child: SingleChildScrollView(
           controller: scroll,
           child: const Column(children: [
-            ThemeHeroAnchor(slot: 'home', height: 180, extend: 48),
+            SizedBox(height: 180),
+            ThemeHeroAnchor(slot: 'campus'),
             SizedBox(height: 2000),
           ]),
         ),
@@ -2144,7 +2130,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
     final hero = ThemeHeroController.instance;
-    expect(hero.restBottomOf('home'), 228, reason: '全局试用横条不应影响吸顶切片使用的页头高度');
+    expect(hero.restBottomOf('campus'), 180, reason: '全局试用横条不应影响页头高度');
     var updates = 0;
     void onUpdate() => updates++;
     hero.addListener(onUpdate);
@@ -2158,7 +2144,7 @@ void main() {
     scroll.jumpTo(80);
     await tester.pump();
     expect(updates, 2);
-    expect(hero.bottomOf('home'), 148);
+    expect(hero.bottomOf('campus'), 100);
   });
 
   test('独立课表路由显式读取 schedule 壁纸槽位而不回退 secondary', () async {

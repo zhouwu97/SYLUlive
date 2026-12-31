@@ -3,10 +3,11 @@ import 'package:shenliyuan/widgets/app_dialog.dart';
 import '../features/theme_pack/theme_presentation.dart';
 import '../features/theme_pack/theme_hero_layer.dart';
 import '../theme/app_theme_style.dart';
+import '../widgets/feed/feed_post_layout.dart';
 import '../widgets/global_background_wrapper.dart';
 import '../widgets/app_card.dart';
 import 'dart:async';
-import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:dio/dio.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -102,12 +103,14 @@ class ShuitieScreen extends StatefulWidget {
 
   /// 平板侧栏模式下的首页发布入口，由外层主壳统一打开与手机一致的发布选择弹层。
   final VoidCallback? onPublish;
+  final Widget Function(String sort, bool hasDetail)? feedOverlay;
 
   const ShuitieScreen({
     super.key,
     this.feedSessionService,
     this.feedEventService,
     this.onPublish,
+    this.feedOverlay,
   });
 
   @override

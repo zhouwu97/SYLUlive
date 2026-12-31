@@ -27,13 +27,9 @@ extension _SplitDetail on _ShuitieScreenState {
               ),
               child: Stack(
                 children: [
-                  ThemeHeroPane(
-                    slot: 'home',
-                    child: Builder(
-                      builder: (paneContext) =>
-                          _buildMobileLayout(isDark, paneContext),
-                    ),
-                  ),
+                  _buildMobileLayout(isDark, _useSplitLayout ? 380 : width),
+                  if (widget.feedOverlay != null)
+                    widget.feedOverlay!(_feed.currentConfig.remoteSort!, hasDetail),
                   if (widget.onPublish != null &&
                       ResponsiveUtil.useSideNavigation(context))
                     Positioned(

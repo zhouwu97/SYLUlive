@@ -11,6 +11,7 @@ import '../../platform/app_platform.dart';
 import '../../widgets/app_art_icon.dart';
 import '../../widgets/campus/campus_service_grid.dart';
 import '../../widgets/campus/campus_service_item.dart';
+import '../../widgets/feed/feed_post_layout.dart' show FeedSharedSurface;
 import '../../widgets/feed/home_feed_toolbar.dart';
 import 'theme_motion.dart';
 import '../../providers/theme_provider.dart'
@@ -180,6 +181,8 @@ class ThemeWorkshopSampleStage extends StatefulWidget {
 
 class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
   static const _topBarHeight = 42.0;
+  static const _statusBarHeight = 36.0;
+  static const _headerHeight = 54.0;
   final ValueNotifier<double> _navVisual = ValueNotifier<double>(0);
   ScrollController _scroll = ScrollController(keepScrollOffset: false);
 
@@ -280,14 +283,8 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
                     : ThemeHeaderResolved.of(stageCtx, heroSlot);
                 final immersive = hero?.hasDecoration == true;
                 final home = widget.page == WorkshopSamplePage.home;
-                final heroSpace = !immersive
-                    ? 0.0
-                    : home
-                        ? HomeThemedHeaderBanner.immersiveHeight(stageCtx)
-                        : hero!.layout.imageHeight;
-                final heroHeight = heroSpace +
-                    ThemeHeroLayer.overlap +
-                    (home ? HomeFeedToolbar.height : _topBarHeight + 8);
+                // 图只垫在顶栏和页头信息后面，与正式页面一样不额外占高度。
+                const heroContent = _topBarHeight + 8 + _headerHeight;
                 final ambientPage = preferredSlot == 'secondary'
                     ? preferredSlot
                     : widget.page.name;
@@ -322,47 +319,58 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
                               ),
                       ),
                     ),
-                    if (immersive)
+                    // 首页与正式页面相同：实色底，图固定在顶栏后面并向下渐隐。
+                    if (home) Positioned.fill(child: ColoredBox(color: tokens.card)),
+                    if (immersive && home)
+                      Positioned.fill(
+                        child: LayoutBuilder(
+                          builder: (context, constraints) => ListenableBuilder(
+                            listenable: _scroll,
+                            child: ThemeHomeHero(
+                              width: constraints.maxWidth,
+                              barHeight: _homeBarHeight(context),
+                              color: tokens.card,
+                              tail: true,
+                            ),
+                            builder: (context, art) => Opacity(
+                              opacity: 1 - _scrolledPast(64),
+                              child: art,
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (immersive && !home)
                       Positioned.fill(
                         child: ListenableBuilder(
                           listenable: _scroll,
-                          child: ThemeHeroArt(
-                            slot: heroSlot!,
-                            resolved: hero!,
-                            height: heroHeight,
-                            controlsHeight: ThemeHeroLayer.overlap +
-                                (home ? HomeFeedToolbar.height : 0),
-                          ),
-                          builder: (context, art) {
+                          builder: (context, _) {
                             final offset = _scroll.hasClients
                                 ? math.max(0.0, _scroll.offset)
                                 : 0.0;
-                            final remaining = home
-                                ? math.max(HomeFeedToolbar.height, heroHeight - offset)
-                                : heroHeight;
-                            return Stack(children: [
-                              Positioned(
-                                top: 0,
-                                left: 0,
-                                right: 0,
-                                height: remaining,
-                                child: ClipRect(
-                                  child: Stack(children: [
-                                    Positioned(
-                                      top: MediaQuery.disableAnimationsOf(context) ? 0 :
-                                          -math.min(offset, home ? heroSpace : heroHeight) / 2,
-                                      left: 0,
-                                      right: 0,
+                            return LayoutBuilder(builder: (context, constraints) {
+                              final heroHeight = ThemeHeroLayer.heightFor(
+                                  constraints.maxWidth, heroContent);
+                              return Stack(children: [
+                                Positioned(
+                                  top: MediaQuery.disableAnimationsOf(context)
+                                      ? 0
+                                      : -offset / 2,
+                                  left: 0,
+                                  right: 0,
+                                  height: heroHeight,
+                                  child: Opacity(
+                                    opacity: ThemeHeroLayer.scrollOpacity(
+                                        offset, heroHeight),
+                                    child: ThemeHeroArt(
+                                      slot: heroSlot!,
+                                      resolved: hero!,
                                       height: heroHeight,
-                                      child: Opacity(
-                                        opacity: home ? 1 : ThemeHeroLayer.scrollOpacity(offset, heroHeight),
-                                        child: art,
-                                      ),
+                                      contentHeight: heroContent,
                                     ),
-                                  ]),
+                                  ),
                                 ),
-                              ),
-                            ]);
+                              ]);
+                            });
                           },
                         ),
                       ),
@@ -383,8 +391,7 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
                                 ? Column(
                                     crossAxisAlignment: CrossAxisAlignment.stretch,
                                     children: [
-                                      if (immersive) SizedBox(height: heroSpace),
-                                      if (home) const SizedBox(height: HomeFeedToolbar.height),
+                                      if (home) SizedBox(height: _homeBarHeight(stageCtx)),
                                       _buildNonNormalState(
                                     stageCtx,
                                     tokens,
@@ -400,7 +407,6 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
                                     shape,
                                     cardOpacity,
                                     frostStrength,
-                                    heroSpace: heroSpace,
                                   ),
                           ),
                         ),
@@ -433,7 +439,7 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
                     ),
                     if (home)
                       Positioned(left: 0, top: 0, right: 0,
-                        child: _homeToolbar(tokens, heroSpace)),
+                        child: _homeToolbar(tokens, immersive)),
                     if (home)
                       Positioned(
                         right: 20,
@@ -489,34 +495,48 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
     ));
   }
 
-  Widget _homeToolbar(AppThemeTokens tokens, double space) {
-    void edit() => widget.onFocusTarget?.call(WorkshopFocusTarget.icons);
-    return ListenableBuilder(
-      listenable: _scroll,
-      child: HomeFeedToolbar(
-        overArt: space > 0,
-        visualIndex: const AlwaysStoppedAnimation(1),
-        selectedMode: kFeedModes[kDefaultFeedModeIndex].key,
-        onSelected: (_) => edit(),
-        onMenu: edit,
-        onSearch: edit,
-        onNotifications: edit,
+  /// 预览没有系统状态栏，套图时留出这段高度，图和文字的相对位置才与手机一致。
+  double _homeBarHeight(BuildContext context) =>
+      HomeFeedToolbar.height +
+      (ThemeHeaderResolved.of(context, 'home').hasDecoration
+          ? _statusBarHeight
+          : 0);
+
+  double _scrolledPast(double distance) => _scroll.hasClients
+      ? (_scroll.offset / distance).clamp(0.0, 1.0)
+      : 0.0;
+
+  Widget _homeToolbar(AppThemeTokens tokens, bool immersive) {
+    void edit() => widget.onFocusTarget?.call(
+        immersive ? WorkshopFocusTarget.layoutHome : WorkshopFocusTarget.icons);
+    return ColoredBox(
+      key: const ValueKey('workshop-preview-top-bar'),
+      color: tokens.card,
+      child: Stack(
+        children: [
+          if (immersive)
+            Positioned.fill(
+              child: LayoutBuilder(
+                builder: (context, constraints) => ThemeHomeHero(
+                  width: constraints.maxWidth,
+                  barHeight: _homeBarHeight(context),
+                  color: tokens.card,
+                ),
+              ),
+            ),
+          Padding(
+            padding: EdgeInsets.only(top: immersive ? _statusBarHeight : 0),
+            child: HomeFeedToolbar(
+              visualIndex: const AlwaysStoppedAnimation(1),
+              selectedMode: kFeedModes[kDefaultFeedModeIndex].key,
+              onSelected: (_) => edit(),
+              onMenu: edit,
+              onSearch: edit,
+              onNotifications: edit,
+            ),
+          ),
+        ],
       ),
-      builder: (context, child) {
-        final offset = _scroll.hasClients ? _scroll.offset : 0.0;
-        return Column(
-          key: const ValueKey('workshop-preview-top-bar'),
-          children: [
-            SizedBox(height: (space - offset).clamp(0, space)),
-            ColoredBox(
-                color: space == 0
-                    ? tokens.card
-                    : tokens.background.withValues(
-                        alpha: ((offset - space + 48) / 48).clamp(0, 1) * .55),
-                child: child),
-          ],
-        );
-      },
     );
   }
 
@@ -635,12 +655,12 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
     AppThemeTokens tokens,
     AppShape shape,
     double cardOpacity,
-    double frostStrength, {
-    required double heroSpace,
-  }) {
+    double frostStrength,
+  ) {
     switch (widget.page) {
       case WorkshopSamplePage.home:
-        return Column(
+        return FeedSharedSurface(
+            child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             GestureDetector(
@@ -648,11 +668,14 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
               behavior: HitTestBehavior.opaque,
               onTap: () =>
                   widget.onFocusTarget?.call(WorkshopFocusTarget.layoutHome),
-              child: heroSpace > 0
-                  ? SizedBox(height: heroSpace)
-                  : const HomeThemedHeaderBanner(feedModeLabel: '综合'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const HomeThemedHeaderBanner(feedModeLabel: '综合'),
+                  SizedBox(height: _homeBarHeight(context)),
+                ],
+              ),
             ),
-            const SizedBox(height: HomeFeedToolbar.height),
             GestureDetector(
               key: const ValueKey('workshop-preview-post-card'),
               behavior: HitTestBehavior.opaque,
@@ -663,7 +686,7 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
             for (final post in _sampleNotices) _samplePostCard(post),
             const SizedBox(height: 88),
           ],
-        );
+        ));
       case WorkshopSamplePage.market:
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -866,7 +889,7 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
               child: ThemeHeaderFrame(
                 slot: 'me',
                 defaultBuilder: (_) =>
-                    _buildMeCard(tokens, shape, compact: false),
+                    _buildMeCard(tokens, shape, compact: false, flat: true),
                 standardInfoBuilder: (_, __) =>
                     _buildMeCard(tokens, shape, compact: false),
                 compactInfoBuilder: (_, __) =>
@@ -964,13 +987,14 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
     AppThemeTokens tokens,
     AppShape shape, {
     required bool compact,
+    bool flat = false,
   }) {
     return Container(
       padding: EdgeInsets.symmetric(
-        horizontal: 14,
-        vertical: compact ? 8 : 12,
+        horizontal: flat ? 4 : 14,
+        vertical: flat ? 3 : (compact ? 8 : 12),
       ),
-      decoration: BoxDecoration(
+      decoration: flat ? null : BoxDecoration(
         color: tokens.card,
         borderRadius: BorderRadius.circular(shape.lg),
         border: Border.all(color: tokens.cardBorder),

@@ -11,6 +11,7 @@ import '../../widgets/app_card.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/campus/campus_header.dart';
 import 'theme_manifest.dart';
+import 'theme_hero_layer.dart';
 import 'theme_motion.dart';
 import 'theme_presentation.dart';
 import '../../widgets/fading_app_bar.dart';
@@ -282,8 +283,8 @@ class ThemeHeaderLayoutEditor extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         if (decorated)
-          const Text('沉浸页头')
-        else
+          const Text('页头图铺在顶栏和页头信息后面，向下渐隐，不改变页面排版。')
+        else ...[
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -305,45 +306,32 @@ class ThemeHeaderLayoutEditor extends StatelessWidget {
                 ),
             ],
           ),
-        const SizedBox(height: 10),
-        const Text('信息区对齐'),
-        const SizedBox(height: 6),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final item in const [
-              ('start', '靠左'),
-              ('center', '居中'),
-              ('end', '靠右'),
-            ])
-              ChoiceChip(
-                label: Text(item.$2),
-                selected: spec.alignment == item.$1,
-                onSelected: (_) => emit(
-                  ThemeHeaderLayoutSpec(
-                    preset: spec.preset,
-                    alignment: item.$1,
-                    imageHeight: spec.imageHeight,
+          const SizedBox(height: 10),
+          const Text('信息区对齐'),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final item in const [
+                ('start', '靠左'),
+                ('center', '居中'),
+                ('end', '靠右'),
+              ])
+                ChoiceChip(
+                  label: Text(item.$2),
+                  selected: spec.alignment == item.$1,
+                  onSelected: (_) => emit(
+                    ThemeHeaderLayoutSpec(
+                      preset: spec.preset,
+                      alignment: item.$1,
+                      imageHeight: spec.imageHeight,
+                    ),
                   ),
                 ),
-              ),
-          ],
-        ),
-        if (decorated)
-          _LabeledSlider(
-            label: '页头高度 ${spec.imageHeight.round()} dp',
-            value: spec.imageHeight,
-            min: 96,
-            max: 280,
-            onChanged: (v) => emit(
-              ThemeHeaderLayoutSpec(
-                preset: spec.preset,
-                alignment: spec.alignment,
-                imageHeight: v.roundToDouble(),
-              ),
-            ),
+            ],
           ),
+        ],
       ],
     );
   }
@@ -988,24 +976,30 @@ class _ThemeLayoutDecorationScreenState
                 appearance: appearance,
                 brightnessOverride: _editingBrightness,
                 assetResolver: (p) => p.isEmpty ? null : FileImage(File(p)),
+                heroSlot: _selectedSlot,
                 child: Theme(
                   data: previewTheme,
                   child: Builder(
                     builder: (previewCtx) {
                       final tokens = AppThemeTokens.of(previewCtx);
                       final shape = AppShape.of(previewCtx);
-                      return Container(
+                      final hero =
+                          ThemeHeaderResolved.of(previewCtx, _selectedSlot);
+                      final body = Padding(
                         padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: tokens.background,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: tokens.divider),
-                        ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            if (_selectedSlot == 'home')
-                              const HomeThemedHeaderBanner(feedModeLabel: '综合')
+                            if (_selectedSlot == 'home') ...[
+                              Text(
+                                '最新　综合　精华　关注',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  color: tokens.textPrimary,
+                                ),
+                              ),
+                              const HomeThemedHeaderBanner(feedModeLabel: '综合'),
+                            ]
                             else if (_selectedSlot == 'campus')
                               CampusHeader(
                                 semester: '2026—2027学年 · 第一学期',
@@ -1044,6 +1038,30 @@ class _ThemeLayoutDecorationScreenState
                             ),
                           ],
                         ),
+                      );
+                      return Container(
+                        clipBehavior: Clip.antiAlias,
+                        decoration: BoxDecoration(
+                          color: tokens.background,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: tokens.divider),
+                        ),
+                        child: Stack(children: [
+                          if (hero.hasDecoration)
+                            Positioned(
+                              top: 0,
+                              left: 0,
+                              right: 0,
+                              height: 150,
+                              child: ThemeHeroArt(
+                                slot: _selectedSlot,
+                                resolved: hero,
+                                height: 150,
+                                contentHeight: 70,
+                              ),
+                            ),
+                          body,
+                        ]),
                       );
                     },
                   ),
@@ -1191,13 +1209,14 @@ class _MePreviewHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget buildCard(ThemeHeaderLayoutSpec layout, {required bool compact}) {
+    Widget buildCard(ThemeHeaderLayoutSpec layout,
+        {required bool compact, bool flat = false}) {
       return Container(
         padding: EdgeInsets.symmetric(
           horizontal: 14,
           vertical: compact ? 10 : 14,
         ),
-        decoration: BoxDecoration(
+        decoration: flat ? null : BoxDecoration(
           color: tokens.card,
           borderRadius: BorderRadius.circular(shape.lg),
           border: Border.all(color: tokens.cardBorder),
@@ -1244,7 +1263,7 @@ class _MePreviewHeader extends StatelessWidget {
     return ThemeHeaderFrame(
       slot: 'me',
       defaultBuilder: (_) =>
-          buildCard(const ThemeHeaderLayoutSpec(), compact: false),
+          buildCard(const ThemeHeaderLayoutSpec(), compact: false, flat: true),
       standardInfoBuilder: (_, layout) => buildCard(layout, compact: false),
       compactInfoBuilder: (_, layout) => buildCard(layout, compact: true),
     );

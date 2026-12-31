@@ -9,7 +9,7 @@ const gifts = '/api/super/gifts';
 const skins = '/api/super/gift-skins';
 const statuses = {draft:'草稿', admin_only:'仅超管可见', published:'已发布', closed:'已关闭'};
 const modes = {instant:'当场开奖', timed:'定时开奖', off:'不抽奖'};
-const kinds = {bili:'大会员', card:'补签卡', exp:'经验', secret:'隐藏奖'};
+const kinds = {bili:'大会员', card_plus:'补签卡大份', card:'补签卡', exp:'经验', secret:'隐藏奖'};
 const animations = {fire:'烟花', paper:'彩纸', lantern:'孔明灯', log:'滚木', own:'上传动图', off:'不放'};
 type Status = keyof typeof statuses;
 type Kind = keyof typeof kinds;
@@ -52,11 +52,17 @@ function newCampaign(): Campaign {
     reply_enabled:true, skin_id:0, lottery_id:0,
     prizes:[
       {...media, kind:'bili', name:'B站大会员', description:'加群找群主对线，报上票号领取。\n收好后可从首页礼盒再次查看。', amount:1, rate:1, stock:1, animation:'fire'},
-      {...media, kind:'card', name:'补签卡', description:'已放进签到，在签到日历里选漏签日期使用。', amount:2, rate:5000, stock:10000, animation:'paper'},
+      {...media, kind:'card_plus', name:'补签卡', description:'已放进签到，在签到日历里选漏签日期使用。', amount:10, rate:500, stock:10000, animation:'fire'},
+      {...media, kind:'card', name:'补签卡', description:'已放进签到，在签到日历里选漏签日期使用。', amount:5, rate:2000, stock:10000, animation:'paper'},
       {...media, kind:'exp', name:'经验', description:'已加到账号，到个人主页查看。', amount:100, rate:0, stock:0, animation:'paper'},
       {...media, kind:'secret', name:'滚木一根', description:'这根滚木留在礼盒里，随时都能回来看它。', amount:1, rate:2999, stock:10000, animation:'log'},
     ],
   };
+}
+
+// 较早保存的礼盒没有补签卡大份，补一行零概率供填写。
+function withAllPrizes(campaign: Campaign): Campaign {
+  return {...campaign, prizes:newCampaign().prizes.map(p=>campaign.prizes.find(row=>row.kind === p.kind) ?? {...p, rate:0})};
 }
 
 function giftWrite<T>(path: string, key: string, body: FormData | string, method = 'POST') {
@@ -108,7 +114,7 @@ function GiftEditor({original, busy, setBusy, setEditing, onSaved, refresh}: {
   const form = useRef<HTMLFormElement>(null);
   const [draft, setDraft] = useState<Campaign | null>(()=>original ? null : newCampaign());
   const saved = original?.campaign;
-  const data = draft ?? saved!;
+  const data = draft ?? withAllPrizes(saved!);
   const {id, title, mode, prizes, letter} = data;
   const status = saved?.status ?? 'draft';
   const stats = original?.stats;
@@ -216,7 +222,7 @@ function GiftEditor({original, busy, setBusy, setEditing, onSaved, refresh}: {
             <p>奖品图片用 720×720 透明底 PNG 或 WebP 静图，最多 260 KB。动图支持 GIF、PNG 或 WebP，最多 2 MB。</p>
             {prizes.map(p=><PrizeRow key={p.kind} prize={p} remainder={remainder} stats={stats} setBusy={setBusy}
               change={patch=>edit({prizes:prizes.map(item=>item.kind === p.kind ? {...p, ...patch} : item)})}/>)}
-            {remainder < 0 && <p role="alert" className="field-error">三项中奖率之和超过 100%，请调低中奖率。</p>}
+            {remainder < 0 && <p role="alert" className="field-error">中奖率之和超过 100%，请调低中奖率。</p>}
           </section>
         </form>
       </div>
@@ -416,7 +422,7 @@ function PublishSummary({data, stats, remainder}: {data:Campaign; stats:Stats; r
     {data.mode !== 'off' && <>
       <div className="gift-summary"><b>奖品</b><b>中奖率</b><b>剩余</b></div>
       {data.prizes.map(p=>{
-        const issued = stats.prizes.find(row=>row.kind === p.kind)!.issued;
+        const issued = stats.prizes.find(row=>row.kind === p.kind)?.issued ?? 0;
         return <div className="gift-summary" key={p.kind}>
           <span>{p.name} × {p.amount}</span><span>{(p.kind === 'exp' ? remainder : p.rate)/100}%</span>
           <span>{p.kind === 'exp' ? '不限' : p.stock-issued}</span>

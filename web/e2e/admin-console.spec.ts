@@ -431,7 +431,7 @@ for (const width of [1440,390]) test(`节日礼盒编辑、上传、核对名单
   const skins = [{id:1,name:'元旦',files:{'closed.webp':'/uploads/ny_closed.webp'}}];
   const stats = {
     opened:0,replied:0,drawn:0,average_score:null as number|null,topics:{课表:0,考试:0,食堂:0,社区:0,宿舍设备:0},
-    prizes:['bili','card','exp','secret'].map((kind,i)=>({kind,issued:0,remaining:[1,10000,null,10000][i]})),
+    prizes:['bili','card_plus','card','exp','secret'].map((kind,i)=>({kind,issued:0,remaining:[1,10000,10000,null,10000][i]})),
   };
   let campaign: any;
   let listFailed = true, failPicture = false, newFirst = false;
@@ -522,7 +522,7 @@ for (const width of [1440,390]) test(`节日礼盒编辑、上传、核对名单
   campaign.starts_at = originalTime;
   await page.reload();
   await member.getByLabel('开奖动画').selectOption('fire');
-  await page.getByRole('group',{name:'补签卡'}).getByLabel('中奖率').fill('30.25');
+  await page.getByRole('group',{name:'补签卡',exact:true}).getByLabel('中奖率').fill('30.25');
   await member.getByLabel('中奖率').fill('2');
   await member.getByLabel('总库存').fill('3');
   listFailed = true;
@@ -537,7 +537,8 @@ for (const width of [1440,390]) test(`节日礼盒编辑、上传、核对名单
   await click('保存修改');
   await expect(page.getByRole('button',{name:'保存修改'})).toBeDisabled();
   expect(campaign.prizes[0]).toMatchObject({rate:200,stock:3});
-  expect(campaign.prizes[1].rate).toBe(3025);
+  expect(campaign.prizes[1]).toMatchObject({kind:'card_plus',rate:500});
+  expect(campaign.prizes[2].rate).toBe(3025);
   expect(campaign.starts_at).toBe(originalTime);
   await click('仅超管可见');
   await expect(page.getByRole('heading',{name:'仅超管可见'})).toBeVisible();
@@ -545,7 +546,7 @@ for (const width of [1440,390]) test(`节日礼盒编辑、上传、核对名单
   const dialog = page.getByRole('dialog',{name:'确认发布礼盒'});
   await expect(dialog).toContainText('2027-01-01 00:00');
   await expect(dialog).toContainText('30.25%');
-  await expect(dialog).toContainText('37.76%');
+  await expect(dialog).toContainText('32.76%');
   expect(steps).toEqual(['admin_only']);
   await page.screenshot({path:info.outputPath('gift-confirm.png'),animations:'disabled'});
   await click('确认发布');
@@ -553,7 +554,7 @@ for (const width of [1440,390]) test(`节日礼盒编辑、上传、核对名单
   expect(steps).toEqual(['admin_only','published']);
   stats.opened = 12; stats.drawn = 5; stats.average_score = 5; stats.replied = stats.topics.考试 = stats.topics.课表 = 1;
   stats.prizes[0].issued = 1; stats.prizes[0].remaining = 2;
-  stats.prizes[2].issued = 4; stats.prizes[1].issued = 1; stats.prizes[1].remaining = 9999;
+  stats.prizes[3].issued = 4; stats.prizes[2].issued = 1; stats.prizes[2].remaining = 9999;
   await click('刷新数据');
   await expect(page.getByText('12 人',{exact:true})).toBeVisible();
   await click('刷新名单');

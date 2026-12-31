@@ -389,7 +389,9 @@ class _LetterFrontState extends State<LetterFront> {
                     ? ListenableBuilder(
                         listenable: widget.scroll,
                         builder: (context, _) {
+                          // 首帧还没排版，此时读不到滚动范围，先显示提示。
                           if (widget.scroll.hasClients &&
+                              widget.scroll.position.hasContentDimensions &&
                               widget.scroll.position.extentAfter < 3) {
                             return const SizedBox.shrink();
                           }

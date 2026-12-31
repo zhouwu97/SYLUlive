@@ -11,6 +11,7 @@ import 'package:shenliyuan/features/gift/gift_repository.dart';
 import 'package:shenliyuan/features/gift/gift_scene.dart';
 import 'package:shenliyuan/features/gift/gift_ticket.dart';
 import 'package:shenliyuan/features/gift/letter/gift_letter_view.dart';
+import 'package:shenliyuan/features/gift/letter/letter_paper.dart';
 import 'package:shenliyuan/platform/app_platform.dart';
 
 class _Store implements GiftRepository {
@@ -330,6 +331,42 @@ void main() {
       expect(store.entry!.repliedAt, isNull);
     });
   }
+  testWidgets('长信原样显示，未读完时提示上滑', (t) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    final campaign = (await _Store().fetch()).campaign!;
+    final body = '亲爱的同学：\n${'谢谢你这一年愿意把它留在手机里。\n' * 20}最后，新年快乐！';
+    await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: SizedBox(
+                width: 326,
+                height: 570,
+                child: LetterFront(
+                    campaign: GiftCampaign(
+                        id: 1,
+                        title: campaign.title,
+                        mode: campaign.mode,
+                        replyEnabled: true,
+                        test: false,
+                        skin: campaign.skin,
+                        letter: GiftLetter(
+                            body: body, signer: '', date: '2027-01-01')),
+                    signature: null,
+                    scroll: scroll,
+                    corner: 0,
+                    ink: 1,
+                    seal: 1,
+                    onTurn: () {},
+                    staticOffset: null)))));
+    expect(t.takeException(), isNull);
+    expect(find.text('向上滑动读信'), findsOneWidget);
+    final shown = t.widget<Text>(find.textContaining('亲爱的同学')).data!;
+    expect(shown.trimRight(), endsWith('最后，新年快乐！'));
+    scroll.jumpTo(scroll.position.maxScrollExtent);
+    await t.pump();
+    expect(find.text('向上滑动读信'), findsNothing);
+  });
+
   testWidgets('测试活动可指定滚木，减少动画时直接显示隐藏奖', (t) async {
     final store = _Store(test: true, replyEnabled: false);
     await _launch(t, store);

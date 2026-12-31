@@ -170,7 +170,7 @@ class _DevicesPageState extends State<DormDevicesPage>
     model?.water?.load();
     if (_tab == DormDevice.washer &&
         ModalRoute.of(context)?.isCurrent == true &&
-        model?.connected == true) {
+        model?.ready == true) {
       model!.refresh();
     }
   }

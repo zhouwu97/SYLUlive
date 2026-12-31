@@ -120,17 +120,23 @@ extension LaundrySharing on LaundryController {
     }
   }
 
+  /// 同楼同学两分钟内的反馈，true 为空闲。
+  bool? reportedFree(String code) {
+    final row = atHome ? live?.observations[code] : null;
+    return row != null &&
+            DateTime.now().difference(row.at) < const Duration(minutes: 2)
+        ? row.free
+        : null;
+  }
+
+  /// 同学共享的预计结束时间。本机没查到 U净 状态时，以近期反馈排除已空出的机器。
   DateTime? sharedEnd(String code) {
     final end = live?.estimates[code];
     final state = states[code];
-    if (state == null ||
-        state.free ||
-        state.reason != '使用中' ||
-        end == null ||
-        !end.isAfter(DateTime.now())) {
-      return null;
-    }
-    return end;
+    final running = state == null
+        ? atHome && reportedFree(code) != true
+        : !state.free && state.reason == '使用中';
+    return running && end != null && end.isAfter(DateTime.now()) ? end : null;
   }
 
   String? shareCode(WashProgress order) {

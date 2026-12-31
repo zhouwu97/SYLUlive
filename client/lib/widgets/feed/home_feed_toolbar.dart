@@ -63,7 +63,6 @@ class HomeFeedToolbar extends StatelessWidget {
 
   const HomeFeedToolbar({
     super.key,
-    required this.overArt,
     required this.visualIndex,
     required this.selectedMode,
     required this.onSelected,
@@ -74,7 +73,6 @@ class HomeFeedToolbar extends StatelessWidget {
     this.notificationDot = false,
   });
 
-  final bool overArt;
   final ValueListenable<double> visualIndex;
   final String selectedMode;
   final ValueChanged<String> onSelected;
@@ -84,37 +82,28 @@ class HomeFeedToolbar extends StatelessWidget {
   final bool menuDot;
   final bool notificationDot;
 
-  /// 平铺顶栏用蓝线标出选中的分类；压在主题大图上时用底色胶囊。
-  Widget _buildFeedTabs(BuildContext context, double tabWidth,
-      {required bool overArt}) {
+  /// 蓝线标出选中的分类。
+  Widget _buildFeedTabs(BuildContext context, double tabWidth) {
     final tokens = AppThemeTokens.of(context);
-    const height = 44.0;
-    const indicatorInsetX = 3.0;
-    const indicatorInsetY = 4.0;
     const lineWidth = 20.0;
-    final barHeight = overArt ? height : HomeFeedToolbar.height;
 
     return SizedBox(
       width: tabWidth * kFeedModes.length,
-      height: barHeight,
+      height: HomeFeedToolbar.height,
       child: ValueListenableBuilder<double>(
         valueListenable: visualIndex,
         builder: (context, visualIndex, child) {
           return Stack(
             children: [
               Positioned(
-                left: visualIndex * tabWidth +
-                    (overArt ? indicatorInsetX : (tabWidth - lineWidth) / 2),
-                top: overArt ? indicatorInsetY : null,
-                bottom: overArt ? indicatorInsetY : 0,
-                height: overArt ? null : 3,
-                width: overArt ? tabWidth - 2 * indicatorInsetX : lineWidth,
+                left: visualIndex * tabWidth + (tabWidth - lineWidth) / 2,
+                bottom: 0,
+                height: 3,
+                width: lineWidth,
                 child: DecoratedBox(
                   key: const ValueKey('home-feed-tab-indicator'),
                   decoration: BoxDecoration(
-                    color: overArt
-                        ? tokens.primaryContainer
-                        : Theme.of(context).colorScheme.primary,
+                    color: Theme.of(context).colorScheme.primary,
                     borderRadius: BorderRadius.circular(
                       AppShape.of(context).pill,
                     ),
@@ -132,14 +121,14 @@ class HomeFeedToolbar extends StatelessWidget {
                       1.0,
                     );
                     final color = Color.lerp(
-                      overArt ? tokens.appBarForeground : tokens.textSecondary,
-                      overArt ? tokens.onPrimaryContainer : tokens.textPrimary,
+                      tokens.textSecondary,
+                      tokens.textPrimary,
                       activeT,
                     )!;
 
                     return SizedBox(
                       width: tabWidth,
-                      height: barHeight,
+                      height: HomeFeedToolbar.height,
                       child: Semantics(
                         selected: selectedMode == config.key,
                         button: true,
@@ -152,15 +141,14 @@ class HomeFeedToolbar extends StatelessWidget {
                           },
                           child: Center(
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: indicatorInsetX + 2,
-                              ),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 5),
                               child: FittedBox(
                                 fit: BoxFit.scaleDown,
                                 child: Text(
                                   config.label,
                                   style: TextStyle(
-                                    fontSize: overArt ? 15 : 16,
+                                    fontSize: 16,
                                     fontWeight: activeT > 0.5
                                         ? FontWeight.w700
                                         : FontWeight.w400,
@@ -184,72 +172,64 @@ class HomeFeedToolbar extends StatelessWidget {
   }
 
   // ---- 顶部导航栏 ----
-  /// 菜单、信息流分类、搜索与通知。默认平铺在页面底色上；
-  /// [overArt] 压在主题页头的大图上，用三颗玻璃胶囊托住文字。
+  /// 菜单、信息流分类、搜索与通知。主题页头图只画在后面，不改变这里的排版。
   @override
   Widget build(BuildContext context) {
     final tokens = AppThemeTokens.of(context);
-    final foreground = overArt ? tokens.appBarForeground : tokens.textPrimary;
+    final foreground = tokens.textPrimary;
     final style = AppThemeStyle.of(context);
-    Widget group(Widget child) => overArt ? GlassCapsule(child: child) : child;
-    final bar = SizedBox(
-      key: const ValueKey('home-feed-top-bar'),
-      height: HomeFeedToolbar.height,
-      child: Padding(
-        // 平铺时图标自带 10 的点按留白，图标本身仍对齐 16 的页边距。
-        padding: EdgeInsets.symmetric(horizontal: overArt ? 16 : 6),
-        child: Row(
-          children: [
-            group(GlassCapsuleButton(
-              tooltip: '校园服务',
-              onPressed: onMenu,
-              dot: menuDot,
-              icon: style.serviceIcon(context, 'menu', size: 24) ??
-                  Icon(Icons.menu_rounded, size: 24, color: foreground),
-            )),
-            SizedBox(width: overArt ? 8 : 2),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) => Align(
-                  alignment: Alignment.centerLeft,
-                  child: group(_buildFeedTabs(
-                    context,
-                    ((constraints.maxWidth - 2) / kFeedModes.length)
-                        .clamp(8.0, overArt ? 64.0 : 58.0),
-                    overArt: overArt,
-                  )),
+    return Material(
+      type: MaterialType.transparency,
+      child: SizedBox(
+        key: const ValueKey('home-feed-top-bar'),
+        height: HomeFeedToolbar.height,
+        child: Padding(
+          // 图标自带 10 的点按留白，图标本身仍对齐 16 的页边距。
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Row(
+            children: [
+              GlassCapsuleButton(
+                tooltip: '校园服务',
+                onPressed: onMenu,
+                dot: menuDot,
+                icon: style.serviceIcon(context, 'menu', size: 24) ??
+                    Icon(Icons.menu_rounded, size: 24, color: foreground),
+              ),
+              const SizedBox(width: 2),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) => Align(
+                    alignment: Alignment.centerLeft,
+                    child: _buildFeedTabs(
+                      context,
+                      ((constraints.maxWidth - 2) / kFeedModes.length)
+                          .clamp(8.0, 58.0),
+                    ),
+                  ),
                 ),
               ),
-            ),
-            if (overArt) const SizedBox(width: 8),
-            group(Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                GlassCapsuleButton(
-                  key: const ValueKey('home-feed-search'),
-                  tooltip: '搜索',
-                  width: overArt ? 40 : 44,
-                  onPressed: onSearch,
-                  icon: style.serviceIcon(context, 'search', size: 22) ??
-                      Icon(Icons.search_rounded, size: 24, color: foreground),
-                ),
-                GlassCapsuleButton(
-                  key: const ValueKey('home-feed-notifications'),
-                  tooltip: '通知',
-                  width: overArt ? 40 : 44,
-                  onPressed: onNotifications,
-                  dot: notificationDot,
-                  icon: style.serviceIcon(context, 'messages', size: 22) ??
-                      Icon(Icons.notifications_none_rounded,
-                          size: 24, color: foreground),
-                ),
-              ],
-            )),
-          ],
+              GlassCapsuleButton(
+                key: const ValueKey('home-feed-search'),
+                tooltip: '搜索',
+                width: 44,
+                onPressed: onSearch,
+                icon: style.serviceIcon(context, 'search', size: 22) ??
+                    Icon(Icons.search_rounded, size: 24, color: foreground),
+              ),
+              GlassCapsuleButton(
+                key: const ValueKey('home-feed-notifications'),
+                tooltip: '通知',
+                width: 44,
+                onPressed: onNotifications,
+                dot: notificationDot,
+                icon: style.serviceIcon(context, 'messages', size: 24) ??
+                    Icon(Icons.notifications_none_rounded,
+                        size: 24, color: foreground),
+              ),
+            ],
+          ),
         ),
       ),
     );
-    if (overArt) return bar;
-    return Material(type: MaterialType.transparency, child: bar);
   }
 }

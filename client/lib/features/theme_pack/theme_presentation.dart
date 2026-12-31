@@ -118,7 +118,6 @@ class ThemeCardStyleSpec {
 class ThemeHeaderResolved {
   const ThemeHeaderResolved({
     required this.hasCustomLayout,
-    required this.hasAmbient,
     required this.layout,
     required this.background,
     required this.stickers,
@@ -126,15 +125,16 @@ class ThemeHeaderResolved {
   });
 
   final bool hasCustomLayout;
-  final bool hasAmbient;
   final ThemeHeaderLayoutSpec layout;
   final Map<String, dynamic>? background;
   final List<Map<String, dynamic>> stickers;
   final ThemeAssetProviderResolver assetResolver;
 
-  bool get hasDecoration =>
-      background != null || stickers.isNotEmpty || hasAmbient;
-  bool get isCustomized => hasCustomLayout || hasDecoration;
+  bool get hasDecoration => background != null || stickers.isNotEmpty;
+
+  /// 用户给没有图的页头手动选了标准或紧凑模板，此时改用信息卡。
+  /// 有图时始终保持默认排版，图只画在后面。
+  bool get usesInfoCard => !hasDecoration && hasCustomLayout;
 
   static ThemeHeaderResolved of(BuildContext context, String slot) {
     final override = ThemePresentationOverride.maybeOf(context);
@@ -152,12 +152,6 @@ class ThemeHeaderResolved {
     final modeDeco = decoGroup?[mode] as Map?;
     final rawDeco = modeDeco?[slot] as Map?;
     final rawBg = rawDeco?['background'] as Map?;
-    // 首页默认采用实色信息流，单独设置环境效果时也要露出可见页头。
-    final ambient =
-        appearance.group(ThemeGroup.wallpapers)?[mode]?['ambient'] as Map?;
-    final hasAmbient = slot == 'home' &&
-        (ambient?['pages'] as List?)?.contains(slot) == true &&
-        ThemeMotionScene.levelOf(context) == ThemePlayback.full;
     final rawStickers = (rawDeco?['stickers'] as List?) ?? const [];
     final stickers = <Map<String, dynamic>>[
       for (final item in rawStickers.take(5))
@@ -170,10 +164,8 @@ class ThemeHeaderResolved {
     }
 
     return ThemeHeaderResolved(
-      hasCustomLayout: rawHeader != null,
-      hasAmbient: hasAmbient,
-      layout: ThemeHeaderLayoutSpec.fromMap(rawHeader,
-          decorated: hasAmbient || hasHeaderDecoration(rawDeco)),
+      hasCustomLayout: rawHeader != null && rawHeader['preset'] != 'immersive',
+      layout: ThemeHeaderLayoutSpec.fromMap(rawHeader, decorated: hasHeaderDecoration(rawDeco)),
       background: rawBg == null ? null : Map<String, dynamic>.from(rawBg),
       stickers: stickers,
       assetResolver: override?.assetResolver ?? defaultResolver,
@@ -414,8 +406,8 @@ class ThemeHeaderDecorationArea extends StatelessWidget {
   }
 }
 
-/// 统一组装页头三大预设（standard / compact / immersive）与独立装饰区。
-/// 未配置任何本槽位布局或装饰时走 [defaultBuilder]，确保 P0 默认路径零视觉变化。
+/// 组装页头。默认排版与是否套主题无关：有页头图时只在信息下方登记锚点，
+/// 图由背景层的 ThemeHeroLayer 画在后面，不占用高度。
 class ThemeHeaderFrame extends StatelessWidget {
   const ThemeHeaderFrame({
     super.key,
@@ -423,7 +415,6 @@ class ThemeHeaderFrame extends StatelessWidget {
     required this.defaultBuilder,
     required this.standardInfoBuilder,
     required this.compactInfoBuilder,
-    this.spacing = 8.0,
     this.ornamentSlot,
   });
 
@@ -433,9 +424,8 @@ class ThemeHeaderFrame extends StatelessWidget {
       standardInfoBuilder;
   final Widget Function(BuildContext context, ThemeHeaderLayoutSpec layout)
       compactInfoBuilder;
-  final double spacing;
 
-  /// 信息卡上挂的主题角饰位置（见 [ThemeOrnamented]）；装饰区不挂。
+  /// 信息卡上挂的主题角饰位置（见 [ThemeOrnamented]）；有页头图时不挂，免得压住按钮。
   final String? ornamentSlot;
 
   Widget _ornament(Widget card) => ornamentSlot == null
@@ -445,85 +435,21 @@ class ThemeHeaderFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final resolved = ThemeHeaderResolved.of(context, slot);
-    if (!resolved.isCustomized) {
-      return _ornament(defaultBuilder(context));
-    }
-
-    final layout = resolved.layout;
-    final infoWidget = _ornament(layout.preset == 'compact'
-        ? compactInfoBuilder(context, layout)
-        : standardInfoBuilder(context, layout));
-
-    if (!resolved.hasDecoration) {
-      return infoWidget;
-    }
-
-    if (ThemePresentationOverride.maybeOf(context)?.heroSlot == slot) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [SizedBox(height: layout.imageHeight), infoWidget],
-      );
-    }
-
-    // 沉浸模板：hero 图由背景层的 ThemeHeroLayer 铺到状态栏下方绘制，这里只留出
-    // 图片可见区并登记锚点；信息卡紧接锚点，压住 hero 底边。正式页面以外（导入预览、
-    // 工坊、设置编辑）没有背景层，仍使用内嵌装饰区，保证预览可见。
-    if (immersiveEnabled(context)) {
+    if (resolved.hasDecoration) {
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (slot == 'campus' && ResponsiveUtil.useSideNavigation(context))
-            LayoutBuilder(builder: (context, constraints) {
-              final scale = ((constraints.maxWidth + 32) / 420).clamp(1.0, 2.4);
-              return ThemeHeroAnchor(
-                slot: slot,
-                height: (layout.imageHeight + ThemeHeroLayer.overlap) * scale -
-                    ThemeHeroLayer.overlap,
-              );
-            })
-          else
-            ThemeHeroAnchor(slot: slot, height: layout.imageHeight),
-          infoWidget,
+          defaultBuilder(context),
+          if (immersiveEnabled(context)) ThemeHeroAnchor(slot: slot),
         ],
       );
     }
-
-    final decorationWidget = ThemeHeaderDecorationArea(
-      slot: slot,
-      layout: layout,
-      background: resolved.background,
-      stickers: resolved.stickers,
-      assetResolver: resolved.assetResolver,
-    );
-
-    // 平板按内容栏排版，个人中心分栏仍沿用窄栏上下布局；插画不再按整屏宽度裁切。
-    if (ResponsiveUtil.useSideNavigation(context)) {
-      return LayoutBuilder(builder: (context, constraints) {
-        if (constraints.maxWidth < ResponsiveUtil.mobileMaxWidth) {
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [decorationWidget, SizedBox(height: spacing), infoWidget],
-          );
-        }
-        return Row(
-          key: ValueKey('theme-header-wide-$slot'),
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(flex: 2, child: infoWidget),
-            const SizedBox(width: 24),
-            Expanded(flex: 3, child: decorationWidget),
-          ],
-        );
-      });
-    }
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [decorationWidget, SizedBox(height: spacing), infoWidget],
-    );
+    if (!resolved.usesInfoCard) return _ornament(defaultBuilder(context));
+    final layout = resolved.layout;
+    return _ornament(layout.preset == 'compact'
+        ? compactInfoBuilder(context, layout)
+        : standardInfoBuilder(context, layout));
   }
 
   /// 主壳使用背景层 hero，平板须位于承载 hero 的内容栏内。
@@ -535,57 +461,19 @@ class ThemeHeaderFrame extends StatelessWidget {
       ModalRoute.isFirstOf(context) != false;
 }
 
-/// 首页（home）信息流顶部主题页头：仅在配置了 home 布局或装饰时渲染，默认路径高度为 0。
+/// 首页（home）信息流顶部的信息卡：只在没有页头图、又手动选了页头模板时出现。
 class HomeThemedHeaderBanner extends StatelessWidget {
-  const HomeThemedHeaderBanner({
-    super.key,
-    required this.feedModeLabel,
-    this.heroExtend = 0,
-  });
+  const HomeThemedHeaderBanner({super.key, required this.feedModeLabel});
 
   final String feedModeLabel;
-
-  /// 沉浸模板下 hero 图在标题区之后继续铺开的高度（首页用它铺到吸顶的标签栏和搜索框背后）。
-  final double heroExtend;
-
-  /// 当前首页是否走沉浸模板：标题叠在背景层 hero 上，页头控件要透明。
-  static bool isImmersive(BuildContext context) {
-    final resolved = ThemeHeaderResolved.of(context, 'home');
-    return resolved.hasDecoration &&
-        ThemeHeaderFrame.immersiveEnabled(context);
-  }
-
-  /// 沉浸模板标题区的高度（含底部留白）。
-  static double immersiveHeight(BuildContext context) =>
-      (ThemeHeaderResolved.of(context, 'home').layout.imageHeight * 0.78)
-          .clamp(86.0, 176.0) +
-      4;
 
   @override
   Widget build(BuildContext context) {
     final resolved = ThemeHeaderResolved.of(context, 'home');
-    if (!resolved.isCustomized) {
-      return const SizedBox.shrink();
-    }
+    if (!resolved.usesInfoCard) return const SizedBox.shrink();
 
     final tokens = AppThemeTokens.of(context);
     final shape = AppShape.of(context);
-
-    // 沉浸模板：hero 图由背景层绘制，这里只留出透明空间和锚点，不叠标题文字。
-    if (isImmersive(context)) {
-      return Padding(
-        key: const ValueKey('home-themed-header-immersive'),
-        padding: const EdgeInsets.only(bottom: 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(height: immersiveHeight(context) - 4),
-            ThemeHeroAnchor(slot: 'home', extend: heroExtend + 4),
-          ],
-        ),
-      );
-    }
 
     Widget buildInfoCard(ThemeHeaderLayoutSpec layout, {required bool compact}) {
       return AppCardSurface(

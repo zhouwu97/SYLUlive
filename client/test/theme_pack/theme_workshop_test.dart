@@ -129,7 +129,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('沉浸预览从顶边铺图，首页三组控件和信息卡叠在 hero 上', (tester) async {
+  testWidgets('预览从顶边铺图，顶栏和页头信息叠在图上，不额外占高度', (tester) async {
     final image = MemoryImage(themeImage(64, 64));
     final appearance = ThemeAppearance({
       'decoration': {
@@ -172,7 +172,8 @@ void main() {
           ),
         ),
       ));
-      final art = tester.getRect(find.byKey(ValueKey('theme-hero-$slot')));
+      final art =
+          tester.getRect(find.byKey(ValueKey('theme-hero-$slot')).first);
       final topBar = find.byKey(const ValueKey('workshop-preview-top-bar'));
       expect(art.top, tester.getTopLeft(topBar).dy);
       expect(art.width, 360);
@@ -193,9 +194,8 @@ void main() {
             find.byKey(const ValueKey('theme-ornament-fab')), findsOneWidget);
       } else {
         final header = find.byKey(ValueKey('workshop-preview-header-$slot'));
-        expect(
-            tester.getTopLeft(header).dy + 150, closeTo(art.bottom - 28, 0.01));
-        expect(tester.getBottomLeft(header).dy, greaterThan(art.bottom));
+        expect(tester.getTopLeft(header).dy, greaterThan(art.top));
+        expect(tester.getBottomLeft(header).dy, lessThan(art.bottom));
       }
       expect(tester.takeException(), isNull);
     }

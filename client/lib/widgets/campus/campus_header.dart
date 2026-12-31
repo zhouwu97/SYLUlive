@@ -14,7 +14,7 @@ class CampusHeader extends StatelessWidget {
   final String semester;
   final DateTime? date;
 
-  /// 右侧的操作胶囊；主题页头自带卡片，操作放在它下方。
+  /// 右侧的操作胶囊；手动选了信息卡模板时放在卡片下方。
   final Widget? action;
 
   const CampusHeader({
@@ -278,7 +278,7 @@ class CampusHeader extends StatelessWidget {
       },
     );
     if (action == null ||
-        !ThemeHeaderResolved.of(context, 'campus').isCustomized) {
+        !ThemeHeaderResolved.of(context, 'campus').usesInfoCard) {
       return frame;
     }
     return Column(

@@ -1,10 +1,9 @@
 part of '../shuitie_screen.dart';
 
 extension _FeedList on _ShuitieScreenState {
-  Widget _buildFeedContent(bool isDark, {required bool immersive}) {
+  Widget _buildFeedContent(bool isDark) {
     _scheduleRestoredScroll();
-    // 沉浸页头的大图只跟随一个列表，换列表时直接切换。
-    final slide = immersive ? null : _feedSlide;
+    final slide = _feedSlide;
     final shown = {
       _feed.currentModeIndex,
       if (slide != null) ...[slide.from, slide.to],
@@ -56,7 +55,6 @@ extension _FeedList on _ShuitieScreenState {
                             kFeedModes[index].key,
                             kFeedModes[index],
                             kFeedModes[index].remoteSort ?? 'all',
-                            immersive: immersive,
                           ),
                         ),
                       ),
@@ -74,9 +72,8 @@ extension _FeedList on _ShuitieScreenState {
     bool isDark,
     String mode,
     FeedModeConfig config,
-    String sort, {
-    required bool immersive,
-  }) {
+    String sort,
+  ) {
     final feedList = Selector<
         PostProvider,
         ({
@@ -161,11 +158,7 @@ extension _FeedList on _ShuitieScreenState {
                   parent: BouncingScrollPhysics(),
                 ),
                 slivers: [
-                  ..._buildHomeHeaderSlivers(
-                    isDark,
-                    config,
-                    immersive: immersive,
-                  ),
+                  ..._buildHomeHeaderSlivers(config),
                   // 未读回复属于当前账号的跨排序提醒，不应因用户停留在“综合”而消失。
                   if (_feed.unreadReplyNotifications.isNotEmpty)
                     SliverToBoxAdapter(
@@ -376,7 +369,7 @@ extension _FeedList on _ShuitieScreenState {
               ),
             ),
             Positioned(
-              // 落在吸顶的状态栏条 + 顶栏 + 搜索框下方。
+              // 落在顶栏下方。
               top: MediaQuery.paddingOf(context).top + _homeControlsHeight + 2,
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 160),

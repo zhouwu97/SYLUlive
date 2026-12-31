@@ -829,12 +829,12 @@ class _MarketScreenState extends State<MarketScreen> {
               ),
               Text(
                 widget.titleOverride ?? '集市',
-                style: TextStyle(
+                style: AppThemeStyle.of(context).title(TextStyle(
                   fontSize: 28,
                   height: 1.25,
                   fontWeight: FontWeight.w700,
                   color: tokens.textPrimary,
-                ),
+                )),
               ),
             ],
           ),

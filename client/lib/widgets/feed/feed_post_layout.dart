@@ -11,6 +11,19 @@ import '../cached_avatar.dart';
 import '../post_content_link_text.dart';
 import '../motion/like_button.dart';
 
+/// 外层已经铺好同色的实色底，里面的帖子不再各画一层，页头图的渐隐才能露出来。
+class FeedSharedSurface extends InheritedWidget {
+  const FeedSharedSurface({super.key, required super.child});
+
+  static Color colorOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<FeedSharedSurface>() == null
+          ? AppThemeTokens.of(context).card
+          : Colors.transparent;
+
+  @override
+  bool updateShouldNotify(FeedSharedSurface oldWidget) => false;
+}
+
 /// 列表里的帖子骨架：头像单独一列，名字、正文、图片和互动与名字左对齐。
 ///
 /// 帖子铺满宽度连成一条，用细线隔开；首页、版块、投票、个人主页和搜索共用。
@@ -52,7 +65,7 @@ class FeedPostLayout extends StatelessWidget {
       applyCardStyle: false,
       themeArt: false,
       followCardOpacity: false,
-      decoration: BoxDecoration(color: tokens.card),
+      decoration: BoxDecoration(color: FeedSharedSurface.colorOf(context)),
       foregroundDecoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: tokens.divider, width: .5)),
       ),

@@ -124,13 +124,7 @@ extension _FeedHeader on _ShuitieScreenState {
     );
   }
 
-  List<Widget> _buildHomeHeaderSlivers(
-    bool isDark,
-    FeedModeConfig config, {
-    required bool immersive,
-  }) {
-    if (!immersive) {
-      return [
+  List<Widget> _buildHomeHeaderSlivers(FeedModeConfig config) => [
         SliverToBoxAdapter(
           child: SizedBox(
             height: MediaQuery.paddingOf(context).top + _homeControlsHeight,
@@ -140,128 +134,18 @@ extension _FeedHeader on _ShuitieScreenState {
           child: HomeThemedHeaderBanner(feedModeLabel: config.label),
         ),
       ];
+
+  /// 列表离顶部的程度，0 为贴顶、1 为已滚过 [distance]；左右滑动切换时按两页的进度过渡。
+  double _feedScrolledPast(double distance) {
+    double at(int index) {
+      final scroll = _feedScrollControllers[kFeedModes[index].key]!;
+      return scroll.hasClients
+          ? (scroll.offset / distance).clamp(0.0, 1.0)
+          : 0.0;
     }
 
-    final scroll = _feedScrollControllers[config.key]!;
-    final topInset = MediaQuery.paddingOf(context).top;
-    final heroHeight = HomeThemedHeaderBanner.immersiveHeight(context);
-    // 沉浸页头滚过最后 48 像素时压上半透明底色，继续露出 hero。
-    double backdropOpacity(double offset) =>
-        ((offset - (heroHeight - 48)) / 48).clamp(0.0, 1.0) * 0.55;
-
-    return [
-      SliverPersistentHeader(
-        key: const ValueKey('home-status-strip'),
-        pinned: true,
-        delegate: _HomePinnedBarDelegate(
-          height: topInset,
-          scroll: scroll,
-          solidAt: backdropOpacity,
-          backdrop: (offset) => ThemeHeroSlice(
-            slot: 'home',
-            top: 0,
-            scrollOffset: offset,
-          ),
-          child: const SizedBox.shrink(),
-        ),
-      ),
-      SliverToBoxAdapter(
-        child: HomeThemedHeaderBanner(
-          feedModeLabel: config.label,
-          heroExtend: _homeControlsHeight,
-        ),
-      ),
-      SliverPersistentHeader(
-        key: const ValueKey('home-feed-controls'),
-        pinned: true,
-        delegate: _HomePinnedBarDelegate(
-          height: _homeControlsHeight,
-          scroll: scroll,
-          solidAt: backdropOpacity,
-          divider: true,
-          backdrop: (offset) => ThemeHeroSlice(
-            slot: 'home',
-            top: topInset + math.max(0.0, heroHeight - offset),
-            scrollOffset: offset,
-          ),
-          child: _buildHomeTopBar(overArt: true),
-        ),
-      ),
-    ];
-  }
-}
-
-// ---- 沉浸页头吸顶条：状态栏条与「顶栏 + 搜索框」两段 ----
-/// [solidAt] 返回当前滚动下各段底色的不透明度（0 透明露出背景，1 实色顶栏）。
-class _HomePinnedBarDelegate extends SliverPersistentHeaderDelegate {
-  _HomePinnedBarDelegate({
-    required this.height,
-    required this.scroll,
-    required this.solidAt,
-    required this.child,
-    required this.backdrop,
-    this.divider = false,
-  });
-
-  final double height;
-  final ScrollController scroll;
-  final double Function(double offset) solidAt;
-  final Widget child;
-
-  final bool divider;
-
-  /// 底色下面的 hero 切片，按当前滚动偏移构建。
-  final Widget Function(double offset) backdrop;
-
-  @override
-  double get maxExtent => height;
-
-  @override
-  double get minExtent => height;
-
-  @override
-  Widget build(
-    BuildContext context,
-    double shrinkOffset,
-    bool overlapsContent,
-  ) {
-    final tokens = AppThemeTokens.of(context);
-    final bar = Color.alphaBlend(tokens.appBarBackground, tokens.background);
-    return ListenableBuilder(
-      listenable: scroll,
-      child: child,
-      builder: (context, child) {
-        final offset = scroll.hasClients ? scroll.offset : 0.0;
-        final t = solidAt(offset).clamp(0.0, 1.0);
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            backdrop(offset),
-            if (t > 0) ColoredBox(color: bar.withValues(alpha: bar.a * t)),
-            if (divider)
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: 0.5,
-                child: ColoredBox(
-                  color: tokens.divider.withValues(alpha: tokens.divider.a * t),
-                ),
-              ),
-            child!,
-          ],
-        );
-      },
-    );
-  }
-
-  @override
-  bool shouldRebuild(covariant _HomePinnedBarDelegate oldDelegate) {
-    return oldDelegate.height != height ||
-        oldDelegate.scroll != scroll ||
-        oldDelegate.solidAt != solidAt ||
-        oldDelegate.divider != divider ||
-        oldDelegate.backdrop != backdrop ||
-        oldDelegate.child != child;
+    final visual = _feedVisualIndexListenable.value
+        .clamp(0.0, kFeedModes.length - 1.0);
+    return lerpDouble(at(visual.floor()), at(visual.ceil()), visual % 1)!;
   }
 }

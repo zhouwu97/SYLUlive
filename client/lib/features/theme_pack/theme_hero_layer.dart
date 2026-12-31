@@ -23,7 +23,6 @@ class ThemeHeroController extends ChangeNotifier {
   final Map<String, _ThemeHeroAnchorState> _anchors = {};
   final Map<String, double> _bottom = {};
   final Map<String, double> _restBottom = {};
-  final Map<String, double> _extend = {};
   bool _measureScheduled = false;
   bool _removedAnchor = false;
 
@@ -32,9 +31,6 @@ class ThemeHeroController extends ChangeNotifier {
 
   /// 锚点静止（未滚动）时的底边位置，作为 hero 的完整高度。
   double? restBottomOf(String slot) => _restBottom[slot];
-
-  /// hero 铺到锚点下方吸顶控件背后的高度；这段需要更重的底色遮罩保证控件可读。
-  double extendOf(String slot) => _extend[slot] ?? 0;
 
   void _register(String slot, _ThemeHeroAnchorState anchor) {
     _anchors[slot] = anchor;
@@ -46,7 +42,6 @@ class ThemeHeroController extends ChangeNotifier {
     _anchors.remove(slot);
     _bottom.remove(slot);
     _restBottom.remove(slot);
-    _extend.remove(slot);
     _removedAnchor = true;
     scheduleMeasure();
   }
@@ -65,11 +60,6 @@ class ThemeHeroController extends ChangeNotifier {
         final (bottom, scrolled) = measured;
         // 静止位置 = 当前位置 + 已滚动距离；直接由滚动偏移推出，不受切页动画的瞬时位移影响。
         final rest = bottom + scrolled;
-        final extend = entry.value.widget.extend;
-        if ((_extend[entry.key] ?? 0) != extend) {
-          _extend[entry.key] = extend;
-          changed = true;
-        }
         // 页头完全离开后，视差和状态栏遮罩都已定格。保持坐标最新，
         // 只有滚回可见范围或布局改变时才触发页头重建。
         final previous = _bottom[entry.key];
@@ -78,7 +68,7 @@ class ThemeHeroController extends ChangeNotifier {
             previousRest == null ||
             (previousRest - rest).abs() > precisionErrorTolerance ||
             (previous != bottom &&
-                math.max(previous, bottom) > -ThemeHeroLayer.overlap)) {
+                math.max(previous, bottom) > 0)) {
           changed = true;
         }
         _bottom[entry.key] = bottom;
@@ -89,20 +79,11 @@ class ThemeHeroController extends ChangeNotifier {
   }
 }
 
-/// 内容区里的锚点：本身只占 [height] 的透明空间，hero 图在背景层里绘制到它的底边下方 [ThemeHeroLayer.overlap] 处。
+/// 内容区里的锚点：不占高度，放在页头信息的正下方，告诉背景层页头到哪里结束。
 class ThemeHeroAnchor extends StatefulWidget {
-  const ThemeHeroAnchor({
-    super.key,
-    required this.slot,
-    this.height = 0,
-    this.extend = 0,
-  });
+  const ThemeHeroAnchor({super.key, required this.slot});
 
   final String slot;
-  final double height;
-
-  /// hero 继续向锚点下方延伸的距离，用于让图铺到紧随其后的吸顶控件背后。
-  final double extend;
 
   @override
   State<ThemeHeroAnchor> createState() => _ThemeHeroAnchorState();
@@ -121,9 +102,6 @@ class _ThemeHeroAnchorState extends State<ThemeHeroAnchor> {
     if (oldWidget.slot != widget.slot) {
       ThemeHeroController.instance._unregister(oldWidget.slot, this);
       ThemeHeroController.instance._register(widget.slot, this);
-    } else if (oldWidget.height != widget.height ||
-        oldWidget.extend != widget.extend) {
-      ThemeHeroController.instance.scheduleMeasure();
     }
   }
 
@@ -147,19 +125,15 @@ class _ThemeHeroAnchorState extends State<ThemeHeroAnchor> {
         .findRenderObject();
     final bottom =
         box.localToGlobal(Offset(0, box.size.height), ancestor: viewport).dy;
-    return (bottom + widget.extend, scrolled);
+    return (bottom, scrolled);
   }
 
   @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      key: ValueKey('theme-hero-anchor-${widget.slot}'),
-      height: widget.height,
-    );
-  }
+  Widget build(BuildContext context) =>
+      SizedBox(key: ValueKey('theme-hero-anchor-${widget.slot}'));
 }
 
-/// 把垂直滚动转成锚点重新测量。挂在主壳上，覆盖首页、校园、我三个页签的全部滚动视图。
+/// 把垂直滚动转成锚点重新测量。挂在主壳上，覆盖校园、我两个页签的滚动视图。
 class ThemeHeroScrollListener extends StatelessWidget {
   const ThemeHeroScrollListener({super.key, required this.child});
 
@@ -203,10 +177,14 @@ class ThemeHeroPane extends StatelessWidget {
         if (immersive)
           ClipRect(
             key: ValueKey('theme-hero-pane-$slot'),
-            child: Stack(children: [ThemeHeroLayer(slot: slot)]),
+            child: LayoutBuilder(
+              builder: (context, constraints) => Stack(children: [
+                ThemeHeroLayer(slot: slot, width: constraints.maxWidth),
+              ]),
+            ),
           ),
         KeyedSubtree(key: ValueKey('theme-hero-content-$slot'), child: child),
-        if (immersive && slot != 'home')
+        if (immersive)
           Positioned(
             top: 0,
             left: 0,
@@ -219,12 +197,17 @@ class ThemeHeroPane extends StatelessWidget {
 }
 
 class ThemeHeroLayer extends StatelessWidget {
-  const ThemeHeroLayer({super.key, this.slot});
+  const ThemeHeroLayer({super.key, this.slot, this.width});
 
   final String? slot;
 
-  /// hero 底边超出锚点的距离，即第一张内容卡压住 hero 的高度。
-  static const double overlap = 28;
+  /// 分栏时 hero 所在栏的宽度；缺省为整屏宽。
+  final double? width;
+
+  /// hero 高度：盖住页头信息后继续向下延伸一段用于渐隐，不占用页面布局。
+  /// 延伸量按页头图常用的 2.6:1 取，尽量露出完整画面。
+  static double heightFor(double width, double contentHeight) =>
+      contentHeight + (width / 2.6 - contentHeight).clamp(56.0, 120.0);
 
   static double scrollOpacity(double scrolled, double height) {
     final progress = (scrolled / (height * 0.7)).clamp(0.0, 1.0);
@@ -232,7 +215,6 @@ class ThemeHeroLayer extends StatelessWidget {
   }
 
   static String? slotForTab(int tab) => switch (tab) {
-        0 => 'home',
         3 => 'campus',
         4 => 'me',
         _ => null,
@@ -271,43 +253,9 @@ class ThemeHeroLayer extends StatelessWidget {
         if (bottom == null || rest == null || rest <= 0) {
           return const SizedBox.shrink();
         }
-        final heroHeight = rest + overlap;
+        final heroHeight =
+            heightFor(width ?? MediaQuery.sizeOf(context).width, rest);
         final scrolled = (rest - bottom).clamp(0.0, heroHeight);
-        final extend = controller.extendOf(slot);
-        final art = ThemeHeroArt(
-          slot: slot,
-          resolved: resolved,
-          height: heroHeight,
-          controlsHeight: extend + overlap,
-        );
-        if (extend > 0) {
-          // 图铺到吸顶控件背后时不淡出：控件吸顶那一刻视差定格，
-          // hero 被裁成状态栏 + 控件高度的横幅，继续留在顶栏背后。
-          final pinnedBottom =
-              MediaQuery.paddingOf(context).top + extend - 4;
-          final pinScroll = math.max(0.0, rest - pinnedBottom);
-          final shift = MediaQuery.disableAnimationsOf(context)
-              ? 0.0
-              : math.min(scrolled, pinScroll) * 0.5;
-          return Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            height: math.max(heroHeight - scrolled, pinnedBottom),
-            child: Stack(
-              clipBehavior: Clip.hardEdge,
-              children: [
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: -shift,
-                  height: heroHeight,
-                  child: art,
-                ),
-              ],
-            ),
-          );
-        }
         // 视差：hero 以内容一半的速度上移；滚过 hero 高度的 70% 时完全淡出。
         final opacity = scrollOpacity(scrolled, heroHeight);
         if (opacity <= 0.01) return const SizedBox.shrink();
@@ -316,7 +264,15 @@ class ThemeHeroLayer extends StatelessWidget {
           right: 0,
           top: MediaQuery.disableAnimationsOf(context) ? 0 : -scrolled * 0.5,
           height: heroHeight,
-          child: Opacity(opacity: opacity, child: art),
+          child: Opacity(
+            opacity: opacity,
+            child: ThemeHeroArt(
+              slot: slot,
+              resolved: resolved,
+              height: heroHeight,
+              contentHeight: rest,
+            ),
+          ),
         );
       },
     );
@@ -324,7 +280,7 @@ class ThemeHeroLayer extends StatelessWidget {
 }
 
 /// 校园、我两页没有吸顶顶栏：内容滚过 hero 后在状态栏后面补一条页面底色，
-/// 卡片不会直接压在状态栏图标下面。首页自带吸顶状态栏条，不用这里。
+/// 卡片不会直接压在状态栏图标下面。首页顶栏自带底色，不用这里。
 class ThemeStatusBarScrim extends StatelessWidget {
   const ThemeStatusBarScrim({super.key, this.slot});
 
@@ -378,159 +334,166 @@ class ThemeStatusBarScrim extends StatelessWidget {
   }
 }
 
-/// 吸顶控件里的 hero 切片：按控件在屏幕上的位置 [top] 画出与背景层同一处的 hero 画面，
-/// 自身不透明，滚到控件下面的内容不会透出来。控件吸顶时视差定格，切片成为顶栏横幅。
-class ThemeHeroSlice extends StatelessWidget {
-  const ThemeHeroSlice({
-    super.key,
-    required this.slot,
-    required this.top,
-    required this.scrollOffset,
-  });
-
-  final String slot;
-  final double top;
-  final double scrollOffset;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: ThemeHeroController.instance,
-      builder: (context, _) => _build(context),
-    );
-  }
-
-  Widget _build(BuildContext context) {
-    final controller = ThemeHeroController.instance;
-    final rest = controller.restBottomOf(slot);
-    final extend = controller.extendOf(slot);
-    final background = AppThemeTokens.of(context).background;
-    if (rest == null || rest <= 0) return ColoredBox(color: background);
-    final heroHeight = rest + ThemeHeroLayer.overlap;
-    final pinnedBottom = MediaQuery.paddingOf(context).top + extend - 4;
-    final pinScroll = math.max(0.0, rest - pinnedBottom);
-    final shift = MediaQuery.disableAnimationsOf(context)
-        ? 0.0
-        : math.min(math.max(0.0, scrollOffset), pinScroll) * 0.5;
-    return ColoredBox(
-      color: background,
-      child: Stack(
-        clipBehavior: Clip.hardEdge,
-        children: [
-          Positioned(
-            left: 0,
-            right: 0,
-            top: -top - shift,
-            height: heroHeight,
-            child: ThemeHeroArt(
-              slot: slot,
-              resolved: ThemeHeaderResolved.of(context, slot),
-              height: heroHeight,
-              controlsHeight: extend + ThemeHeroLayer.overlap,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
+/// 页头图本体。只画图，不参与排版：上半段压一层淡底色保证文字可读，
+/// 从页头信息中部开始变透明，露出后面真正的页面底色或壁纸，不留接缝。
 class ThemeHeroArt extends StatelessWidget {
-  /// 顶部压一层页面底色保证状态栏可读；底部渐隐进页面。图铺到控件背后时，
-  /// 从控件上沿开始加重遮罩，标签和搜索框落在半透明底色上。
-  LinearGradient _scrim(Color background) {
-    final controls = (controlsHeight / height).clamp(0.0, 0.6);
-    if (controls <= ThemeHeroLayer.overlap / height + 0.001) {
-      return LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        stops: const [0.0, 0.32, 0.55, 0.82, 1.0],
-        colors: [
-          background.withValues(alpha: 0.62),
-          background.withValues(alpha: 0.0),
-          background.withValues(alpha: 0.0),
-          background.withValues(alpha: 0.72),
-          background,
-        ],
-      );
-    }
-    final top = 1.0 - controls;
-    return LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      stops: [0.0, top * 0.3, top - 0.12, top, top + controls * 0.45, 1.0],
-      colors: [
-        background.withValues(alpha: 0.6),
-        background.withValues(alpha: 0.0),
-        background.withValues(alpha: 0.0),
-        background.withValues(alpha: 0.42),
-        background.withValues(alpha: 0.82),
-        background,
-      ],
-    );
-  }
-
-
   const ThemeHeroArt({
     super.key,
     required this.slot,
     required this.resolved,
     required this.height,
-    this.controlsHeight = 0,
+    required this.contentHeight,
+    this.barColor,
   });
 
   final String slot;
   final ThemeHeaderResolved resolved;
   final double height;
 
-  /// hero 底部压在吸顶控件后面的高度；为 [ThemeHeroLayer.overlap] 时说明没有控件。
-  final double controlsHeight;
+  /// 页头信息占用的高度，图在这之后渐隐到完全透明。
+  final double contentHeight;
+
+  /// 首页传入顶栏底色：图的下半段直接垫着分类和图标，底色要压重一些。
+  final Color? barColor;
 
   @override
   Widget build(BuildContext context) {
-    final background = AppThemeTokens.of(context).background;
+    final bar = barColor;
+    final wash = bar ?? AppThemeTokens.of(context).background;
     final rawBackground = resolved.background;
     final imagePath = rawBackground?['image'] as String?;
-    final layout = resolved.layout;
+    final content = (contentHeight / height).clamp(0.0, 1.0);
+    // 提前一点收完，边缘不留痕迹。
+    final fadeStops = [0.0, content * 0.55, content, math.max(content, 0.96)];
+    const fade = [0.0, 0.0, 0.45, 1.0];
+    LinearGradient vertical(List<double> stops, List<Color> colors) =>
+        LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: stops,
+          colors: colors,
+        );
+
+    Widget art = Stack(
+      fit: StackFit.expand,
+      children: [
+        if (rawBackground != null && imagePath != null)
+          ThemedWallpaperLayer(
+            settings: <String, dynamic>{
+              ...rawBackground,
+              'portrait': imagePath,
+              // hero 用渐隐处理边缘，不叠加整体遮罩。
+              'scrim': 0.0,
+            },
+            imageProvider: resolved.assetResolver(imagePath),
+          ),
+        // 贴纸坐标按 hero 区域（整宽、整高）换算。
+        if (resolved.stickers.isNotEmpty)
+          ThemeHeaderDecorationArea(
+            slot: '$slot-hero',
+            layout: resolved.layout,
+            background: null,
+            stickers: resolved.stickers,
+            assetResolver: resolved.assetResolver,
+            transparent: true,
+            boxHeight: height,
+          ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: vertical([
+              0,
+              content * 0.35,
+              content * 0.75,
+            ], [
+              wash.withValues(alpha: 0.4),
+              wash.withValues(alpha: bar == null ? 0.14 : 0.3),
+              wash.withValues(alpha: bar == null ? 0.14 : 0.62),
+            ]),
+          ),
+        ),
+        // 首页后面就是纯色，直接盖同色渐变，滚动时不用离屏合成。
+        if (bar != null)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: vertical(fadeStops,
+                  [for (final t in fade) bar.withValues(alpha: t)]),
+            ),
+          ),
+      ],
+    );
+    // 其余页面后面可能是壁纸，图本身要变透明。
+    if (bar == null) {
+      art = ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: vertical(fadeStops, [
+          for (final t in fade) Colors.black.withValues(alpha: 1 - t)
+        ]).createShader,
+        child: art,
+      );
+    }
     return ExcludeSemantics(
       child: IgnorePointer(
-        child: SizedBox(
-          key: ValueKey('theme-hero-$slot'),
-          height: height,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if (rawBackground != null && imagePath != null)
-                ThemedWallpaperLayer(
-                  settings: <String, dynamic>{
-                    ...rawBackground,
-                    'portrait': imagePath,
-                    // hero 自身用渐隐处理边缘，不叠加整体遮罩。
-                    'scrim': 0.0,
-                  },
-                  imageProvider: resolved.assetResolver(imagePath),
-                ),
-              // 顶部用页面底色压一层，保证状态栏、顶栏文字和搜索框在任何图上都清楚。
-              DecoratedBox(
-                decoration: BoxDecoration(gradient: _scrim(background)),
-              ),
-              // 贴纸坐标按 hero 区域（整宽、整高）换算，画在渐隐层之上。
-              if (resolved.stickers.isNotEmpty)
-                Positioned.fill(
-                  child: ThemeHeaderDecorationArea(
-                    slot: '$slot-hero',
-                    layout: layout,
-                    background: null,
-                    stickers: resolved.stickers,
-                    assetResolver: resolved.assetResolver,
-                    transparent: true,
-                    boxHeight: height,
-                  ),
-                ),
-            ],
+        child: RepaintBoundary(
+          child: SizedBox(
+            key: ValueKey('theme-hero-$slot'),
+            height: height,
+            child: art,
           ),
         ),
       ),
     );
   }
+}
+
+/// 首页的页头图。顶栏内的部分固定不动，顶栏以下的渐隐部分画在帖子后面，
+/// 由页面按滚动距离淡出，所以拆成两段画。
+class ThemeHomeHero extends StatelessWidget {
+  const ThemeHomeHero({
+    super.key,
+    required this.width,
+    required this.barHeight,
+    required this.color,
+    this.tail = false,
+  });
+
+  final double width;
+  final double barHeight;
+  final Color color;
+
+  /// true 画顶栏以下的渐隐部分，false 只画顶栏内的部分；两者拼起来是同一张图。
+  final bool tail;
+
+  @override
+  Widget build(BuildContext context) {
+    final height = ThemeHeroLayer.heightFor(width, barHeight);
+    return ClipRect(
+      // 高度常带小数，末端 2 像素此时已完全盖住，裁掉免得边缘透出图的颜色。
+      clipper: _HeroSlice(tail ? barHeight : 0, tail ? height - 2 : barHeight),
+      child: OverflowBox(
+        alignment: Alignment.topCenter,
+        minHeight: height,
+        maxHeight: height,
+        child: ThemeHeroArt(
+          slot: 'home',
+          resolved: ThemeHeaderResolved.of(context, 'home'),
+          height: height,
+          contentHeight: barHeight,
+          barColor: color,
+        ),
+      ),
+    );
+  }
+}
+
+class _HeroSlice extends CustomClipper<Rect> {
+  const _HeroSlice(this.top, this.bottom);
+
+  final double top;
+  final double bottom;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(0, top, size.width, bottom);
+
+  @override
+  bool shouldReclip(_HeroSlice old) => old.top != top || old.bottom != bottom;
 }

@@ -22,9 +22,11 @@ class _Repository extends GiftRepository {
   }
 
   bool failSkin = false;
+  Completer<void>? skinGate;
   @override
   Future<Map<String, Uint8List>> loadSkin(GiftSkin skin) async {
     skins++;
+    await skinGate?.future;
     if (failSkin) throw const FormatException();
     return {'closed.webp': Uint8List(1)};
   }
@@ -156,6 +158,22 @@ void main() {
     await gifts.refresh();
     expect(gifts.available, isFalse);
     expect(gifts.skin, isEmpty);
+  });
+
+  test('下载皮肤期间提示加载中，完成或失败后都收起', () async {
+    for (final fail in [true, false]) {
+      final gate = repository.skinGate = Completer<void>();
+      repository.failSkin = fail;
+      final refreshing = gifts.refresh();
+      await pumpEventQueue();
+      expect(gifts.loadingSkin, isTrue);
+      expect(gifts.available, isFalse);
+      gate.complete();
+      expect(await refreshing, !fail);
+      expect(gifts.loadingSkin, isFalse);
+    }
+    await gifts.refresh();
+    expect(repository.skins, 2);
   });
 
   test('同账号重新登录也丢弃旧开奖回执，重复点击不发第二次', () async {

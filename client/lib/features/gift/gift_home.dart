@@ -253,7 +253,14 @@ class _AccountGiftState extends State<_AccountGift>
             });
           }
         }
-        if (_loading) return const SizedBox.shrink();
+        if (_loading) {
+          return _controller.loadingSkin &&
+                  _visible &&
+                  widget.fabVisible.value &&
+                  !updates.isPromptActive
+              ? _GiftPill(controller: _controller, onPressed: null)
+              : const SizedBox.shrink();
+        }
         if (_auto) {
           _delay ??= Timer(const Duration(milliseconds: 900), () {
             _delay = null;
@@ -285,11 +292,14 @@ class _GiftPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final closed = controller.skin['closed.webp'];
-    final title = controller.refreshFailed
-        ? (controller.busy ? '加载中…' : '重试加载礼盒')
-        : controller.entry == null
-            ? '拆开礼盒'
-            : '节日礼盒';
+    final loading = controller.loadingSkin;
+    final title = loading
+        ? '礼盒加载中…'
+        : controller.refreshFailed
+            ? (controller.busy ? '加载中…' : '重试加载礼盒')
+            : controller.entry == null
+                ? '拆开礼盒'
+                : '节日礼盒';
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: .6, end: 1),
       duration: AppMotion.reducedMotion(context)
@@ -310,7 +320,13 @@ class _GiftPill extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 188),
             padding: const EdgeInsets.only(left: 8, right: 16),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (closed != null)
+              if (loading)
+                const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 6),
+                    child: SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2)))
+              else if (closed != null)
                 Image.memory(closed,
                     height: 47, cacheHeight: 141, excludeFromSemantics: true)
               else

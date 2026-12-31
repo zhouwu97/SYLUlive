@@ -28,6 +28,9 @@ class GiftController extends ChangeNotifier {
   bool available = false;
   bool skinFailed = false;
   bool refreshFailed = false;
+
+  /// 首次下载礼盒图片可能要十几秒，首页据此显示加载提示。
+  bool loadingSkin = false;
   DateTime? _checked;
   Map<String, Uint8List> skin = const {};
 
@@ -96,7 +99,13 @@ class GiftController extends ChangeNotifier {
         var files = skin;
         if (_current && next != null && _campaign?.skin.id != next.skin.id) {
           skinFailed = true;
-          files = await _repository.loadSkin(next.skin);
+          loadingSkin = true;
+          notifyListeners();
+          try {
+            files = await _repository.loadSkin(next.skin);
+          } finally {
+            loadingSkin = false;
+          }
         }
         return (state, files);
       }, (response) {

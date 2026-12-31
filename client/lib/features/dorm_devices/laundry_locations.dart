@@ -34,27 +34,27 @@ String buildingName(LaundryHome home, int id) =>
 String washerRoom(LaundryHome home, Washer w) =>
     '${buildingName(home, w.building)}${floorName(w.floor)}';
 
-/// 状态文字：空闲、剩余分钟或 U净 给出的原因。查不到时返回空。
+/// 状态文字：空闲、剩余分钟或 U净 给出的原因。
+/// 没绑定或没查到 U净 时用同学共享的时间和反馈，都没有则返回空。
 String? washerStatus(LaundryController model, String code,
     {bool long = false}) {
   final state = model.states[code];
-  if (state == null && model.atHome) {
-    final row = model.live?.observations[code];
-    if (row != null &&
-        DateTime.now().difference(row.at) < const Duration(minutes: 2)) {
-      return row.free ? '报空闲' : '报占用';
-    }
-  }
-  if (state == null) return null;
-  if (state.free) return '空闲';
-  final direct = model.washerFreeAt(state);
+  if (state?.free == true) return '空闲';
+  final direct = state == null ? null : model.washerFreeAt(state);
   final end = direct ?? model.sharedEnd(code);
   if (end == null) {
+    if (state == null) {
+      return switch (model.reportedFree(code)) {
+        true => '报空闲',
+        false => '报占用',
+        null => null,
+      };
+    }
     return long || state.reason.length <= 4 ? state.reason : '不可用';
   }
   final minutes = laundryMinutes(end);
   if (minutes < 1) return '快好了';
-  return '${direct == null ? '约' : ''}$minutes ${long ? '分钟' : '分'}';
+  return '${direct == null ? '约 ' : ''}$minutes ${long ? '分钟' : '分'}';
 }
 
 /// 一台机器在楼里的位置。饮水机按开水间称呼。
@@ -529,7 +529,7 @@ class _WasherPanel extends StatelessWidget {
                 title: '机器坏了、扣错钱', value: '帮助', onTap: () => go('help')),
           ]),
         ],
-        tag: status == null ? null : LaundryTag(status, good: state!.free),
+        tag: status == null ? null : LaundryTag(status, good: state?.free == true),
         action: SizedBox.square(
             dimension: compactLaundry(context) ? 52 : 68,
             child: const DeviceArt()));

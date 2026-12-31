@@ -109,6 +109,7 @@ class _Campus {
   bool conflict = false;
   Completer<void>? pending;
   final shares = <Map<String, dynamic>>[];
+  final observations = <Map<String, dynamic>>[];
   final pendingPlaces = <Map<String, dynamic>>[];
   Completer<void>? reviewing;
   final places = <Map<String, dynamic>>[];
@@ -156,6 +157,7 @@ class _Campus {
             },
             'own': shares,
             'subscription': null,
+            'observations': observations,
             'subscriptions_enabled': subscriptionsEnabled
           };
         case '/laundry/share':
@@ -854,7 +856,7 @@ void main() {
     await expectLater(model.setProgressSharing(false), failed);
     expect(model.sharingStatus, isFalse);
     expect(model.sharingProgress, isTrue);
-    expect(campus.calls.map((r) => r.path), ['/dorm']);
+    expect(campus.calls.map((r) => r.path), ['/dorm', '/laundry/live']);
   });
 
   test('付款标志和状态冲突时禁止再付', () async {
@@ -1178,7 +1180,7 @@ void main() {
     expect(Uri.splitQueryString(link.queryParameters['query']!),
         {'qrCode': washerLink(_code).toString()});
     expect(http.calls, isEmpty);
-    expect(campus.calls.map((c) => c.path), ['/dorm']);
+    expect(campus.calls.map((c) => c.path), ['/dorm', '/laundry/live']);
     expect(model.history, isEmpty);
     await tester.pumpWidget(const SizedBox());
   });
@@ -1364,11 +1366,13 @@ void main() {
     });
   }
 
-  testWidgets('启动回执早于剩余时间，取得在洗时间即排程并停止查询', (tester) async {
+  testWidgets('启动回执早于剩余时间，取得在洗时间即排程、共享并停止查询', (tester) async {
     final previous = ReminderNotificationClient.instance;
     final alarm = _Alarm()..allowed = true;
     ReminderNotificationClient.register(alarm);
     addTearDown(() => ReminderNotificationClient.register(previous));
+    campus.places
+        .add({'building_id': 8, 'floor': 1, 'position': 1, 'code': _code});
     await openPaid(tester);
     http.afterCommand = 21;
     http.running = [
@@ -1377,12 +1381,15 @@ void main() {
     await tap(tester, '启动洗衣');
     await tap(tester, '确认启动洗衣');
     expect(alarm.scheduled, isEmpty);
+    expect(campus.shares, isEmpty);
+    http.idle.clear();
     http.running = [
-      {'status': 40, 'orderId': 'T-17', 'remainTime': 420}
+      {'status': 40, 'orderId': 'T-17', 'deviceId': '5', 'remainTime': 420}
     ];
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
-    expect(alarm.scheduled.values.single, model.orders.single.finish);
+    expect(alarm.scheduled, hasLength(1));
+    expect(campus.shares.single['code'], _code);
     final calls = http.calls.length;
     await tester.pump(const Duration(seconds: 10));
     expect(http.calls, hasLength(calls));
@@ -3036,7 +3043,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('第 2 台'), findsOneWidget);
     await tap(tester, '设为常用');
-    expect(campus.calls, hasLength(1));
+    expect(campus.calls.map((c) => c.path), ['/dorm', '/laundry/live']);
     expect(find.text('取消常用'), findsOneWidget);
     await tap(tester, '改位置');
     await tap(tester, '9');
@@ -3102,8 +3109,35 @@ void main() {
     expect(find.text('取消预约'), findsOneWidget);
     await tap(tester, '知道了');
     await model.disconnect();
+    await tester.pumpAndSettle();
     expect(alarm.scheduled, isEmpty);
     expect(watching, isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('没绑 U净 也能看到同学共享的剩余时间，有人报空闲后不再显示', (tester) async {
+    final code = '12'.padLeft(18, '0');
+    String after(Duration d) =>
+        DateTime.now().toUtc().add(d).toIso8601String();
+    campus.populate();
+    campus.shares.add({
+      'id': 1,
+      'code': code,
+      'ends_at': after(const Duration(minutes: 23, seconds: -5))
+    });
+    await open(tester);
+    expect(http.calls, isEmpty);
+    await tap(tester, '约 23 分');
+    expect(find.text('约 23 分钟'), findsOneWidget);
+    Navigator.of(tester.element(find.text('约 23 分钟'))).pop();
+    await tester.pumpAndSettle();
+    campus.observations.add(
+        {'code': code, 'free': true, 'observed_at': after(Duration.zero)});
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('报空闲'), findsOneWidget);
+    expect(find.text('约 23 分'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 

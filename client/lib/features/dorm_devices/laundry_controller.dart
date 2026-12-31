@@ -357,6 +357,7 @@ class LaundryController extends ChangeNotifier {
     if (!active) return;
     loading = false;
     notifyListeners();
+    unawaited(_refreshBuilding());
   }
 
   // 详情页和首页共享登录失效处理。旧请求不能退出新会话。
@@ -393,19 +394,22 @@ class LaundryController extends ChangeNotifier {
   Future<void> _refresh({required bool ordersOnly}) async {
     if (!active || loading || changingAlarm) return;
     if (!ready) return init();
-    if (!connected) return;
+    if (!connected) return ordersOnly ? null : _refreshBuilding();
     if (!ordersOnly) unawaited(_syncWatch());
     final run = ++_generation;
     bool current() => active && run == _generation;
     loading = true;
     error = null;
     notifyListeners();
+    var started = false;
     try {
       final next = await read(api.running);
       if (!current()) return;
       orders = next;
+      final waiting = _starting.length;
       _starting.removeWhere((id) => orders
           .any((o) => o.orderId == id && o.status == 40 && o.finish != null));
+      started = _starting.length < waiting;
       if (_starting.isEmpty && _startCheck != null) _stopStartCheck();
       await _syncPickups(current);
       if (current() && !ordersOnly) await _syncSharedOrders();
@@ -417,6 +421,8 @@ class LaundryController extends ChangeNotifier {
     if (ordersOnly) {
       loading = false;
       notifyListeners();
+      // 刚拿到洗完时间。机器状态还是启动前查的，全部刷新一次才能共享。
+      if (started) unawaited(refresh());
       return;
     }
     notifyListeners();
@@ -441,7 +447,13 @@ class LaundryController extends ChangeNotifier {
   }
 
   // 本楼机器每批查 4 台。单台失败只是不标状态，不影响收藏和订单。
+  // 没绑定 U净 时只取同楼共享。
   Future<void> _refreshBuilding() async {
+    if (!active) return;
+    if (!connected) {
+      if (atHome) await refreshLive();
+      return;
+    }
     final run = ++_buildingRun;
     bool current() => active && connected && run == _buildingRun;
     if (!current()) return;

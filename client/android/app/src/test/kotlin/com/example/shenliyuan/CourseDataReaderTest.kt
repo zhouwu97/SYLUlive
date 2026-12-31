@@ -172,6 +172,36 @@ class CourseDataReaderTest {
     }
 
     @Test
+    fun `切到还没开学的学期时不把课算进这几天，显示开学后第一次课`() {
+        val json = """
+        {
+          "schema_version": 2,
+          "semester_start": "2027-02-22",
+          "courses": [
+            {"name": "微机原理", "weekday": 5, "start_section": 1, "end_section": 2, "weeks": [1, 2], "location": "XX-228"},
+            {"name": "移动通信", "weekday": 1, "start_section": 3, "end_section": 4, "weeks": [1, 2], "location": "XX-429"},
+            {"name": "不限周次", "weekday": 1, "start_section": 5, "end_section": 6, "weeks": [], "location": "XX-428"}
+          ]
+        }
+        """.trimIndent()
+        fun at(year: Int, month: Int, day: Int) = CourseDataReader.parse(
+            json,
+            Calendar.getInstance().apply { set(year, month, day, 7, 0, 0) },
+        )
+
+        for (data in listOf(at(2026, Calendar.DECEMBER, 31), at(2027, Calendar.JANUARY, 1))) {
+            assertTrue(data.courses.isEmpty())
+            assertEquals(false, data.over)
+            assertEquals("2 月 22 日", data.next?.label)
+            assertEquals(listOf("移动通信", "不限周次"), data.next?.courses?.map { it.name })
+        }
+        assertEquals("周五", at(2027, Calendar.JANUARY, 1).date)
+        assertEquals("明天", at(2027, Calendar.FEBRUARY, 21).next?.label)
+        assertEquals("周一 · 第 1 周", at(2027, Calendar.FEBRUARY, 22).date)
+        assertEquals(2, at(2027, Calendar.FEBRUARY, 22).courses.size)
+    }
+
+    @Test
     fun `Schema v1 兼容性 跨日返回暂无今日数据，当天正常解析`() {
         val jsonYesterday = """
         {

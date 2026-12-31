@@ -78,6 +78,8 @@ class UnifiedTimelineService {
         day = day.add(const Duration(days: 1))) {
       final week =
           teachingWeek > 0 ? teachingWeek : _weekFor(semesterStart, day);
+      // 还没开学。
+      if (week < 1) continue;
       for (final course in courses) {
         if (course.weekday != day.weekday ||
             (course.weeks.isNotEmpty && !course.weeks.contains(week))) {
@@ -199,7 +201,7 @@ class UnifiedTimelineService {
 
   static int _weekFor(DateTime semesterStart, DateTime date) {
     final start = _mondayOf(semesterStart);
-    return (date.difference(start).inDays ~/ 7) + 1;
+    return (date.difference(start).inDays / 7).floor() + 1;
   }
 
   static DateTime _sectionStart(DateTime day, int section) {

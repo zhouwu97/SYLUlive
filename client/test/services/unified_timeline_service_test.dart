@@ -7,6 +7,38 @@ import 'package:shenliyuan/providers/course_schedule_provider.dart';
 import 'package:shenliyuan/services/unified_timeline_service.dart';
 
 void main() {
+  test('开学前一周不出现第一周的课', () {
+    List<CampusTimelineItem> week(DateTime monday) =>
+        const UnifiedTimelineService().build(
+          range: DateTimeRange(
+              start: monday, end: monday.add(const Duration(days: 7))),
+          semesterStart: DateTime(2027, 2, 22),
+          courses: const [
+            CourseBlock(
+                id: 1,
+                courseCode: '',
+                name: '微机原理',
+                color: '#147C72',
+                weekday: 5,
+                startSection: 1,
+                endSection: 2,
+                weeks: [1]),
+            CourseBlock(
+                id: 2,
+                courseCode: '',
+                name: '不限周次',
+                color: '#147C72',
+                weekday: 5,
+                startSection: 3,
+                endSection: 4,
+                weeks: []),
+          ],
+        );
+
+    expect(week(DateTime(2027, 2, 15)), isEmpty);
+    expect(week(DateTime(2027, 2, 22)), hasLength(2));
+  });
+
   test('聚合课程、考试、竞赛和个人日历为统一时间线', () {
     final range = DateTimeRange(
       start: DateTime(2026, 9, 7),

@@ -427,6 +427,35 @@ void main() {
     expect(preview.items.single.secondaryDetail, '综A101');
   });
 
+  test('切到还没开学的学期时，预览显示开学后第一次课', () async {
+    final now = DateTime.now();
+    final start = DateTime(now.year, now.month, now.day + 57 - now.weekday);
+    AppPreferencesStore.setMockInitialValues({
+      'widget_course_data': jsonEncode({
+        'schema_version': 2,
+        'semester_start': start.toIso8601String().substring(0, 10),
+        'courses': [
+          for (var weekday = 1; weekday <= 7; weekday++)
+            {
+              'name': '课程$weekday',
+              'weekday': weekday,
+              'start_section': 1,
+              'end_section': 2,
+              'weeks': weekday.isEven ? <int>[] : [1, 2],
+            },
+        ],
+      }),
+    });
+
+    final preview =
+        await HomeWidgetService.getPreviewData(HomeWidgetKind.course);
+    expect(preview.subtitle, isNot(contains('第')));
+    expect(preview.items, isEmpty);
+    expect(preview.over, isFalse);
+    expect(preview.nextLabel, '${start.month} 月 ${start.day} 日');
+    expect(preview.next.single.title, '课程1');
+  });
+
   test('小组件考试 schema v0 顶层数组仍可读取', () async {
     AppPreferencesStore.setMockInitialValues({
       'widget_exam_data': jsonEncode([

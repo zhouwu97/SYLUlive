@@ -577,9 +577,10 @@ class HomeWidgetService {
           if (parts.length == 3 && parts.every((p) => p != null)) {
             semesterStart = DateTime(parts[0]!, parts[1]!, parts[2]!);
           }
+          // 没有开学日期时为 null，还没开学时为 0。
           int? weekOf(DateTime day) => semesterStart == null
               ? null
-              : teachingWeekFor(day, semesterStart: semesterStart);
+              : teachingWeekFor(day, semesterStart: semesterStart) ?? 0;
           final rawCourses = (data['courses'] as List<dynamic>? ?? const [])
               .whereType<Map<String, dynamic>>()
               .toList();
@@ -591,6 +592,7 @@ class HomeWidgetService {
               ];
           List<HomeWidgetPreviewItem> coursesOn(DateTime day) {
             final week = weekOf(day);
+            if (week == 0) return const [];
             final courses = rawCourses.where((course) {
               final weeks = weeksOf(course);
               return (course['weekday'] as num?)?.toInt() == day.weekday &&
@@ -605,7 +607,7 @@ class HomeWidgetService {
               '周${const ['一', '二', '三', '四', '五', '六', '日'][day.weekday - 1]}';
           final week = weekOf(today);
           final subtitle =
-              '${weekday(today)}${week == null ? '' : ' · 第 $week 周'}';
+              '${weekday(today)}${week == null || week == 0 ? '' : ' · 第 $week 周'}';
           final items = coursesOn(today);
           if (items.isNotEmpty) {
             return HomeWidgetPreviewData(subtitle: subtitle, items: items);

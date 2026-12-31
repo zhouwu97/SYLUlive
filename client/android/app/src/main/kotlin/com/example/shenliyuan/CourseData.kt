@@ -123,7 +123,7 @@ object CourseDataReader {
     private fun parseV2(obj: JSONObject, calendar: Calendar): WidgetCourseData {
         val title = obj.optString("title", "沈理校园")
         val week = academicWeek(obj, calendar)
-        val date = "周${weekdayName(calendar)}" + if (week != null) " · 第 $week 周" else ""
+        val date = "周${weekdayName(calendar)}" + if (week != null && week > 0) " · 第 $week 周" else ""
         if ((obj.optJSONArray("courses")?.length() ?: 0) == 0) {
             return WidgetCourseData(title = title, date = date, missing = true)
         }
@@ -188,6 +188,7 @@ object CourseDataReader {
         set(Calendar.MILLISECOND, 0)
     }
 
+    /** 教学周。没有开学日期时返回 null，还没开学时返回 0 或负数。 */
     private fun academicWeek(obj: JSONObject, calendar: Calendar): Int? {
         val raw = obj.optString("semester_start", "")
         if (raw.isBlank()) return null
@@ -200,12 +201,13 @@ object CourseDataReader {
         val days = TimeUnit.MILLISECONDS.toDays(
             startOfDay(calendar).timeInMillis - startDay.timeInMillis,
         )
-        return if (days >= 0) (days / 7).toInt() + 1 else null
+        return Math.floorDiv(days, 7L).toInt() + 1
     }
 
     /** 某一天的全部课程，按上课节次排序。 */
     private fun coursesOn(obj: JSONObject, calendar: Calendar): List<WidgetCourseData.Course> {
         val week = academicWeek(obj, calendar)
+        if (week != null && week < 1) return emptyList()
         val arr = obj.optJSONArray("courses") ?: JSONArray()
         val matches = mutableListOf<Pair<Int, WidgetCourseData.Course>>()
         for (i in 0 until arr.length()) {

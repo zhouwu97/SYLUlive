@@ -292,7 +292,8 @@ func awardGifts(tx *gorm.DB, draws []giftDraw, now time.Time, forced *string) er
 					return err
 				}
 			}
-		case "card":
+		case "card", "card_plus":
+			result.Kind = "card"
 			if !e.Test {
 				if err := grantExtraCards(tx, *e.UserID, now, result.Amount); err != nil {
 					return err

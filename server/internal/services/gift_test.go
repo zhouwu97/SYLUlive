@@ -74,7 +74,11 @@ func TestGiftPublicationAndPreview(t *testing.T) {
 	for _, kind := range giftKinds {
 		e, err := DrawGift(db, admin, id, &kind)
 		require.NoError(t, err)
-		require.Equal(t, kind, e.Result.Kind)
+		wantKind := kind
+		if kind == "card_plus" {
+			wantKind = "card"
+		}
+		require.Equal(t, wantKind, e.Result.Kind)
 		if kind == "exp" {
 			require.Equal(t, 2, e.Result.Exp.After.Level)
 		}
@@ -144,7 +148,7 @@ func TestGiftPostgresConcurrentDraw(t *testing.T) {
 		kind  string
 		users int
 	}{
-		{"card", 12}, {"bili", 12}, {"secret", 12}, {"exp", 1}, {"card", 1}, {"bili", 1},
+		{"card", 12}, {"card_plus", 12}, {"bili", 12}, {"secret", 12}, {"exp", 1}, {"card", 1}, {"bili", 1},
 	} {
 		t.Run(fmt.Sprintf("%s-%d", tc.kind, tc.users), func(t *testing.T) {
 			db := openIsolatedPostgres(t, dsn)
@@ -187,6 +191,9 @@ func TestGiftPostgresConcurrentDraw(t *testing.T) {
 					continue
 				}
 				require.Equal(t, tc.kind, e.Kind)
+				if e.Kind == "card_plus" {
+					require.Equal(t, "card", e.Result.Kind)
+				}
 				winners++
 			}
 			expect := min(2, tc.users)
@@ -205,7 +212,7 @@ func TestGiftPostgresConcurrentDraw(t *testing.T) {
 			}
 			var grants, exp, ledger int
 			require.NoError(t, db.Model(&models.CheckInMakeupCardGrant{}).Select("coalesce(sum(remaining),0)").Scan(&grants).Error)
-			if tc.kind == "card" {
+			if tc.kind == "card" || tc.kind == "card_plus" {
 				require.Equal(t, winners*2, grants)
 			} else {
 				require.Zero(t, grants)

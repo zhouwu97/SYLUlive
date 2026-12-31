@@ -38,7 +38,8 @@ type GiftInput struct {
 	Prizes []models.GiftPrize `json:"prizes"`
 }
 
-var giftKinds = []string{"bili", "card", "exp", "secret"}
+// card_plus 是补签卡的第二档，概率和库存独立，发给客户端时仍为 card。
+var giftKinds = []string{"bili", "card_plus", "card", "exp", "secret"}
 var giftTopics = []string{"课表", "考试", "食堂", "社区", "宿舍设备"}
 
 func (in *GiftInput) validate() error {
@@ -61,7 +62,7 @@ func (in *GiftInput) validate() error {
 	for i := range in.Prizes {
 		p := &in.Prizes[i]
 		if !slices.Contains(giftKinds, p.Kind) || seen[p.Kind] {
-			return giftInvalid("四种奖品必须各有一行")
+			return giftInvalid("五种奖品必须各有一行")
 		}
 		seen[p.Kind] = true
 		p.Name = strings.TrimSpace(p.Name)
@@ -87,7 +88,7 @@ func (in *GiftInput) validate() error {
 		sum += p.Rate
 	}
 	if len(seen) != len(giftKinds) || sum > 10000 {
-		return giftInvalid("请配置四种奖品，有限奖概率之和不能超过 100%")
+		return giftInvalid("请配置五种奖品，有限奖概率之和不能超过 100%")
 	}
 	return nil
 }

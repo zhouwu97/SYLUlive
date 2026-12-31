@@ -310,7 +310,6 @@ class _LetterFrontState extends State<LetterFront> {
         lines.add(hasClosing && i > closing ? p : '　　$p');
       }
     }
-    if (!hasClosing) lines.addAll(['　　祝：', '万事顺意！']);
     return lines.join('\n');
   }
 

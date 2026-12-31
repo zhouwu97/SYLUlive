@@ -10,8 +10,21 @@ Widget _component(BuildContext context, FigureNode n, List<Widget> children,
   final color = n.str('color', n.str('accent', 'blue'));
   final ink = figureTextColor(color, dark: t.isDark);
   final fill = figureSeriesColor(color, dark: t.isDark);
-  String reading(Object? v) =>
-      '${figureDisplay(v, digits: n.number("digits", 2).toInt())}$unit';
+  String reading(Object? v) {
+    if (n.type == 'metric' && v is num) {
+      // 明确给出小数位时保留末尾的零，未指定时小读数保留三位有效数字。
+      final digits = n.props['digits'];
+      if (digits is num) {
+        final value = v == 0 ? 0.0 : v.toDouble();
+        return '${formatFigureNumber(value, digits: digits.toInt())}$unit';
+      }
+      if (v != 0 && v.abs() < 1) {
+        return '${double.parse(v.toStringAsPrecision(3))}$unit';
+      }
+    }
+    return '${figureDisplay(v, digits: n.number("digits", 2).toInt())}$unit';
+  }
+
   Widget stack(List<Widget> items) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -33,29 +46,62 @@ Widget _component(BuildContext context, FigureNode n, List<Widget> children,
     case 'slider':
     case 'stepper':
       final (min, step, count) = n.controlRange;
-      final index = ((n.number('value') - min) / step).round().clamp(0, count);
-      void select(int i) =>
-          change!(double.parse((min + i * step).toStringAsFixed(9)));
+      final index = ((n.number('value') - min) / step).clamp(0, count).round();
+      // 按有效数字消除相加的尾差，保留微小步长和大偏移量下可区分的档位。
+      double clean(num v) {
+        final rounded = double.parse(v.toStringAsPrecision(15));
+        return (rounded - v).abs() <= step * 1e-7 ? rounded : v.toDouble();
+      }
+      double at(int i) {
+        if (i == 0) return min;
+        final v = min + i * step;
+        // 正负相抵时只消除起点量级的浮点尾差，保留独立的小量值。
+        return (v.abs() <= min.abs() * 1e-15 ? 0.0 : clean(v))
+            .clamp(min, n.number('max', min + 100));
+      }
+      void select(int i) => change!(at(i));
       if (n.type == 'slider') {
+        String tick(num v) {
+          final rounded = clean(v);
+          final digits =
+              rounded.abs() < 1e15 && rounded == rounded.truncateToDouble()
+                  ? rounded.toInt().toString()
+                  : rounded.toString();
+          return unit.trim().isEmpty ? digits : '$digits ${unit.trim()}';
+        }
+
+        final bounds = TextStyle(
+            color: t.textSecondary,
+            fontSize: 12,
+            fontFeatures: const [FontFeature.tabularFigures()]);
         return stack([
-          pair(label, reading(value)),
+          pair(label, tick(value as num)),
           // 离散 Slider 依赖动画推进滑块，关闭动效时直接传入取整后的档位。
           Slider(
               value: index.toDouble(),
               max: count.toDouble(),
-              divisions: reduced ? null : count,
+              divisions: reduced || count == 0 ? null : count,
               activeColor: fill,
-              semanticFormatterCallback: (v) => reading(min + v * step),
-              onChanged: change == null
+              semanticFormatterCallback: (v) => tick(at(v.round())),
+              onChanged: change == null || count == 0
                   ? null
                   : (v) {
                       if (v.round() != index) select(v.round());
                     }),
-          if (n.props['marks'] case final List marks)
+          if (n.props['marks'] case final List marks when marks.isNotEmpty)
             Wrap(alignment: WrapAlignment.spaceBetween, children: [
               for (final mark in marks)
                 Text(figureDisplay(mark is Map ? mark['label'] : mark))
             ])
+          else
+            // 上限用最后一个可选档位。步长不整除区间时，声明的 max 不可达。
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: Text(tick(min), style: bounds)),
+              const SizedBox(width: 8),
+              Expanded(
+                  child: Text(tick(at(count)),
+                      style: bounds, textAlign: TextAlign.end)),
+            ]),
         ]);
       }
       final previous = IconButton.filledTonal(
@@ -189,7 +235,7 @@ Widget _component(BuildContext context, FigureNode n, List<Widget> children,
               child: tex.Math.tex(expr,
                   mathStyle: block ? tex.MathStyle.display : tex.MathStyle.text,
                   textStyle: TextStyle(fontSize: 16, color: t.textPrimary),
-                  settings: const tex.TexParserSettings(maxExpand: 128),
+                  settings: answerMathSettings,
                   onErrorFallback: (_) => const Text(figureError))));
     case 'code':
       return AgentCodeBlock(n.str('source', n.text), language: n.str('lang'));

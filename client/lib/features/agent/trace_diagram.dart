@@ -69,6 +69,11 @@ class TraceDiagram extends StatelessWidget {
   }
 
   Widget _cells(BuildContext context, AppThemeTokens t, double width) {
+    if (values.isEmpty) {
+      return Text('空序列',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: t.textSecondary));
+    }
     final table = kind == 'table';
     final cols = table ? data.cols : values.length;
     final rows = values.length ~/ cols;
@@ -82,8 +87,11 @@ class TraceDiagram extends StatelessWidget {
         : 0.0;
     final available = width - axisWidth;
     final margin = table ? 2.0 : 3.0;
-    String caption(int i) =>
-        data.labels[i].isEmpty && !table ? '$i' : data.labels[i];
+    String caption(int i) {
+      final name = data.labelAt(i);
+      return name.isEmpty && !table ? '$i' : name;
+    }
+
     String value(int i) => values[i].isEmpty ? '—' : values[i];
 
     // 先按实际字号量列宽。放得下时等分，长短不一时优先让出空白。
@@ -108,7 +116,7 @@ class TraceDiagram extends StatelessWidget {
     Widget cell(int i) {
       final selected = active.contains(i);
       final pos = table ? '第 ${i ~/ cols} 行，第 ${i % cols} 列' : '下标 $i';
-      final name = data.labels[i];
+      final name = data.labelAt(i);
       final title = caption(i);
       return Semantics(
         key: ValueKey('trace-cell-$i'),

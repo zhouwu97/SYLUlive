@@ -13,9 +13,9 @@ import 'package:shenliyuan/features/academic/application/academic_session_contro
 import 'package:shenliyuan/features/academic/domain/academic_repository.dart';
 import 'package:shenliyuan/features/agent/agent_composer.dart';
 import 'package:shenliyuan/features/agent/agent_messages.dart';
+import 'package:shenliyuan/features/agent/agent_surface.dart';
 import 'package:shenliyuan/features/agent/dijkstra_view.dart';
 import 'package:shenliyuan/features/agent/lesson_course.dart';
-import 'package:shenliyuan/features/agent/study_entry.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/screens/physical_test_screen.dart';
 import 'package:shenliyuan/models/user.dart';
@@ -134,7 +134,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('工具箱可自选主题，未登录时仍可在窄屏大字下打开离线课程', (tester) async {
+  testWidgets('工具箱复习不要求填主题，窄屏大字未登录时也没有旧入口', (tester) async {
     tester.view
       ..physicalSize = const Size(320, 720)
       ..devicePixelRatio = 1;
@@ -146,25 +146,16 @@ void main() {
             textScaler: TextScaler.linear(1.6),
             themeMode: ThemeMode.dark,
             home: ToolboxScreen())));
-    await choose(tester, '互动复习');
-    await choose(tester, '讲解＋练习');
-    expect(find.text('请先填写复习主题'), findsOneWidget);
-    tester.view.viewInsets = const FakeViewPadding(bottom: 290);
-    await tester.enterText(find.byType(TextField), '微积分');
-    await choose(tester, '只出练习');
+    await choose(tester, '复习');
     expect(find.textContaining('请先登录校园账号'), findsOneWidget);
-    tester.view.resetViewInsets();
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('Dijkstra 最短路'), findsNothing);
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    for (final (title, page) in [
-      ('高频电路 · 离线示例', LessonCourse),
-      ('Dijkstra 最短路', DijkstraView),
-    ]) {
-      await choose(tester, title);
-      expect(find.byType(page), findsOneWidget);
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      expect(find.text('微积分'), findsOneWidget);
-    }
+    expect(find.text('离线示例'), findsNothing);
+    expect(find.text('互动复习'), findsNothing);
+    expect(find.byType(LessonCourse), findsNothing);
+    expect(find.byType(DijkstraView), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -206,27 +197,26 @@ void main() {
       ChangeNotifierProvider(create: (_) => CourseScheduleProvider()),
       ChangeNotifierProvider(create: (_) => EduProvider(dio)),
     ], child: const GoldenTestApp(home: ToolboxScreen())));
-    await choose(tester, '互动复习');
-    await tester.enterText(find.byType(TextField), '合成复习主题');
-    expect(requests, isEmpty);
     for (final step in ['断网', '未开放', '切号', '通过']) {
       final fresh = step == '断网' || step == '通过';
-      final action = find.text(fresh ? '只出练习' : '重试');
+      final action = find.text(fresh ? '复习' : '重试');
       await tester.ensureVisible(action);
       await tester.pumpAndSettle();
+      expect(requests, isEmpty);
       await tester.tap(action);
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
-      if (fresh) {
-        await tester.tap(action);
-        await tester.pump(const Duration(milliseconds: 50));
-      }
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('重试'), findsNothing);
+      await tester.pump(const Duration(milliseconds: 50));
       expect(requests, hasLength(1), reason: step);
       final (request, handler) = requests.removeLast();
       expect(request.path, '/ai/agent/config');
       expect(request.extra['expectedAuthUserId'], auth.id);
-      expect(request.uri.toString(),
-          isNot(contains(Uri.encodeComponent('合成复习主题'))));
+      expect(request.data, isNull);
+      expect(
+          request.uri.toString(), isNot(contains(Uri.encodeComponent('我想复习'))));
       if (step == '切号') auth.switchAccount();
       if (step == '断网' || step == '未开放') {
         handler.reject(DioException(
@@ -244,16 +234,40 @@ void main() {
       if (step == '通过') {
         final input =
             tester.widget<AgentComposer>(find.byType(AgentComposer)).input;
-        expect(input.text, contains('市场营销'));
-        expect(input.text, contains('只出练习'));
-        final draft = input.text;
-        await choose(tester, '互动复习');
-        await choose(tester, 'Dijkstra 最短路');
-        expect(find.byType(DijkstraView), findsOneWidget);
-        await tester.binding.handlePopRoute();
+        expect(input.text, '我想复习');
+        expect(
+            tester
+                .widget<AgentComposer>(find.byType(AgentComposer))
+                .focus
+                .hasFocus,
+            isTrue);
+        expect(find.text('请先填写复习主题'), findsNothing);
+        expect(find.text('只出练习'), findsNothing);
+        expect(find.text('Dijkstra 最短路'), findsNothing);
+        expect(find.byTooltip('添加附件'), findsOneWidget);
+        expect(find.byType(AgentMessages), findsNothing);
+        expect(requests, isEmpty);
+        const draft = '想把这页的结论讲给同学听，不要出题。';
+        await tester.enterText(find.byType(TextField), draft);
+        await tester.tap(find.byTooltip('更多'));
+        await tester.pumpAndSettle();
+        expect(find.text('离线示例'), findsNothing);
+        expect(find.text('互动复习'), findsNothing);
+        await tester.tap(find.descendant(
+            of: find.byType(AgentMenuList), matching: find.text('复习')));
         await tester.pumpAndSettle();
         expect(input.text, draft);
+        expect(find.byType(AgentMessages), findsNothing);
         expect(requests, isEmpty);
+        await tester.enterText(find.byType(TextField), '');
+        await tester.pumpAndSettle();
+        expect(find.text('体验图解'), findsNothing);
+        expect(find.text('复习'), findsOneWidget);
+        await choose(tester, '复习');
+        expect(input.text, '我想复习');
+        expect(find.text('发来材料，或直接提问'), findsOneWidget);
+        expect(find.text('想复习什么？'), findsNothing);
+        expect(find.byType(AgentMessages), findsNothing);
         const question = '打开 Dijkstra 最短路互动演示';
         await tester.enterText(find.byType(TextField), question);
         await tester.pumpAndSettle();
@@ -276,51 +290,12 @@ void main() {
             findsOneWidget);
       }
       if (step == '切号') {
-        expect(find.text('合成复习主题'), findsNothing);
+        expect(find.text('我想复习'), findsNothing);
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
-        await choose(tester, '互动复习');
-        await tester.enterText(find.byType(TextField), '市场营销');
       }
     }
     await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('助手内自选任意主题或学习材料返回编辑，不要求先填写示例课程', (tester) async {
-    StudyRequest? result;
-    bool attached = false;
-    await tester.pumpWidget(GoldenTestApp(
-        home: Builder(
-            builder: (context) => Scaffold(
-                    body: TextButton(
-                  onPressed: () async {
-                    result = await Navigator.push<StudyRequest>(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => StudyEntry(
-                                inChat: true,
-                                hasAttachment: attached,
-                                visual: false)));
-                  },
-                  child: const Text('打开'),
-                )))));
-    for (final (button, mode, input, expected) in [
-      ('讲解＋练习', StudyMode.learn, '  宋代文学  ', '宋代文学'),
-      ('只出练习', StudyMode.practice, '线性代数', '线性代数'),
-      ('交互推演', StudyMode.trace, '按自定义规则折纸', '按自定义规则折纸'),
-      ('交互推演', StudyMode.trace, '', ''),
-      ('选择学习材料', StudyMode.material, '', ''),
-      ('使用已选材料', StudyMode.material, '第二章', '第二章'),
-      ('高频电路 · 离线示例', StudyMode.offline, '几何', ''),
-      ('Dijkstra 最短路', StudyMode.dijkstra, '图论', ''),
-    ]) {
-      attached = button == '使用已选材料' || mode == StudyMode.trace && input.isEmpty;
-      await choose(tester, '打开');
-      expect(find.textContaining('可视化已关闭'), findsOneWidget);
-      await tester.enterText(find.byType(TextField), input);
-      await choose(tester, button);
-      expect(result, (mode: mode, topic: expected));
-    }
   });
 
   for (final (joined, label) in [(true, '已参与'), (false, '立即参与')]) {

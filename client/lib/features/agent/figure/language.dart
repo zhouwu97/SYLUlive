@@ -210,29 +210,42 @@ const Set<String> figureColors = {
   'red',
 };
 
-double? figureNumber(Object? value) {
+double? figureNumber(Object? value, {bool dimension = true}) {
   final n = value is num
       ? value.toDouble()
       : value is String
           ? double.tryParse(value)
           : null;
-  return n != null && n.isFinite ? n.clamp(-100000.0, 100000.0) : null;
+  if (n == null || !n.isFinite) return null;
+  return dimension ? n.clamp(-100000.0, 100000.0) : n;
 }
 
 extension FigureControlProperties on FigureNode {
-  double number(String key, [double fallback = 0]) =>
-      figureNumber(props[key]) ?? fallback;
+  double number(String key, [double fallback = 0]) {
+    // 像素上限只管布局，保留物理量的科学计数值。
+    final quantity = (type == 'slider' || type == 'stepper') &&
+        const {'min', 'max', 'step', 'value'}.contains(key);
+    return figureNumber(props[key], dimension: !quantity) ?? fallback;
+  }
 
   /// 限制离散刻度数量，避免浮点误差漏掉末档。
   (double, double, int) get controlRange {
     final min = number('min', 0);
-    final max = math.max(min + 1e-6, number('max', min + 100));
+    final max = number('max', min + 100);
+    final span = max - min;
+    if (!span.isFinite || span <= 0) return (min, 1.0, 0);
     final requested = number('step', 1);
-    final step = (requested > 0 ? requested : 1.0).clamp(
-      (max - min) / 100000,
-      max - min,
-    );
-    final count = ((max - min) / step + 1e-9).floor().clamp(1, 100000);
+    final step = (requested > 0 ? requested : 1.0).clamp(span / 100000, span);
+    final ticks = span / step;
+    final nearest = ticks.round();
+    final reachesEnd = min + nearest * step == max ||
+        (nearest * step - span).abs() <= span * 1e-14;
+    final count = (reachesEnd ? nearest : ticks.floor()).clamp(1, 100000);
+    if (min + step == min ||
+        max - step == max ||
+        !(min + count * step).isFinite) {
+      return (min, 1.0, 0);
+    }
 
     return (min, step, count);
   }

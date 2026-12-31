@@ -31,6 +31,19 @@ extension _Curves on _Runtime {
       if (inX && inY) marks.add(point);
     }
     if (p.containsKey('marks')) p['marks'] = List.unmodifiable(marks);
+    // 长度必须对应两个真实端点。把越界端点移到边缘会标出错误的距离。
+    if (p.containsKey('span')) {
+      final span = _list(p['span'], at, 4, 2);
+      final a = _coordinate(span[0], at), b = _coordinate(span[1], at);
+      if (span.length >= 3) _label(span[2], at);
+      if (span.length == 4) _tone(span[3], at);
+      if (inside(a, x) && inside(b, x) && a != b) {
+        p['span'] = List.unmodifiable(
+            [math.min(a, b), math.max(a, b), ...span.skip(2)]);
+      } else {
+        p.remove('span');
+      }
+    }
     final guides = p['guides'] ?? {};
     if (guides is! Map || guides.keys.any((k) => k != 'x' && k != 'y')) {
       fail(at, 'guides 需要 x 或 y 坐标数组');
@@ -238,7 +251,7 @@ class _ClippedPath {
 
   void sample(double Function(double) f) {
     final height = y.$2 - y.$1;
-    void interval(_XY a, _XY b, int depth) {
+    void interval(_XY a, _XY b, int depth, [double parentError = 0]) {
       final mid = (a.$1 + b.$1) / 2;
       final v = f(mid);
       final left = a.$2, right = b.$2;
@@ -255,22 +268,37 @@ class _ClippedPath {
       // 对弦中点偏差大的区间细分。极点两侧即使均在视区内也会反向折返。
       final error = (v - (left / 2 + right / 2)).abs();
       final reversal = (v < lo || v > hi) && lo < 0 && hi > 0;
-      if (reversal || error > height / 800) {
-        if (depth == 0) {
-          gap();
-          return;
-        }
-        interval(a, (mid, v), depth - 1);
-        interval((mid, v), b, depth - 1);
-      } else {
+      // 陡坡的拐点也可能恰好落在弦上，区间较宽时仍需继续探测。
+      final narrow = depth <= 2;
+      final split = reversal || !narrow && (left - right).abs() > height / 8;
+      if (!split && error <= height / 800) {
         line(a, b);
+        return;
       }
+      if (depth == 0) {
+        gap();
+        return;
+      }
+      // 平滑弧段对半细分后弦高误差通常降至约 1/4，跳变则不收敛。
+      // 复用已算出的中点画两段。窄于一个逻辑像素时放宽弦高，保留原递归上限。
+      final point = (mid, v);
+      if (!split &&
+          error < parentError / 2 &&
+          error <= height / (narrow ? 80 : 200)) {
+        line(a, point);
+        line(point, b);
+        return;
+      }
+      interval(a, point, depth - 1, error);
+      interval(point, b, depth - 1, error);
     }
 
     const count = 128;
     var previous = (x.$1, f(x.$1));
     for (var i = 1; i <= count; i++) {
-      final u = i == count ? x.$2 : x.$1 + (x.$2 - x.$1) * i / count;
+      // 保留首尾和偶数位置的锚点，错开相邻区间，避免整周期波形总在同一相位采样。
+      final index = i.isOdd ? i + 0.125 : i;
+      final u = i == count ? x.$2 : x.$1 + (x.$2 - x.$1) * index / count;
       final next = (u, f(u));
       interval(previous, next, 5);
       previous = next;

@@ -1,4 +1,4 @@
-// 对照样例 v1。只用合成记录，两端逐字锁定同一份输入和预期。
+// 对照样例 v1.2.0。只用合成记录，两端逐字锁定同一份输入和预期。
 const traceMotion = {
   'title': '匀速直线运动',
   'kind': 'array',
@@ -74,7 +74,56 @@ const traceSolo = {
   ],
 };
 
+const traceResized = {
+  'title': '序列增减',
+  'kind': 'array',
+  'initial': [],
+  'steps': [
+    {
+      'values': ['甲', '乙'],
+      'active': [1],
+      'why': '顺次加入两项。',
+    },
+    {
+      'ask': '移走末项后剩几项？',
+      'choices': [0, 1, 2],
+      'answer': 1,
+      'values': ['甲'],
+      'why': '移走末项后保留首项。',
+    },
+    {'values': [], 'why': '移走最后一项。'},
+    {
+      'values': ['丙'],
+      'why': '再次加入一项。',
+    },
+  ],
+};
+
+const traceConsecutive = {
+  'title': '连续预测',
+  'kind': 'array',
+  'initial': [2],
+  'steps': [
+    {
+      'ask': '加一后是多少？',
+      'choices': [1, 3],
+      'answer': 1,
+      'values': [3],
+      'why': '加一得到三。',
+    },
+    {
+      'ask': '再翻倍呢？',
+      'choices': [6, 2],
+      'answer': 0,
+      'values': [6],
+      'why': '三翻倍得到六。',
+    },
+  ],
+};
+
 const traceAccepted = [
+  (input: traceConsecutive, output: ['6']),
+  (input: traceResized, output: ['丙']),
   (input: traceMotion, output: ['4', '2']),
   (input: traceAverage, output: ['8', '4']),
   (input: traceNetwork, output: ['1', '0']),
@@ -117,13 +166,13 @@ Map<String, Object> traceSequence(int size, int steps) {
   };
 }
 
-Map<String, Object> traceMany(List<int> counts) => {
-  'title': '多组',
-  'kind': 'array',
-  'cases': [
-    for (final (i, n) in counts.indexed) {'name': i, ...traceSequence(1, n)},
-  ],
-};
+Map<String, Object> traceMany(List<int> counts) {
+  final cases = <Map<String, Object>>[];
+  for (final (i, n) in counts.indexed) {
+    cases.add({'name': i, ...traceSequence(1, n)});
+  }
+  return {'title': '多组', 'kind': 'array', 'cases': cases};
+}
 
 final traceRejected = {
   '未知版本': {...traceMotion, 'version': 2},
@@ -147,6 +196,46 @@ final traceRejected = {
     ],
   },
   '数组超过 24 格': {...traceMotion, ...traceSequence(25, 1)},
+  '中间帧超过 24 格': {
+    ...traceMotion,
+    'steps': [
+      {'values': List.filled(25, 0), 'why': '超限'},
+      {'values': [], 'why': '清空'},
+    ],
+  },
+  '所有帧均为空': {...traceMotion, ...traceSequence(0, 1)},
+  '缩短后高亮已移除项': {
+    ...traceMotion,
+    'steps': [
+      {
+        'values': [0],
+        'active': [1],
+        'why': '移走末项',
+      },
+    ],
+  },
+  '空序列不存在下标零': {
+    ...traceMotion,
+    'steps': [
+      {
+        'values': [],
+        'active': [0],
+        'why': '清空',
+      },
+    ],
+  },
+  '表格不得增行': {
+    ...traceMotion,
+    'kind': 'table',
+    'cols': 1,
+    'initial': [0],
+  },
+  '图不得增加顶点': {
+    ...traceMotion,
+    'kind': 'graph',
+    'edges': [],
+    'initial': [0],
+  },
   '表格超过 64 格': {
     ...traceAverage,
     'cases': [traceSequence(66, 1)],
@@ -169,6 +258,11 @@ final traceRejected = {
 
 // 共享的操作序列。每次动作都校验已揭晓步数、待选和上一步判定。
 const tracePlayback = [
+  (action: 'advance', arg: 0, step: 0, guess: null, correct: null),
+  (action: 'predict', arg: 3, step: 0, guess: null, correct: null),
+  (action: 'predict', arg: 1, step: 0, guess: 1, correct: null),
+  (action: 'predict', arg: 1, step: 0, guess: null, correct: null),
+  (action: 'advance', arg: 0, step: 0, guess: null, correct: null),
   (action: 'predict', arg: 1, step: 0, guess: 1, correct: null),
   (action: 'advance', arg: 0, step: 1, guess: null, correct: true),
   (action: 'advance', arg: 0, step: 2, guess: null, correct: null),
@@ -181,6 +275,11 @@ const tracePlayback = [
   (action: 'advance', arg: 0, step: 1, guess: null, correct: true),
   (action: 'selectCase', arg: 1, step: 0, guess: null, correct: null),
   (action: 'selectCase', arg: 0, step: 0, guess: null, correct: null),
+  (action: 'predict', arg: 1, step: 0, guess: 1, correct: null),
+  (action: 'selectCase', arg: 1, step: 0, guess: null, correct: null),
+  (action: 'advance', arg: 0, step: 1, guess: null, correct: null),
+  (action: 'selectCase', arg: 0, step: 0, guess: null, correct: null),
+  (action: 'advance', arg: 0, step: 0, guess: null, correct: null),
 ];
 
 // 同一条记录分别走宿主选列、工具登记和旧图恢复。标记只应存在于本地原件。

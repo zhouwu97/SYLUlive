@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:agent_core/agent_core.dart' show AiEndpointException;
 import 'package:dio/dio.dart';
@@ -10,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_scanner/mobile_scanner.dart'
     show MobileScannerPlatform, BarcodeCapture, BarcodeFormat, Barcode;
 import 'package:shenliyuan/features/agent/agent_api.dart';
+import 'package:shenliyuan/features/agent/agent_calculator.dart';
 import 'package:shenliyuan/features/agent/agent_api_settings.dart';
 import 'package:shenliyuan/platform/contracts/secure_store.dart';
 import 'package:shenliyuan/features/agent/agent_attachment.dart';
@@ -22,6 +24,7 @@ import 'package:shenliyuan/features/agent/figure/language.dart';
 import 'package:shenliyuan/features/agent/agent_composer.dart';
 import 'package:shenliyuan/features/agent/agent_consent.dart';
 import 'package:shenliyuan/features/agent/agent_context.dart';
+import 'package:shenliyuan/features/agent/agent_pdf_session.dart';
 import 'package:shenliyuan/features/agent/agent_figures.dart';
 import 'package:shenliyuan/features/agent/figure/blocks.dart';
 import 'package:shenliyuan/features/agent/agent_icon.dart';
@@ -375,9 +378,24 @@ void main() {
         '```figure\n<quiz items={[["甲",["是","否"],0,"原因甲"],["乙",["是","否"],1,"原因乙"]]}/>\n```';
     final unclassified = AgentTurn('试试看')..answer = quiz;
     unclassified.finish();
+    expect(unclassified.study!.intent, StudyIntent.other,
+        reason: '模型主动给出的题卡不代表用户点了组课，重新回答也不能强加练习');
+    for (final invalid in [
+      '~~~figure\n<quiz items={[]}/>\n~~~',
+      '~~~figure\n<plan\n~~~',
+      '~~~figure\n<text>{"<quiz"}</text>\n~~~',
+    ]) {
+      expect(
+          (AgentTurn('原文')
+                ..answer = invalid
+                ..finish())
+              .study,
+          isNull);
+    }
     final old = unclassified.toJson()..remove('studyPath');
     final restored = AgentTurn.fromJson(old);
     expect(restored.study!.id, isNot(unclassified.study!.id));
+    expect(restored.study!.intent, StudyIntent.other);
     expect(restored.study!.follow(StudyIntent.hint).id, restored.study!.id);
     final another = AgentTurn('按本次材料继续')
       ..study = restored.study!.follow(StudyIntent.follow)
@@ -391,6 +409,982 @@ void main() {
     expect(changed.id, isNot(selected.id));
   });
 
+  test('本机验算遵循运算优先级，保留中间精度，只接受有界数值表达式', () async {
+    final tool = calculationTool();
+    expect(tool.allowPartialBatch, isFalse);
+    for (final (expression, expected) in [
+      (' 1 + 2 * 3 ', 7),
+      ('2^3^2', 512),
+      ('-2^2+2^-2', -3.75),
+      ('sin(π/6)+cos(pi)+tan(0)', -.5),
+      ('ln(e)+log10(10^4)+exp(0)', 6),
+      ('abs(-4.2e-3) + sqrt(.81)', .9042),
+      ('pow(2, 3) - 3**2', -1),
+      ('(17/31)*31', 17),
+      ('mod(23, 6)', 5),
+      ('mod(-19, 6)', 5),
+      ('mod(2^5 - 2, -6)', 0),
+      ('mod(2.75, 1.5)', 1.25),
+      ('floor(-5.2)+ceil(4.2)', -1),
+      ('ceil(2^(-3))', 1),
+      ('1/3', 1 / 3),
+    ]) {
+      final result = jsonDecode(await tool.execute({'expression': expression}));
+      expect(result['value'], closeTo(expected, 1e-12), reason: expression);
+    }
+    for (final args in <Map<String, dynamic>>[
+      {},
+      {'expression': 1},
+      {'expression': '2', 'source': 'x'},
+      for (final expression in [
+        '',
+        ' ',
+        '3+',
+        '(3+4',
+        '2 3',
+        '1.2.3',
+        'exp()',
+        'pow(2)',
+        'mod(3)',
+        'mod(3,0)',
+        'mod(5,2,1)',
+        'floor(3,4)',
+        'ceil(4,0)',
+        '5%',
+        '1/0',
+        '0^-1',
+        '0^0',
+        'sqrt(-4)',
+        'ln(0)',
+        'log10(-5)',
+        'tan(pi/2)',
+        'NaN',
+        'Infinity',
+        '2e999',
+        '1e-900',
+        'exp(1000)',
+        '0*exp(9999)',
+        '10^999',
+        '2^-8000',
+        '(-1)^0.5',
+        'x = 5',
+        'sin(x)',
+        'Date.now()',
+        'run("secret")',
+        '1;2',
+        '[1,2]',
+        '${'(' * 40}1${')' * 40}',
+        '${'-' * 50}3',
+        '${'1^' * 40}2',
+        '${'1+' * 110}1',
+        '1${' ' * 256}',
+      ])
+        {'expression': expression},
+    ]) {
+      final result = jsonDecode(await tool.execute(args));
+      expect(result['error'], isNotEmpty, reason: '$args');
+      expect(result, isNot(contains('value')));
+      expect(result['error'], isNot(contains('secret')));
+    }
+  });
+
+  test('本轮附全文按窗口直接或分批读取 47 页，保留已读和缺页，失效不外发', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final dio = Dio();
+    addTearDown(() => dio.close(force: true));
+    AppPreferencesStore.setMockInitialValues({AgentStore.memoryKey(9): false});
+    final prefs = await AppPreferencesStore.getInstance();
+    const goal = '稍后发的材料按页整理一下差异';
+    final pages = [
+      for (var i = 1; i <= 47; i++) '开头「$i」${'弦' * 850}\n试读 🪕「$i」末尾'
+    ];
+    final file = AgentFile.pdf('排练.pdf', pages, fullText: true);
+    expect(file.text, isNull);
+    expect(file.onDemand, isTrue);
+    expect(file.status, contains('本轮全文'));
+    final packets = <Map>[];
+    final progress = <String>[];
+    final sourcePages = <Map>[];
+    final tasks = <String?>{};
+    late CampusAgentRun run;
+    var mode = '';
+    const quiz =
+        '~~~figure\n<quiz items={[["哪种记录能比较两期读数？",["分期表","单次值"],0,"逐期对照"]]}/>\n~~~';
+    final invalidQuiz = quiz.replaceFirst('],0,', '],8,');
+    server.listen((request) async {
+      tasks.add(request.headers.value('x-agent-task-id'));
+      final packet = jsonDecode(await utf8.decodeStream(request));
+      packets.add(packet);
+      final content = (packet['messages'] as List).last['content'];
+      final message = content is List ? content.first['text'] : content;
+      String text = '读完了';
+      if (mode == 'quizUnavailable' && packets.length == 2) {
+        request.response.statusCode = 503;
+        await request.response.close();
+        return;
+      }
+      if (mode == 'script') {
+        text = '保存最大差值。\n~~~python\nprint("<quiz")\n~~~';
+      }
+      if (const {
+        'fixQuiz',
+        'badQuiz',
+        'quizCall',
+        'quizUnavailable',
+        'quizRead'
+      }.contains(mode)) {
+        text = packets.length == (mode == 'quizRead' ? 2 : 1)
+            ? '前文保留\n$invalidQuiz\n后文保留'
+            : mode == 'fixQuiz' || mode == 'quizRead'
+                ? quiz
+                : invalidQuiz;
+      }
+      String reason = 'stop';
+      if (packets.length == 1 &&
+              const {
+                '413',
+                'builtin413',
+                'fallbackLookup',
+                'context',
+                'reported',
+                'invalid',
+                'denied',
+                'revokeDirect',
+                'stopDirect'
+              }.contains(mode) ||
+          packets.length == 2 &&
+              const {'afterTool', 'lookupWindow', 'lookup413'}.contains(mode)) {
+        if (mode == 'revokeDirect') run.tools.access.conversation = false;
+        if (mode == 'stopDirect') run.stop();
+        request.response.statusCode = switch (mode) {
+          '413' || 'builtin413' || 'lookup413' => 413,
+          'denied' => 403,
+          _ => 400,
+        };
+        request.response.write(switch (mode) {
+          '413' || 'lookup413' => 'Request too large',
+          'builtin413' => '{"code":"agent_body_too_large"}',
+          'invalid' => '{"error":{"code":"invalid_request_error"}}',
+          'reported' =>
+            '{"error":{"message":"maximum context length is 16384 tokens (including max_tokens)"}}',
+          _ => '{"error":{"code":"context_length_exceeded"}}',
+        });
+        await request.response.close();
+        return;
+      }
+      if (message is String && message.startsWith('{')) {
+        final part = jsonDecode(message);
+        if (part['pages'] case List batch) {
+          sourcePages.addAll(batch.cast<Map>());
+          if (batch.first['page'] == 11 &&
+              (mode == 'unavailable' ||
+                  mode == 'temporary' && packets.length == 2)) {
+            request.response.statusCode = 503;
+            request.response.write('{"error":{"message":"busy"}}');
+            await request.response.close();
+            return;
+          }
+          text = jsonEncode({
+            'pages': [
+              for (final p in batch)
+                if (!(mode == 'missing' && p['page'] == 1) &&
+                    !(mode == 'allRetry' &&
+                        packets.length.isOdd &&
+                        p == batch.first) &&
+                    !(mode == 'middle' && p['page'] == 10) &&
+                    !(mode == 'complement' &&
+                        p['page'] == (packets.length == 1 ? 1 : 2)) &&
+                    !(mode == 'lateStop' && p['page'] == 1))
+                  {
+                    'page': p['page'],
+                    'note': '临时笔记${p['page']}号'
+                        '${mode == "allRetry" ? "摘要" * 70 : ""}',
+                    if (content is List) 'imageRead': mode != 'unsupported'
+                  }
+            ]
+          });
+          if (mode == 'cut' && packets.length == 1) reason = 'length';
+          if (mode == 'fenced') text = '```json\n$text\n```';
+          if (mode == 'once' && packets.length == 1) text = '非 JSON';
+          if (mode == 'lateStop' && packets.length == 2) run.stop();
+          if (mode == 'stop') run.stop();
+          if (mode == 'revoke') run.tools.access.conversation = false;
+          if (mode == 'reject') text = '无法提供';
+        }
+      }
+      final search = mode == 'pageLookup' && packets.length == 1;
+      final pickPage = mode == 'pageLookup' && packets.length == 2 ||
+          const {'scanLookup', 'lookupWindow', 'lookup413', 'quizRead'}
+                  .contains(mode) &&
+              packets.length == 1;
+      final compare = mode == 'comparePages' && packets.length <= 4;
+      final recall = compare ||
+          mode == 'quizCall' && packets.length == 2 ||
+          search ||
+          pickPage ||
+          (mode == 'lookup' ||
+                  mode == 'fallbackLookup' ||
+                  mode == 'directTool' ||
+                  mode == 'afterTool' ||
+                  mode == 'allRetry') &&
+              message is String &&
+              (message.contains('逐页摘要') ||
+                  mode == 'directTool' ||
+                  mode == 'afterTool') &&
+              (packet['messages'] as List).last['role'] == 'user';
+      request.response.write(jsonEncode({
+        'choices': [
+          {
+            'message': recall
+                ? {
+                    'tool_calls': [
+                      {
+                        'id': compare ? 'part${packets.length}' : 'read47',
+                        'type': 'function',
+                        'function': {
+                          'name': search ? 'search_file' : 'read_file',
+                          'arguments': jsonEncode(search
+                              ? {'query': '陶罐'}
+                              : {
+                                  'part': compare
+                                      ? packets.length
+                                      : pickPage
+                                          ? 3
+                                          : 47
+                                })
+                        }
+                      }
+                    ]
+                  }
+                : {'content': text},
+            'finish_reason': recall ? 'tool_calls' : reason
+          }
+        ]
+      }));
+      await request.response.close();
+    });
+    Future<AgentTurn> ask(AgentFile? material,
+        {AgentApi? direct,
+        AgentPdfSession? pdfSession,
+        String? prompt,
+        String failure = '',
+        int calls = 8,
+        List<AgentTurn> subsequent = const [],
+        AgentTurn? old}) async {
+      mode = failure;
+      packets.clear();
+      tasks.clear();
+      sourcePages.clear();
+      progress.clear();
+      final turn = AgentTurn(prompt ?? (material == null ? '下一个问题' : '（仅发送附件）'),
+          file: material, fromInput: true, attachmentOnly: material != null);
+      final access = AgentAccess(prefs, 'allow')..conversation = true;
+      final previous = old ??
+          (AgentTurn(goal, fromInput: true)
+            ..recipient = direct?.recipient
+            ..answer = '未授权给分批的旧回复'
+            ..finish());
+      if (subsequent.isNotEmpty) {
+        turn.study = subsequent.last.study?.follow(StudyIntent.follow);
+      }
+      await HttpOverrides.runWithHttpOverrides(() async {
+        run = CampusAgentRun(
+            config: AgentConfig({
+              'model': 'test',
+              'system_prompt': '校园助手',
+              'remaining': 5,
+              'unlimited': false,
+              'reset_at': '2099-01-01',
+              'file_overview': true,
+              'tools': {'propose_exam_import': '识别', 'get_exams': '考试'},
+              'budget': {
+                'timeout_seconds': 15,
+                'context_tokens': 32768,
+                'max_rounds': 6,
+                'max_calls': calls,
+                'max_tools_per_round': 3
+              }
+            }),
+            api: direct,
+            pdfSession: pdfSession,
+            tools: AgentTools(
+                dio: dio,
+                edu: EduProvider(dio),
+                schedule: CourseScheduleProvider(),
+                user: 9,
+                epoch: 1,
+                student: 'fixture',
+                revision: 1,
+                current: () => true,
+                turn: turn,
+                cancel: CancelToken(),
+                onProgress: () {},
+                access: access,
+                openDraft: (_) => throw UnimplementedError(),
+                openAcademicLogin: (_) async => false,
+                openSyncLogin: (_, __, ___, ____, _____) async => false),
+            store: open(),
+            previous: [previous, ...subsequent],
+            temporary: false,
+            effort: null,
+            changed: () => progress.add('${turn.waitMessage} ${turn.answer}'));
+        await run.execute(
+            () async => _Endpoint(Uri.parse('https://fixture.invalid/chat')));
+      }, _RouteHttp(server.port));
+      return turn;
+    }
+
+    final direct = await ask(file, direct: api);
+    expect(direct.error, isNull);
+    final body = (packets.single['messages'] as List).last['content'] as String;
+    expect(jsonEncode(packets.single['messages']), contains(goal));
+    for (final (i, page) in pages.indexed) {
+      expect('〔第 ${i + 1} 页〕\n$page'.allMatches(body).length, 1,
+          reason: '应在同一包内完整附第 ${i + 1} 页一次');
+    }
+    expect(body, isNot(contains('未附正文')));
+    expect(jsonEncode(direct.toJson()), isNot(contains('开头「')));
+    final small = AgentApi.configure(
+        addressText: 'https://fixture.invalid/v1',
+        key: testKey,
+        model: 'test',
+        window: 32768,
+        output: 2048);
+    for (final provider in [null, small]) {
+      final answer = await ask(file, direct: provider);
+      expect(answer.error, isNull);
+      expect(packets.length, greaterThan(2));
+      expect(sourcePages, [
+        for (final (i, page) in pages.indexed) {'page': i + 1, 'text': page}
+      ]);
+      for (final packet in packets.take(packets.length - 1)) {
+        expect(packet['tools'] ?? [], isEmpty);
+        final messages = jsonEncode(packet['messages']);
+        expect(messages, contains(goal));
+        expect(messages, isNot(contains('旧回复')));
+        expect(messages, isNot(contains('image_url')));
+        expect(messages, isNot(contains('临时笔记')));
+      }
+      final finalText = jsonEncode(packets.last['messages']);
+      expect(finalText, contains(goal));
+      expect(finalText, isNot(contains('开头「')));
+      for (var i = 1; i <= 47; i++) {
+        expect(finalText, contains('临时笔记$i号'));
+      }
+      final names =
+          (packets.last['tools'] as List).map((t) => t['function']['name']);
+      expect(names, contains('read_file'));
+      expect(names, isNot(contains('propose_exam_import')));
+      expect(progress.join(), contains('47'));
+      expect(progress.join(), isNot(contains('临时笔记')));
+      expect(jsonEncode(answer.toJson()), isNot(contains('临时笔记')));
+      expect(jsonEncode(answer.toJson()), isNot(contains('开头「')));
+      expect(answer.answer, '读完了');
+      await ask(null, old: answer, direct: provider);
+      expect(jsonEncode(packets.single), isNot(contains('开头「')));
+      expect(jsonEncode(packets.single), isNot(contains('临时笔记')));
+    }
+    for (final failure in ['stop', 'revoke']) {
+      final failed = await ask(file, failure: failure);
+      expect(failed.error, isNotNull, reason: failure);
+      expect(packets, hasLength(1));
+      expect(failed.answer, isEmpty);
+      expect(jsonEncode(failed.toJson()), isNot(contains('临时笔记')));
+    }
+    final large = await ask(file, calls: 2);
+    expect(large.error, contains('按需读取'));
+    expect(packets, isEmpty);
+    final secret = await ask(AgentFile.pdf(
+        '材料.pdf', [...pages, 'https://q.ujing.com.cn/fixture'],
+        fullText: true));
+    expect(secret.error, isNotNull);
+    expect(packets, isEmpty);
+    final partial =
+        await ask(AgentFile.pdf('短文.pdf', ['不应自动随包'], fullText: false));
+    expect(partial.error, isNull);
+    expect(jsonEncode(packets.single), isNot(contains('不应自动随包')));
+    final mixed = List.of(pages)..[10] = '';
+    final rendered = <int>[];
+    Uint8List image(int page) => Uint8List.fromList([9, 8, 7, 6, 5, page]);
+    AgentFile all({List<String>? text}) {
+      rendered.clear();
+      return AgentFile.pdf('排练.pdf', text ?? mixed, renderAll: (check) async* {
+        for (var i = 1; i <= (text ?? mixed).length; i++) {
+          check();
+          rendered.add(i);
+          yield image(i);
+        }
+      });
+    }
+
+    for (final scan in [false, true]) {
+      final original = await ask(
+          all(
+              text: scan
+                  ? List.filled(5, '')
+                  : ['前言', '无关段落', '陶罐的横切图', '校订信息', '版权页']),
+          direct: api);
+      expect(original.error, isNull);
+      final opened = <int>[];
+      final session =
+          AgentPdfSession(original, api.model, 9, 1, (page, check) async {
+        check();
+        opened.add(page);
+        return image(page);
+      });
+      final question = await ask(null,
+          direct: api,
+          old: original,
+          pdfSession: session,
+          failure: scan ? 'scanLookup' : 'pageLookup',
+          prompt: '换成陶罐那张图，只提示观察哪一处。');
+      expect(question.error, isNull);
+      expect(opened, [3]);
+      expect(packets, hasLength(scan ? 2 : 3));
+      expect(jsonEncode(packets.first['tools']), contains('read_file'));
+      expect(jsonEncode(packets.first['tools']).contains('search_file'), !scan);
+      expect(jsonEncode(packets.first), isNot(contains('陶罐的横切图')));
+      expect(jsonEncode(packets.first), isNot(contains('image_url')));
+      final wire = jsonEncode(packets.last);
+      expect((packets.last['messages'] as List).last['role'], 'tool');
+      expect(wire, contains('换成陶罐那张图，只提示观察哪一处。'));
+      expect(wire, contains('物理页 3'));
+      expect(
+          wire, contains('data:image/jpeg;base64,${base64Encode(image(3))}'));
+      expect(wire, isNot(contains(base64Encode(image(4)))));
+      expect(wire, isNot(contains('无关段落')));
+      expect(wire.contains('陶罐的横切图'), !scan);
+      expect(jsonEncode(question.toJson()), isNot(contains('陶罐的横切图')));
+      expect(jsonEncode(question.toJson()), isNot(contains('data:image')));
+      expect(question.queries, isEmpty);
+
+      if (!scan) {
+        Future<AgentTurn> follow(List<AgentTurn> after, String prompt,
+                [String failure = '']) =>
+            ask(null,
+                direct: api,
+                old: original,
+                pdfSession: session,
+                subsequent: after,
+                prompt: prompt,
+                failure: failure);
+        final exercise = await follow([], '换一道', 'fixQuiz');
+        expect(exercise.error, isNull);
+        expect(packets, hasLength(2));
+        expect(packets.last['tools'] ?? [], isEmpty);
+        expect(jsonEncode(packets.last), isNot(contains('陶罐的横切图')));
+        expect(exercise.answer, contains('前文保留'));
+        expect(exercise.answer, contains('后文保留'));
+        expect(exercise.answer, contains('],0,'));
+        expect(exercise.study, isNotNull);
+        final offset = exercise.answer.indexOf('```figure');
+        exercise.focusQuestion(exercise, offset, 0);
+        final code = await follow([exercise], '写一个统计脚本', 'script');
+        expect(jsonEncode(packets.single), contains('第 1 题（当前题）'));
+        expect(code.answer, contains('print("<quiz")'));
+        await follow([exercise, code], '给我一条线索。');
+        final history = jsonEncode(packets.single['messages']);
+        expect(history, isNot(contains('第 1 题（当前题）')));
+        expect(history, contains('哪种记录能比较两期读数'));
+        expect(history.indexOf('哪种记录能比较两期读数'),
+            lessThan(history.indexOf('写一个统计脚本')));
+        expect(history.indexOf('写一个统计脚本'), lessThan(history.indexOf('保存最大差值')));
+        expect(history.indexOf('保存最大差值'), lessThan(history.indexOf('给我一条线索')));
+        expect(jsonEncode(packets.single['tools']), contains('read_file'));
+        code.focusQuestion(exercise, offset, 0);
+        await follow([exercise, code], '这一步呢？');
+        expect(jsonEncode(packets.single), contains('第 1 题（当前题）'));
+        expect(jsonEncode(code.toJson()), isNot(contains('当前题')));
+        for (final failure in ['badQuiz', 'quizCall', 'quizUnavailable']) {
+          final broken = await follow([exercise, code], '换道练习', failure);
+          expect(packets, hasLength(2));
+          expect(packets.last['tools'] ?? [], isEmpty);
+          expect(broken.answer, contains('这组练习暂时无法显示'));
+          expect(broken.answer, contains('后文保留'));
+          expect(broken.answer, isNot(contains('逐期对照')));
+          await follow([exercise, code, broken], '核对第三页');
+          expect(jsonEncode(packets.single['tools']), contains('read_file'));
+          expect(jsonEncode(packets.single), isNot(contains('请用户补发')));
+        }
+        expect(opened, [3]);
+        opened.clear();
+        final read = await follow([exercise, code], '从第三页来一题', 'quizRead');
+        expect(read.error, isNull);
+        expect(read.study, isNotNull);
+        expect(packets, hasLength(3));
+        expect(opened, [3]);
+        expect(jsonEncode(packets[1]), contains('陶罐的横切图'));
+        expect(jsonEncode(packets.last), isNot(contains('陶罐的横切图')));
+        expect(jsonEncode(packets.last), isNot(contains('image_url')));
+        expect(packets.last['tools'] ?? [], isEmpty);
+      }
+
+      for (final limit in ['lookupWindow', 'lookup413']) {
+        final attempts = <int>[];
+        final bounded =
+            AgentPdfSession(original, api.model, 9, 1, (page, check) async {
+          check();
+          attempts.add(page);
+          return image(page);
+        });
+        final partial = await ask(null,
+            direct: api,
+            old: original,
+            pdfSession: bounded,
+            failure: limit,
+            prompt: '核对第三页');
+        expect(partial.error, isNull, reason: limit);
+        expect(packets, hasLength(3));
+        expect(attempts, [3]);
+        expect(jsonEncode(packets[1]), contains('image_url'));
+        final fallback = jsonEncode(packets.last);
+        expect(fallback, isNot(contains('image_url')));
+        expect(fallback, contains('第 3 页原图未随本次请求发送'));
+        expect(fallback, contains(limit == 'lookup413' ? '请求大小' : '模型窗口'));
+        if (!scan) expect(fallback, contains('陶罐的横切图'));
+        expect(partial.steps.where((s) => s.failed), isEmpty);
+      }
+      final compared = <int>[];
+      final comparisonSession =
+          AgentPdfSession(original, api.model, 9, 1, (page, check) async {
+        check();
+        compared.add(page);
+        return image(page);
+      });
+      final compare = await ask(null,
+          direct: api,
+          old: original,
+          pdfSession: comparisonSession,
+          failure: 'comparePages',
+          prompt: '帮我逐页比较前四页的插图。');
+      expect(compare.error, isNull);
+      expect(compared, [1, 2, 3, 4]);
+      expect(
+          compare.steps
+              .where((s) => s.name == 'read_file')
+              .expand((s) => s.displayPages),
+          [1, 2, 3, 4]);
+      final comparison = jsonEncode(packets.last);
+      expect(comparison, contains('物理页 1、2、3、4'));
+      for (var page = 1; page <= 4; page++) {
+        expect(comparison, contains(base64Encode(image(page))));
+      }
+      expect(comparison, isNot(contains(base64Encode(image(5)))));
+      expect(jsonEncode(compare.toJson()), isNot(contains('data:image')));
+
+      await ask(null,
+          direct: api, old: original, pdfSession: session, prompt: '早上好');
+      expect(jsonEncode(packets.single), isNot(contains('陶罐的横切图')));
+      expect(jsonEncode(packets.single), isNot(contains('image_url')));
+      await ask(null, old: original, pdfSession: session);
+      expect(jsonEncode(packets.single['tools']), isNot(contains('read_file')));
+      expect(jsonEncode(packets.single), isNot(contains('image_url')));
+      final restored =
+          AgentTurn.fromJson(jsonDecode(jsonEncode(original.toJson())));
+      await ask(null, direct: api, old: restored, pdfSession: session);
+      expect(jsonEncode(packets.single['tools']), isNot(contains('read_file')));
+      final sameName = AgentTurn('换一份', file: AgentFile('排练.pdf', '另一本书'))
+        ..finish();
+      expect(
+          session.forTurn(
+              run.tools, [original, sameName], api.recipient, api.model),
+          isNull);
+      expect(session.forTurn(run.tools, [original], api.recipient, 'another'),
+          isNull);
+      expect(session.forTurn(run.tools, [original], 'elsewhere', api.model),
+          isNull);
+      expect(session.forTurn(run.tools, [], api.recipient, api.model), isNull);
+      final round = session.forTurn(
+          run.tools, [original, question], api.recipient, api.model)!;
+      const ok = '{"items":[]}';
+      for (final view in ['overview', 'text']) {
+        expect(
+            await round.attach(
+                'read_file', {'part': 2, 'view': view}, ok, () {}),
+            ok);
+      }
+      expect(opened, [3]);
+      opened.clear();
+      for (final page in [1, 1, 2, 4, 5]) {
+        expect(await round.attach('read_file', {'part': page}, ok, () {}), ok);
+      }
+      expect(await round.attach('read_file', {'part': 6}, ok, () {}),
+          contains('error'));
+      expect(opened, [1, 2, 4, 5]);
+      final input = <Map<String, dynamic>>[
+        {'role': 'user', 'content': '核对不同页上的证据'}
+      ];
+      final originalInput = jsonEncode(input);
+      for (final reason in ['模型窗口', '请求大小']) {
+        final wire = round.withPages(input, (candidate) {
+          final parts = candidate.first['content'];
+          return parts is List && parts.length > 3 ? reason : null;
+        });
+        final partial = jsonEncode(wire);
+        expect(partial, contains('第 4、5 页原图未随本次请求发送'));
+        expect(partial, contains(reason));
+        expect(partial, contains('物理页 1、2'));
+        expect(partial, isNot(contains(base64Encode(image(4)))));
+        final noImages = round.withPages(input, (_) => reason);
+        expect(noImages.first['content'], contains('第 1、2、4、5 页'));
+        expect(jsonEncode(noImages), isNot(contains('image_url')));
+      }
+      expect(jsonEncode(input), originalInput);
+      expect(jsonEncode(round.withPages(input, (_) => null)),
+          contains('物理页 1、2、4、5'));
+      // 合计超过 4 MiB、整包仍有空间，不应被手选图片的限制截断。
+      if (!scan) {
+        final large =
+            AgentPdfSession(original, api.model, 9, 1, (page, check) async {
+          check();
+          return Uint8List(1100000);
+        }).forTurn(run.tools, [original], api.recipient, api.model)!;
+        for (var i = 1; i <= 4; i++) {
+          expect(await large.attach('read_file', {'part': i}, ok, () {}), ok);
+        }
+        final whole = large.withPages(
+            input,
+            (candidate) =>
+                utf8.encode(jsonEncode(candidate)).length > large.byteLimit
+                    ? '请求大小'
+                    : null);
+        expect(whole.first['content'], hasLength(5));
+      }
+      expect(session.source.file!.fullPages, hasLength(5));
+      late AgentPdfSession revokeDuringRead;
+      revokeDuringRead =
+          AgentPdfSession(original, api.model, 9, 1, (page, check) async {
+        session.close();
+        revokeDuringRead.close();
+        return image(page);
+      });
+      final cancelled = await ask(null,
+          direct: api,
+          old: original,
+          pdfSession: revokeDuringRead,
+          failure: 'scanLookup');
+      expect(cancelled.error, contains('授权'));
+      expect(jsonEncode(packets.single), isNot(contains('image_url')));
+      expect(round.allowed(), isFalse);
+      expect(session.source.file!.fullPages, isEmpty);
+      await ask(null, direct: api, old: original, pdfSession: session);
+      expect(jsonEncode(packets.single['tools']), isNot(contains('read_file')));
+      expect(opened, [1, 2, 4, 5]);
+    }
+    // 内置默认预算。每一批先缺一条再补齐，仍能核对原页和正式讲解。
+    final retryAll = await ask(all(), calls: 12, failure: 'allRetry');
+    expect(retryAll.error, isNull);
+    expect(retryAll.answer, '读完了');
+    expect(packets, hasLength(12));
+    expect(rendered, List.generate(mixed.length, (i) => i + 1));
+    expect(
+        run.budget.deadline, greaterThanOrEqualTo(const Duration(minutes: 15)));
+    final readPages = <int>[];
+    for (var batch = 0; batch < packets.length - 2; batch += 2) {
+      final first = packets[batch]['messages'] as List;
+      expect(first, packets[batch + 1]['messages']);
+      final content = first.last['content'] as List;
+      final requested = jsonDecode(content.first['text'])['pages'] as List;
+      expect(requested.length, lessThanOrEqualTo(10));
+      expect(content, hasLength(requested.length + 1));
+      for (final page in requested) {
+        readPages.add(page['page']);
+      }
+    }
+    expect(readPages, List.generate(mixed.length, (i) => i + 1));
+    final delivered = packets.last['messages'] as List;
+    expect(delivered.last['role'], 'tool');
+    final review = jsonEncode(delivered);
+    for (final page in readPages) {
+      expect(review, contains('临时笔记$page号'));
+    }
+    expect(review, isNot(contains('data:image/')));
+    final directBook = all();
+    final directImages = await ask(directBook, direct: api);
+    expect(directImages.error, isNull);
+    expect(packets, hasLength(1));
+    expect(rendered, List.generate(47, (i) => i + 1));
+    expect(directBook.takePdfImages(), isNull);
+    final directParts =
+        (packets.single['messages'] as List).last['content'] as List;
+    expect(directParts, hasLength(48));
+    expect(directParts.first['text'], isNot(contains('已分批')));
+    for (final (i, page) in mixed.indexed) {
+      expect(directParts.first['text'], contains('〔第 ${i + 1} 页〕\n$page'));
+      expect(directParts[i + 1]['image_url']['url'],
+          'data:image/jpeg;base64,${base64Encode(image(i + 1))}');
+    }
+    expect(jsonEncode(packets.single['messages']), contains(goal));
+    expect(jsonEncode(directImages.toJson()), isNot(contains('data:image/')));
+    await ask(null, direct: api, old: directImages);
+    expect(jsonEncode(packets.single), isNot(contains('data:image/')));
+    expect(jsonEncode(packets.single), isNot(contains('开头「47」')));
+    final extra = await ask(all(), direct: api, failure: 'directTool');
+    expect(extra.error, isNull);
+    expect(packets, hasLength(2));
+    expect((packets.last['messages'] as List).last['role'], 'tool');
+    final toolInput = (packets.last['messages'] as List)
+        .singleWhere((row) => row['role'] == 'user' && row['content'] is List);
+    expect((toolInput['content'] as List).first['text'], contains(mixed.last));
+
+    AgentApi withCalls(int count) => AgentApi.configure(
+        addressText: 'https://fixture.invalid/v1',
+        key: testKey,
+        model: 'test',
+        calls: count,
+        output: 2048);
+    for (final rejection in ['413', 'context', 'reported']) {
+      final direct = withCalls(rejection == 'reported' ? 20 : 8);
+      final done = await ask(all(), direct: direct, failure: rejection);
+      expect(done.error, isNull, reason: rejection);
+      final first = packets.first['messages'].last['content'] as List;
+      expect(first, hasLength(48));
+      expect(rendered, List.generate(47, (i) => i + 1));
+      final readings = packets.skip(1).take(packets.length - 2);
+      expect(readings.length, greaterThan(1));
+      for (final batch in readings) {
+        expect(batch['tools'] ?? [], isEmpty);
+        final parts = batch['messages'].last['content'] as List;
+        final rows = jsonDecode(parts.first['text'])['pages'] as List;
+        if (rejection == 'reported') expect(rows.length, lessThan(8));
+        for (final (i, row) in rows.indexed) {
+          expect(parts[i + 1], first[row['page']]);
+        }
+      }
+      expect(
+          sourcePages.map((r) => r['page']), List.generate(47, (i) => i + 1));
+      final finalText = packets.last['messages'].last['content'] as String;
+      expect(finalText, contains('临时笔记47号'));
+      expect(finalText, isNot(contains(mixed.last)));
+      expect(run.budget.remainingModels, direct.calls - packets.length);
+      if (rejection != 'reported') {
+        expect(run.budget.remainingModels, 0);
+        expect(packets.last['tools'] ?? [], isEmpty);
+      }
+    }
+    expect((await ask(file, direct: api, failure: 'context')).error, isNull);
+    expect(sourcePages.map((r) => r['text']), pages);
+    expect(jsonEncode(packets), isNot(contains('data:image/')));
+    expect(
+        (await ask(all(text: ['', '']), failure: 'builtin413')).error, isNull);
+    expect(sourcePages.map((r) => r['page']), [1, 2]);
+    expect(tasks.single, isNotNull);
+    expect(packets, hasLength(3));
+    final fromNotes = await ask(all(), direct: api, failure: 'fallbackLookup');
+    expect(fromNotes.error, isNull);
+    expect(packets, hasLength(9));
+    expect(packets.last['messages'].last['role'], 'tool');
+    expect(jsonEncode(packets.last), contains('临时笔记47号'));
+    expect(jsonEncode(packets.last), isNot(contains('data:image/')));
+    final limited = await ask(all(), direct: withCalls(7), failure: '413');
+    expect(limited.error, contains('拆分'));
+    expect(packets, hasLength(1));
+    for (final failure in [
+      'invalid',
+      'denied',
+      'revokeDirect',
+      'stopDirect',
+      'afterTool'
+    ]) {
+      final failed = await ask(all(), direct: api, failure: failure);
+      expect(failed.error, isNotNull, reason: failure);
+      expect(packets, hasLength(failure == 'afterTool' ? 2 : 1),
+          reason: failure);
+      expect(sourcePages, isEmpty);
+    }
+
+    for (final provider in [null, small]) {
+      final book = all();
+      final done = await ask(book, direct: provider);
+      expect(done.error, isNull);
+      expect(packets.length, provider == null ? 6 : 7);
+      expect(tasks, hasLength(1));
+      expect(tasks.single == null, provider != null);
+      final sent = <String>[];
+      for (final batch in packets.take(packets.length - 1)) {
+        expect(batch['tools'] ?? [], isEmpty);
+        final content = (batch['messages'] as List).last['content'] as List;
+        expect(content.length, inInclusiveRange(2, provider == null ? 11 : 9));
+        expect(content.first['text'], contains(goal));
+        final rows = jsonDecode(content.first['text'])['pages'] as List;
+        expect(rows.length, content.length - 1);
+        for (final (i, r) in rows.indexed) {
+          final p = r['page'] as int;
+          expect(r['text'], mixed[p - 1]);
+          final url = content[i + 1]['image_url']['url'] as String;
+          expect(url, 'data:image/jpeg;base64,${base64Encode(image(p))}');
+          sent.add(url);
+        }
+      }
+      expect(sent.length, 47);
+      expect(
+          sourcePages.map((e) => e['page']), List.generate(47, (i) => i + 1));
+      final last = (packets.last['messages'] as List).last['content'] as String;
+      expect(last, contains('临时笔记11号'));
+      expect(last, contains('临时笔记47号'));
+      expect(last, isNot(contains(mixed.last)));
+      expect(jsonEncode(packets.last), isNot(contains('data:image/')));
+      expect(jsonEncode(done.toJson()), isNot(contains('临时笔记')));
+      expect(
+          jsonEncode(done.toJson()), isNot(contains(base64Encode(image(1)))));
+      expect(done.canResend(done.recipient, run.tools.access), isFalse);
+      expect(book.takePdfImages(), isNull);
+    }
+    final noRoom = await ask(all(), calls: 5);
+    expect(noRoom.error, contains('拆分'));
+    expect(packets.isEmpty, isTrue);
+    expect(rendered, isEmpty);
+    final longApi = AgentApi.configure(
+        addressText: 'https://fixture.invalid/v1',
+        key: testKey,
+        model: 'test',
+        seconds: 1200,
+        calls: 10);
+    for (final (provider, seconds) in [
+      (small, 900),
+      (longApi, 1200),
+      (null, 900)
+    ]) {
+      final completed = await ask(all(), direct: provider);
+      expect(completed.error, isNull);
+      expect(run.budget.deadline, Duration(seconds: seconds));
+      expect(run.budget.maxRequests, provider?.calls ?? 8);
+    }
+    expect(small.seconds, 180);
+    final ordinary = await ask(file, direct: small);
+    expect(ordinary.error, isNull);
+    expect(run.budget.deadline, const Duration(seconds: 180));
+    for (final failure in ['stop', 'revoke']) {
+      final failed = await ask(all(), failure: failure);
+      expect(failed.error, isNotNull);
+      expect(packets.length, 1);
+      expect(rendered.length, 10);
+    }
+    for (final mode in ['fenced', 'once', 'complement', 'cut', 'middle']) {
+      final partial = await ask(all(), failure: mode);
+      expect(partial.error, isNull, reason: mode);
+      expect(packets, hasLength(mode == 'fenced' ? 6 : 7), reason: mode);
+      expect(rendered, List.generate(47, (i) => i + 1));
+      final sent = (packets.last['messages'] as List).last['content'] as String;
+      for (var i = 1; i <= 47; i++) {
+        expect(sent.contains('临时笔记$i号'), mode != 'middle' || i != 10,
+            reason: '$mode / $i');
+      }
+      expect(partial.answer, contains('读完了'));
+      if (mode == 'middle') {
+        expect(partial.answer, contains('第 10 页'));
+        expect(sent, contains('第 10 页'));
+      } else {
+        expect(partial.answer, '读完了');
+      }
+    }
+    for (final mode in ['temporary', 'unavailable']) {
+      final retry = await ask(all(), calls: 10, failure: mode);
+      expect(retry.error, isNull);
+      expect(packets.length, 7);
+      expect(sourcePages.where((row) => row['page'] == 11), hasLength(2));
+      expect(sourcePages.where((row) => row['page'] == 21), hasLength(1));
+      expect(retry.answer.contains('第 11–20 页'), mode == 'unavailable');
+      expect(jsonEncode(packets.last), contains('临时笔记47号'));
+    }
+    final lastCall = await ask(all(), calls: 6, failure: 'middle');
+    expect(packets, hasLength(6));
+    expect(lastCall.answer, contains('第 10 页'));
+    expect(jsonEncode(packets.last), contains('临时笔记47号'));
+    final stopped = await ask(all(), failure: 'lateStop');
+    expect(stopped.error, isNotNull);
+    expect(packets, hasLength(2));
+    final narrow = AgentApi.configure(
+        addressText: 'https://fixture.invalid/v1',
+        key: testKey,
+        model: 'test',
+        calls: 13,
+        window: 32768,
+        output: 1024);
+    final smallerBatches = await ask(all(), direct: narrow);
+    expect(smallerBatches.error, isNull);
+    expect(packets, hasLength(13));
+    expect(
+        sourcePages.map((row) => row['page']), List.generate(47, (i) => i + 1));
+    AgentFile scan() => all(text: List.filled(21, '  \n'));
+    final scanned = scan();
+    expect(scanned.readable, isTrue);
+    final scans = await ask(scanned);
+    expect(scans.error, isNull);
+    expect(packets.length, 4);
+    expect(rendered.length, 21);
+    expect(scanned.readTools(overview: false), isEmpty);
+    expect(scanned.tools, isEmpty);
+    final scanPacket = jsonEncode(packets.last);
+    final exposed = (packets.last['tools'] as List? ?? [])
+        .map((tool) => tool['function']['name']);
+    expect(exposed, isNot(contains('get_exams')));
+    for (final absent in [
+      'search_file',
+      'read_file',
+      'propose_exam_import',
+      'data:image/',
+      '全部文字层',
+      '需要核对时按原页码读取'
+    ]) {
+      expect(scanPacket, isNot(contains(absent)), reason: absent);
+    }
+    expect(scanPacket, contains('手选'));
+    expect(scanPacket, contains('临时笔记9号'));
+    expect(jsonEncode(scans.toJson()), isNot(contains('临时笔记')));
+    final tooMany = await ask(scan(), calls: 2);
+    expect(tooMany.error, contains('手选'));
+    expect(tooMany.error, isNot(contains('按需读取')));
+    expect(packets, isEmpty);
+    expect(rendered, isEmpty);
+    final incomplete = await ask(scan(), failure: 'missing');
+    expect(incomplete.error, isNull);
+    expect(incomplete.answer, contains('第 1 页'));
+    expect(incomplete.answer, contains('读完了'));
+    expect(packets, hasLength(5));
+    expect(jsonEncode(packets.last), contains('临时笔记21号'));
+    final lookup = await ask(all(), failure: 'lookup');
+    expect(lookup.error, isNull);
+    expect(packets.length, 7);
+    final rows = packets.last['messages'] as List;
+    expect(rows.last['role'], 'tool');
+    expect(jsonDecode(rows.last['content'])['items'].single,
+        {'part': 47, 'offset': 0, 'text': pages.last});
+
+    // 每张图片均未超单张限制，合起来超出 8 MiB 请求则拆包，不跳页、不重复。
+    final split =
+        AgentFile.pdf('重图.pdf', ['一', '二', '三'], renderAll: (check) async* {
+      for (var i = 0; i < 3; i++) {
+        yield Uint8List(2200000)..[0] = i;
+      }
+    });
+    final result = await ask(split);
+    expect(result.error, isNull);
+    expect(packets.length, 3);
+    expect(sourcePages.map((e) => e['page']), [1, 2, 3]);
+    for (final packet in packets) {
+      expect(
+          utf8.encode(jsonEncode(packet)).length, lessThanOrEqualTo(8 << 20));
+    }
+    final largeImages =
+        AgentFile.pdf('合订本.pdf', mixed, renderAll: (check) async* {
+      for (var i = 0; i < mixed.length; i++) {
+        check();
+        yield Uint8List(315000)..[0] = i;
+      }
+    });
+    final single = await ask(largeImages, direct: api);
+    expect(single.error, isNull);
+    expect(packets.length, 1);
+    final sent = (packets.single['messages'] as List).last['content'] as List;
+    expect(sent.length, 48);
+    expect(sent.first['text'], contains(mixed.last));
+    expect(utf8.encode(jsonEncode(packets.single)).length,
+        inInclusiveRange(18 << 20, 32 << 20));
+    expect(jsonEncode(single.toJson()), isNot(contains('image_url')));
+  });
+
   test('两个接口的列选区、流式改图、纯文字和历史课程隔离', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
@@ -400,20 +1394,24 @@ void main() {
         '班级,小时,备注\r\n1.10,0,私密备注\r\n1.10,,私密备注\r\n1.1,4,私密备注\r\n1.10,6,私密备注');
     final selected =
         AgentFile.table(original.name, original.csv!.select({0, 1}));
-    final config = AgentConfig({
-      'model': 'test',
-      'system_prompt': '校园助手',
-      'remaining': 5,
-      'unlimited': false,
-      'reset_at': '2099-01-01',
-      'tools': {'file_stats': '统计', 'file_table': '选列'},
-      'budget': {
-        'timeout_seconds': 15,
-        'max_rounds': 4,
-        'max_calls': 4,
-        'max_tools_per_round': 3
-      },
-    });
+    Object? calculate;
+    final calculations = <List<String>>[];
+    AgentConfig configFor(bool overview) => AgentConfig({
+          if (calculate != null) 'calculate': calculate,
+          if (overview) 'file_overview': true,
+          'model': 'test',
+          'system_prompt': '校园助手',
+          'remaining': 5,
+          'unlimited': false,
+          'reset_at': '2099-01-01',
+          'tools': {'file_stats': '统计', 'file_table': '选列'},
+          'budget': {
+            'timeout_seconds': 15,
+            'max_rounds': 4,
+            'max_calls': 4,
+            'max_tools_per_round': 3
+          },
+        });
     final packets = <Map>[];
     const chart =
         '各班记录\n```figure\n<table columns={["班级","小时"]} rows={data_1_file_table.rows.map(r=>[r["班级"],r["小时"]==null?"缺失":r["小时"]])}/>\n```';
@@ -433,7 +1431,25 @@ void main() {
             'type': 'function',
             'function': {'name': name, 'arguments': jsonEncode(args)}
           };
-      if (id == 1 || id == 4) {
+      if (calculations.isNotEmpty) {
+        r.response.write(jsonEncode({
+          'choices': [
+            {
+              'message': {
+                'tool_calls': [
+                  for (final (index, expression)
+                      in calculations.removeAt(0).indexed)
+                    {
+                      ...call('calculate', {'expression': expression}),
+                      'id': 'calc_${packets.length}_$index',
+                    },
+                ]
+              },
+              'finish_reason': 'tool_calls'
+            }
+          ]
+        }));
+      } else if (id == 1 || id == 4) {
         r.response.write(jsonEncode({
           'choices': [
             {
@@ -480,7 +1496,11 @@ void main() {
     final past = <AgentTurn>[];
     final updates = <String>[];
     Future<AgentTurn> ask(String question,
-        {AgentFile? file, bool direct = false, StudyPath? study}) async {
+        {AgentFile? file,
+        bool direct = false,
+        bool overview = false,
+        StudyPath? study,
+        String? expectedError}) async {
       final turn = AgentTurn(question, file: file)..study = study;
       final access = AgentAccess(prefs, 'allow')..conversation = true;
       final tools = AgentTools(
@@ -501,7 +1521,7 @@ void main() {
           openSyncLogin: (_, __, ___, ____, _____) async => false);
       await HttpOverrides.runWithHttpOverrides(() async {
         final run = CampusAgentRun(
-            config: config,
+            config: configFor(overview),
             api: direct ? api : null,
             tools: tools,
             store: open(),
@@ -513,7 +1533,7 @@ void main() {
         await run.execute(
             () async => _Endpoint(Uri.parse('https://fixture.invalid/chat')));
       }, _RouteHttp(server.port));
-      expect(turn.error, isNull);
+      expect(turn.error, expectedError);
       past.add(AgentTurn.fromJson(jsonDecode(jsonEncode(turn.toJson()))));
       return turn;
     }
@@ -545,6 +1565,7 @@ void main() {
     }
     final wire = jsonEncode(packets.skip(3).toList());
     for (final marker in [
+      '固定坐标范围',
       '客户端图解手册',
       '```trace',
       'figure_ref',
@@ -586,8 +1607,201 @@ void main() {
         direct: true,
         study: StudyPath.start(
             topic: '自编规则', material: false, intent: StudyIntent.trace));
+    final teaching = packets.last['messages'].first['content'] as String;
+    for (final part in ['plot', 'marks', '固定坐标范围', '带着学']) {
+      expect(teaching, contains(part));
+    }
+    expect(teaching, isNot(contains('仅在用户要求练习')));
     expect(jsonEncode(packets.last), contains('```trace'));
     expect(jsonEncode(packets.last), isNot(contains('口述史')));
+
+    const request = '我准备温习，下条传来的材料只解释其中的第二句，不出题。';
+    const oldAnswer = '请上传，旧讲义里讨论过石版画。';
+    await ask(request, study: past.last.study!.follow(StudyIntent.follow));
+    past.last.answer = oldAnswer;
+    final material = AgentFile('选段.txt', '纸面铺色。用干纸巾吸走余色。');
+    await ask('（仅发送附件）', file: material);
+    final transfer = jsonEncode(packets.last['messages']);
+    expect(transfer, contains(request));
+    expect(transfer, contains('干纸巾'));
+    expect(transfer, isNot(contains(oldAnswer)));
+    expect(transfer, isNot(contains('展示我的自编规则')));
+    expect(transfer, isNot(contains('前课私有例子')));
+    expect(transfer, isNot(contains('秘密解析')));
+    expect(transfer, isNot(contains('私密备注')));
+    for (final example in ['相邻两项求和', '一小时等于60分钟', '爬楼梯', '默认一课 8 题']) {
+      expect(transfer, isNot(contains(example)), reason: '发给模型的协议不应附带现成题解');
+    }
+    expect(transfer, contains('```trace'));
+    expect(transfer, contains('quiz'));
+
+    // 首次回复里有自发生成的题卡。重试仍须带上用户发文件前的原话。
+    past.removeLast();
+    final automatic = StudyPath.forExercise(
+        '~~~figure\n<quiz items={[["甲",["是","否"],0,"原因甲"]]}/>\n~~~',
+        material: true)!;
+    await ask('（仅发送附件）', file: material, study: automatic, direct: true);
+    final repeated = jsonEncode(packets.last['messages']);
+    expect(repeated, contains(request));
+    expect(repeated, contains('干纸巾'));
+    expect(repeated, isNot(contains('前课私有例子')));
+    expect(repeated, isNot(contains('展示我的自编规则')));
+    expect(repeated, isNot(contains(oldAnswer)));
+    expect(repeated, isNot(contains('默认一课')));
+
+    // 先在普通对话里说明自定义规则，生成卡片后仍能用原话更正。
+    past.clear();
+    const rule = '两枚木牌交换时，浅色牌变为深色，其他牌保持不变。';
+    await ask(rule);
+    final generated = AgentTurn('按上条规则演示一次')
+      ..answer = '~~~figure\n<quiz items={[["甲",["是","否"],0,"不重放的解析"]]}/>\n~~~'
+      ..finish();
+    past.add(AgentTurn.fromJson(jsonDecode(jsonEncode(generated.toJson()))));
+    await ask('再按原规则演示，改用三枚木牌',
+        study: past.last.study!.follow(StudyIntent.follow));
+    final amend = jsonEncode(packets.last['messages']);
+    expect(amend, contains(rule));
+    expect(amend, contains('按上条规则演示一次'));
+    expect(amend, isNot(contains('不重放的解析')));
+    // 先切到另一组并确认带分数续课，再回到先前题组追问。
+    final originalPath = generated.study!;
+    final alternate = AgentTurn('换一组，练习纸灯结构')
+      ..answer =
+          '~~~figure\n<quiz items={[["另一组的题干",["是","否"],0,"另一组的解析"]]}/>\n~~~'
+      ..finish();
+    expect(alternate.study!.id, isNot(originalPath.id));
+    past.add(AgentTurn.fromJson(jsonDecode(jsonEncode(alternate.toJson()))));
+    await ask('另一组成绩得分二十七，错题涉及纸灯骨架',
+        study: alternate.study!.follow(StudyIntent.next));
+    await ask('仅提示木牌题', study: originalPath.follow(StudyIntent.hint));
+    final hint = jsonEncode(packets.last['messages']);
+    expect(hint, contains(rule));
+    expect(hint, isNot(contains('纸灯')));
+    expect(hint, isNot(contains('不重放的解析')));
+    expect(hint, isNot(contains('另一组成绩')));
+    for (final direct in [true, false]) {
+      await ask('详细一点',
+          study: originalPath.follow(StudyIntent.follow), direct: direct);
+      final followUp = jsonEncode(packets.last['messages']);
+      expect(followUp, contains(rule));
+      expect(followUp, contains('按上条规则演示一次'));
+      expect(followUp, contains('仅提示木牌题'));
+      expect(followUp, isNot(contains('另一组成绩')));
+      expect(followUp, isNot(contains('纸灯')));
+      expect(followUp, isNot(contains('另一组的题干')));
+    }
+    // 文件先讲解，随后才生成测验。自然追问沿用同来源讲解和题号，
+    // 不重发附件、隐藏答案或另一门课的解答。
+    past.clear();
+    final earlier = AgentTurn('上次学习', file: AgentFile('另册.txt', '另册原件'))
+      ..answer = '另一门讲解'
+      ..finish();
+    final teachingFile = AgentTurn('请从头讲', file: AgentFile('图版.pdf', '附件不能重发'))
+      ..answer = '本次讲解在对照构图与留白。'
+      ..finish();
+    final practice = AgentTurn('来两题')
+      ..answer =
+          '~~~figure\n<quiz items={[["看构图",["松","紧"],1,"丢弃解析甲"],["看留白",["多","少"],0,"丢弃解析乙"]]}/>\n~~~'
+      ..finish();
+    past.addAll([earlier, teachingFile, practice]);
+    final followPath = practice.study!.follow(StudyIntent.follow);
+    await ask('第二题先只给提示', study: followPath);
+    final linked = jsonEncode(packets.last['messages']);
+    expect(linked, contains('本次讲解在对照构图与留白'));
+    expect(linked, contains('第 2 题'));
+    expect(linked, contains('看留白'));
+    for (final absent in ['附件不能重发', '另一门讲解', '丢弃解析甲', '丢弃解析乙']) {
+      expect(linked, isNot(contains(absent)));
+    }
+    for (final restricted in [
+      AgentTurn('讲解', lostFile: '习作.pdf')..recipient = 'elsewhere',
+      AgentTurn('讲解', lostFile: '习作.pdf')..personal = true,
+      AgentTurn('讲解', lostFile: '习作.pdf')..sourcesKnown = false,
+      AgentTurn('讲解', lostFile: '习作.pdf')..memorySources.add(19),
+    ]) {
+      past
+        ..clear()
+        ..add(restricted
+          ..answer = '受限讲解'
+          ..finish())
+        ..add(practice);
+      await ask('只给一点提示', study: followPath);
+      final next = jsonEncode(packets.last['messages']);
+      expect(next, contains('看留白'));
+      expect(next, isNot(contains('受限讲解')));
+    }
+    past.clear();
+    final pages =
+        AgentFile.pdf('观测簿.pdf', List.generate(60, (i) => '第$i组观测' * 100));
+    for (final (direct, advertised) in [
+      (false, false),
+      (true, false),
+      (false, true)
+    ]) {
+      await ask('浏览这份材料', file: pages, direct: direct, overview: advertised);
+      final packet = packets.last;
+      final declaration = (packet['tools'] as List)
+          .singleWhere((e) => e['function']['name'] == 'read_file');
+      final fields = declaration['function']['parameters']['properties'] as Map;
+      expect(fields.containsKey('view'), direct || advertised);
+      expect(
+          jsonEncode((packet['messages'] as List).last)
+              .contains('view:overview'),
+          direct || advertised);
+    }
+    for (final (direct, flag) in [
+      (false, null),
+      (false, false),
+      (false, 'true'),
+      (true, null),
+      (false, true),
+    ]) {
+      calculate = flag;
+      final enabled = direct || flag == true;
+      final start = packets.length;
+      if (enabled) {
+        calculations.addAll([
+          ['1/0'],
+          ['log10(2500)'],
+        ]);
+      }
+      final answer = await ask('验算结果', direct: direct);
+      final declared = (packets[start]['tools'] as List? ?? const [])
+          .where((e) => e['function']['name'] == 'calculate');
+      expect(declared.length, enabled ? 1 : 0);
+      expect(packets.length - start, enabled ? 3 : 1);
+      if (!enabled) continue;
+      final parameters = declared.single['function']['parameters'];
+      expect(parameters['additionalProperties'], isFalse);
+      expect(parameters['required'], ['expression']);
+      expect(parameters['properties']['expression']['maxLength'], 256);
+      final receipts = (packets.last['messages'] as List)
+          .where((m) => m['role'] == 'tool')
+          .map((m) => jsonDecode(m['content']))
+          .toList();
+      expect(receipts, hasLength(2));
+      expect(receipts.first['error'], contains('除'));
+      expect(receipts.last['value'], closeTo(3.3979400086720375, 1e-12));
+      expect(
+          answer.steps
+              .where((s) => s.name == 'calculate')
+              .map((s) => s.success),
+          [false, true]);
+      expect(answer.queries, isEmpty);
+    }
+    final before = packets.length;
+    calculations.add(['1+2', '3+4', '5+6', '7+8']);
+    final checked = await ask('一起核对', file: pages);
+    expect(checked.steps.where((s) => s.name == 'calculate'), hasLength(3));
+    expect(packets.length, before + 2);
+    final history = packets.last['messages'] as List;
+    final ids = [for (var i = 0; i < 3; i++) 'calc_${before + 1}_$i'];
+    final sent = history.lastWhere((m) => m['tool_calls'] != null);
+    expect((sent['tool_calls'] as List).map((c) => c['id']), ids);
+    final receipts = history.where((m) => m['role'] == 'tool');
+    expect(receipts.map((m) => m['tool_call_id']), ids);
+    expect(receipts.map((m) => jsonDecode(m['content'])['value']), [3, 7, 11]);
+    expect(history.last['content'], contains('末尾 1 项未执行'));
   });
 
   test('本机检出设备码后不附图，跨轮改图也不套用上一张照片的编号', () async {
@@ -748,9 +1962,9 @@ void main() {
         '说明\n```dart\nprint(1);\n```');
     expect(plainAgentReply('说明\n~~~figure\n未闭合', streaming: true), '说明');
     for (final question in [
-      '设备码:ABC12345',
-      '密码是123456',
-      '查 123456789123456789',
+      'NQT=aaaa1111-bbbb-cccc-dddd-eeeeffffffff',
+      'Authorization: Bearer sample0-only-value-43',
+      'sk-' '123456781234567812345678123456781234567812345678',
       'https://h5.qiekj.com/skip?NQT=abc'
     ]) {
       expect(() => checkAgentInput(AgentTurn(question)),
@@ -1009,6 +2223,7 @@ void main() {
                 'search_exam_papers',
                 'get_campus_calendar',
                 if (own == null) 'propose_exam_import',
+                if (own != null) 'calculate',
               ],
               reason: question);
           expect(jsonEncode(packets.last).contains('synthetic_'), isFalse);
@@ -1324,6 +2539,93 @@ void main() {
     expect(jsonEncode(back.toJson()), jsonEncode(turn.toJson()));
   });
 
+  test('图前有存档时省略的内容，重开仍对应原图，来源失效不改用另一张图', () {
+    const hidden =
+        '~~~figure\n{@const data_1_get_erke={}}\n<text>限本轮</text>\n~~~';
+    const selected =
+        '~~~figure\n{@const data_2_get_grades={}}\n<text>选中的图</text>\n~~~';
+    const fallback = '~~~figure\n<text>另一张旧图</text>\n~~~';
+    final prior = AgentTurn('先画图')
+      ..answer = fallback
+      ..finish();
+    final source = AgentTurn('比较两图')
+      ..personal = true
+      ..answer = '$hidden\n$selected\n$fallback'
+      ..finish();
+    final reply = AgentTurn('讲一下图中变化')
+      ..linkSource(source, offset: source.answer.indexOf(selected));
+    AgentTurn restored(AgentTurn turn) =>
+        AgentTurn.fromJson(jsonDecode(jsonEncode(turn.toJson())));
+    for (final saved in [true, false]) {
+      for (final (allowed, readable) in [
+        (true, true),
+        (false, true),
+        (true, false)
+      ]) {
+        final turn = saved ? restored(reply) : reply;
+        final context = AgentContext(
+            turn: turn,
+            previous: [prior, saved ? restored(source) : source],
+            window: 8192,
+            personalAllowed: allowed,
+            availableMemories: {},
+            readable: {if (readable) 'get_grades'},
+            prompt: '助手');
+        final wire = jsonEncode(context.messages([turn.userMessage], []));
+        expect(wire.contains('选中的图'), allowed && readable);
+        expect(wire, isNot(contains('另一张旧图')));
+        expect(wire, isNot(contains('限本轮')));
+      }
+    }
+  });
+
+  test('同名新文档隔离旧回复和追问推导，保留指令、其他文件和新文档的追问', () {
+    final old = AgentTurn('请核对每份材料的数量', file: AgentFile('目录.txt', '旧内容'))
+      ..answer = '旧数七百三十一'
+      ..finish();
+    final button = AgentTurn('旧图里为什么是七百三十一？')
+      ..linkSource(old)
+      ..answer = '旧图结论'
+      ..finish();
+    final follow = AgentTurn('下一份也给换算过程')
+      ..answer = '沿用旧值换算'
+      ..finish();
+    final other = AgentTurn('另一本', file: AgentFile('对照.txt', '独立文件'))
+      ..answer = '参照量一百'
+      ..finish();
+    final replacement =
+        AgentTurn('（仅发送附件）', file: AgentFile('目录.txt', '新数五百零九'))
+          ..answer = '确认新数'
+          ..finish();
+    String payload(List<AgentTurn> turns, AgentTurn turn) =>
+        jsonEncode(AgentContext(
+                turn: turn,
+                previous: turns,
+                window: 4096,
+                personalAllowed: false,
+                availableMemories: {},
+                prompt: '提示')
+            .messages([turn.userMessage], []));
+    AgentTurn restored(AgentTurn turn) =>
+        AgentTurn.fromJson(jsonDecode(jsonEncode(turn.toJson())));
+    for (final first in [old, restored(old)]) {
+      final history = [other, first, restored(button), follow];
+      final updated = payload(history, replacement);
+      expect(updated, contains('新数五百零九'));
+      final after =
+          payload([...history, restored(replacement)], AgentTurn('过程呢'));
+      expect(after, contains('确认新数'));
+      for (final wire in [updated, after]) {
+        expect(wire, contains('下一份也给换算过程'));
+        expect(wire, contains('参照量一百'));
+        expect(wire, isNot(contains('旧数七百三十一')));
+        expect(wire, isNot(contains('旧图里为什么')));
+        expect(wire, isNot(contains('沿用旧值换算')));
+      }
+      expect(payload(history, AgentTurn('再解释一遍')), contains('旧数七百三十一'));
+    }
+  });
+
   test('按窗口选完整问答，超出五轮仍能找回目标，剔除附件、旧权限和失效记忆', () {
     AgentTurn past(String q, String a) => AgentTurn(q)
       ..answer = a
@@ -1389,6 +2691,33 @@ void main() {
         jsonEncode(revoked.messages(current, [])), isNot(contains('含个人资料的回答')));
   });
 
+  test('学习材料的超长讲解保留首尾，换附件、切换收件人和撤权不回放', () {
+    final lecture = AgentTurn('讲解', file: AgentFile('笔记.pdf', '禁止重发原件'))
+      ..answer = '上次讲到这里${"很长" * 1000}讲解末尾\n'
+          '~~~figure\n<metric value={123456789}/>\n~~~'
+      ..finish();
+    String follow(AgentTurn next) => jsonEncode(AgentContext(
+            turn: next,
+            previous: [lecture],
+            window: 1200,
+            personalAllowed: false,
+            availableMemories: {},
+            prompt: '提示')
+        .messages([next.userMessage], []));
+    AgentTurn typed() => AgentTurn('换个方式讲？', fromInput: true);
+    final reply = follow(typed());
+    expect(reply, contains('上次讲到这里'));
+    expect(reply, contains('讲解末尾'));
+    expect(reply, contains('中间省略'));
+    expect(reply, isNot(contains('禁止重发原件')));
+    expect(reply, isNot(contains('123456789')));
+    expect(follow(AgentTurn('换资料', file: AgentFile('新.pdf', '新材料'))),
+        isNot(contains('讲解末尾')));
+    expect(follow(typed()..recipient = 'other'), isNot(contains('讲解末尾')));
+    lecture.personal = true;
+    expect(follow(typed()), isNot(contains('讲解末尾')));
+  });
+
   test('超窗摘取用户原话，当前工具组无法完整放入时停止发包', () {
     final before = AgentTurn('以后都用中文讲。')
       ..answer = '超长答案' * 4000
@@ -1432,6 +2761,7 @@ void main() {
     '取消',
     '停止',
     '长文',
+    '长文超出页码',
     '撤权',
     '批准后停止',
     '先读后拒绝',
@@ -1446,15 +2776,15 @@ void main() {
       AppPreferencesStore.setMockInitialValues({AgentStore.memoryKey(9): true});
       final prefs = await AppPreferencesStore.getInstance();
       final notice = scenario == '查通知后加提醒';
+      final file = scenario == '长文' || scenario == '长文超出页码';
       final turn = AgentTurn(
           switch (scenario) {
             '查通知后加提醒' => '找到四六级报名通知，帮我加一个提前 30 分钟的提醒',
             '临时' => '/复习规划 考研安排',
             _ => '考研安排',
           },
-          file: scenario == '长文'
-              ? AgentFile('讲义.txt', '正文开头\n${'长' * 12000}\n关键页内容')
-              : null);
+          file:
+              file ? AgentFile('讲义.txt', '正文开头\n${'长' * 12000}\n关键页内容') : null);
       final dio = Dio(BaseOptions(baseUrl: 'http://127.0.0.1:${server.port}'));
       addTearDown(() => dio.close(force: true));
       AgentTools toolsFor(AgentTurn turn) => AgentTools(
@@ -1504,7 +2834,6 @@ void main() {
         } else {
           final ask = notice ? packets.length <= 2 : first && scenario != '临时';
           final search = notice && first;
-          final file = scenario == '长文';
           final data = {
             'choices': [
               {
@@ -1523,7 +2852,7 @@ void main() {
                               'arguments': jsonEncode(search
                                   ? {'query': '四六级报名'}
                                   : file
-                                      ? {'part': 3}
+                                      ? {'part': scenario == '长文' ? 3 : 99}
                                       : {
                                           'title': notice ? '四六级报名' : '复习',
                                           'start': '2098-03-01T10:00',
@@ -1534,7 +2863,16 @@ void main() {
                                           }
                                         })
                             }
-                          }
+                          },
+                          if (file)
+                            {
+                              'id': 'co-read',
+                              'type': 'function',
+                              'function': {
+                                'name': 'get_schedule',
+                                'arguments': '{}'
+                              },
+                            }
                         ]
                       }
                     : {'content': '已核对'},
@@ -1551,6 +2889,7 @@ void main() {
         'system_prompt': '提示',
         'tools': {
           'propose_calendar_event': '添加日历',
+          if (file) 'get_schedule': '个人课程',
           if (notice) 'search_campus_notices': '查通知'
         },
         if (scenario == '临时')
@@ -1669,7 +3008,29 @@ void main() {
           expect(first, isNot(contains('考研目标')));
           expect(first, contains('复习规划只给出表格'));
           expect(turn.answer, '已核对');
+        case '长文超出页码':
         case '长文':
+          expect(packets, hasLength(2));
+          final declared = jsonEncode(packets.first['tools']);
+          expect(declared, contains('read_file'));
+          for (final name in ['get_schedule', 'propose_calendar_event']) {
+            expect(declared, isNot(contains(name)));
+            final later = jsonEncode(packets.last['tools']);
+            expect(later,
+                scenario == '长文' ? contains(name) : isNot(contains(name)));
+          }
+          final replies = (packets.last['messages'] as List)
+              .where((m) => m['role'] == 'tool')
+              .toList();
+          expect(replies, hasLength(2));
+          expect(replies.last['tool_call_id'], 'co-read');
+          expect(jsonDecode(replies.last['content']), contains('error'));
+          expect(turn.steps.any((s) => s.name == 'get_schedule'), isFalse);
+          if (scenario == '长文超出页码') {
+            expect(jsonDecode(replies.first['content']), contains('error'));
+            expect(jsonEncode(packets.last), isNot(contains('关键页内容')));
+            break;
+          }
           expect(first, isNot(contains('关键页内容')));
           expect(first, isNot(contains('考研目标')));
           expect(jsonEncode(packets.last), contains('关键页内容'));
@@ -1851,28 +3212,66 @@ void main() {
   });
 
   testWidgets('请求失败时能重试或编辑，忙碌时禁用操作', (tester) async {
-    final turn = AgentTurn('帮我查看课表')..finish(failure: '连接超时');
-    var retry = 0, edit = 0;
-    Future<void> show(bool busy) async {
+    var turn = AgentTurn('帮我查看课表')..finish(failure: '连接超时');
+    var retry = 0, edit = 0, picks = 0;
+    Future<void> show(bool busy, {StudyIntent? quoted}) async {
+      if (quoted != null) {
+        turn
+          ..deviceData = true
+          ..study = StudyPath('题卡', null, false, quoted);
+      }
       await tester.pumpWidget(MaterialApp(
         home: Scaffold(
             body: AgentMessages(turn,
                 retry: busy ? null : () => retry++,
                 edit: busy ? null : () => edit++,
+                chooseFile: busy ? null : () => picks++,
                 ask: null,
                 registry: proposalRegistry(() => 1),
                 undo: (_) {},
                 onResult: (_) {})),
       ));
       await tester.pumpAndSettle();
+      if (turn.file?.fullText == true) {
+        expect(find.text('重试'), findsNothing);
+        expect(find.text('编辑后重发'), findsNothing);
+        if (turn.file?.allImages == true && !busy) {
+          await tester.tap(find.text('重新选择文件'));
+        } else {
+          expect(find.textContaining('重新选择文件'), findsOneWidget);
+        }
+        return;
+      }
       await tester.tap(find.text('重试'));
-      await tester.tap(find.text('编辑后重发'));
+      if (quoted == null) {
+        await tester.tap(find.text('编辑后重发'));
+      } else {
+        expect(find.text('编辑后重发'), findsNothing, reason: '题卡引用不能丢失来源后作为普通输入重发');
+      }
     }
 
     await show(true);
     expect((retry, edit), (0, 0));
     await show(false);
     expect((retry, edit), (1, 1));
+    for (final intent in [
+      StudyIntent.hint,
+      StudyIntent.explain,
+      StudyIntent.next
+    ]) {
+      await show(false, quoted: intent);
+    }
+    expect((retry, edit), (4, 1));
+    turn = AgentTurn('看整份材料',
+        file: AgentFile.pdf('材料.pdf', ['正文'], fullText: true))
+      ..finish(failure: '未读完');
+    await show(false);
+    turn = AgentTurn('整本内容',
+        file: AgentFile.pdf('材料.pdf', ['正文'],
+            renderAll: (_) => const Stream.empty()))
+      ..finish(failure: '任务超时');
+    await show(false);
+    expect((picks, retry, edit), (1, 4, 1));
   });
 
   for (final dark in [false, true]) {

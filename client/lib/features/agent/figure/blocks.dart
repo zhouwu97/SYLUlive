@@ -1,9 +1,57 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart' show sha256;
+
 import 'language.dart';
 import '../lesson.dart';
 import '../trace_lesson.dart';
 
 const figureError = '这张图解暂时无法显示';
 const traceError = TraceLesson.invalidMessage;
+const traceSummaryPrefix = '〔互动推演 · ';
+const traceArchiveMarkers = [
+  traceSummaryPrefix,
+  traceError,
+  TraceLesson.precisionMessage,
+];
+
+String studyNodeContent(FigureNode node) => jsonEncode(node.type == 'plan'
+    ? node.props['tasks']
+    : [
+        if (node.props['mode'] case final mode?) mode,
+        for (final q in node.props['items'] as List<LessonQuestion>)
+          [q.question, q.answers, q.correct, q.explanation]
+      ]);
+
+String studyNodeKey(String position, String type, String content) =>
+    '$position:$type:${sha256.convert(utf8.encode(content))}';
+
+// 旧记录存的是压缩前的位置。只在旧档首次打开且前文已变成摘要时检查静态题组。
+// 图解被省略、允许交互换题或有同题时，无法唯一还原原来的对应关系。
+Map<String, int> legacyStudyOffsets(String text, int start) {
+  final matches = <String, int>{};
+  for (final block in answerFences(text)) {
+    if (block.start < start ||
+        !block.figure ||
+        !block.closed ||
+        !block.body.contains('<quiz') && !block.body.contains('<plan')) {
+      continue;
+    }
+    try {
+      final tree = FigureParser().parse(block.body).evaluate();
+      if (tree.state.isNotEmpty) return const {};
+      for (final node in tree.allNodes) {
+        if (node.type != 'quiz' && node.type != 'plan') continue;
+        final suffix =
+            studyNodeKey('/${node.path}', node.type, studyNodeContent(node));
+        matches[suffix] = matches.containsKey(suffix) ? -1 : block.start;
+      }
+    } on FigureLangException {
+      return const {};
+    }
+  }
+  return matches;
+}
 
 class AnswerFence {
   const AnswerFence(
@@ -48,7 +96,8 @@ Iterable<AnswerFence> answerFences(String text, [int offset = 0]) sync* {
 /// 推演的完整状态只供本轮操作。复制、检索、历史和上下文都使用同一摘要。
 String summarizeTraces(String text) => replaceFigures(text, null);
 
-String replaceFigures(String text, String Function(AnswerFence)? replace) {
+String replaceFigures(String text, String Function(AnswerFence)? replace,
+    {Map<int, int>? retainedOffsets}) {
   final buf = StringBuffer();
   var start = 0;
   for (final fence in answerFences(text)) {
@@ -59,19 +108,36 @@ String replaceFigures(String text, String Function(AnswerFence)? replace) {
       final lesson = result?.lesson;
       buf.write(lesson == null
           ? result?.error ?? traceError
-          : '〔互动推演 · ${lesson.title} · ${lesson.cases.length} 组输入，步骤与作答未保留〕');
+          : '$traceSummaryPrefix${lesson.title} · ${lesson.cases.length} 组输入，步骤与作答未保留〕');
     } else {
-      buf.write(replace!(fence));
+      final content = replace!(fence);
+      if (retainedOffsets != null &&
+          fence.closed &&
+          content == text.substring(fence.start, fence.end)) {
+        retainedOffsets[fence.start] = buf.length;
+      }
+      buf.write(content);
     }
     start = fence.end;
   }
   return start == 0 ? text : (buf..write(text.substring(start))).toString();
 }
 
-String copyAgentAnswer(String text) => replaceFigures(text, (block) {
+String copyAgentAnswer(String text,
+        {bool singleStudy = false,
+        bool numberQuestions = false,
+        int? activeQuestion}) =>
+    replaceFigures(text, (block) {
       if (!block.closed) return figureError;
       try {
         final tree = FigureParser().parse(block.body).evaluate();
+        // 混排或交互换题时，围栏位置无法唯一定位当前题组。只沿用用户确认的提问。
+        if (singleStudy &&
+            (tree.state.isNotEmpty ||
+                tree.nodes.length != 1 ||
+                !const {'quiz', 'plan'}.contains(tree.nodes.single.type))) {
+          return '〔学习内容已省略〕';
+        }
         final lines = <String>[];
         void add(Object? value) {
           if (value is String || value is num) {
@@ -104,9 +170,17 @@ String copyAgentAnswer(String text) => replaceFigures(text, (block) {
             }
           }
           if (node.type == 'quiz') {
-            for (final q in p['items'] as List<LessonQuestion>) {
-              add(q.question);
-              cells(q.answers);
+            final items = p['items'] as List<LessonQuestion>;
+            for (final (i, q) in items.indexed) {
+              if (!numberQuestions) {
+                add(q.question);
+                cells(q.answers);
+                continue;
+              }
+              add('第 ${i + 1} 题${activeQuestion == i ? "（当前题）" : ""}：${jsonEncode(q.question)}');
+              for (final (j, option) in q.answers.indexed) {
+                add('${String.fromCharCode(65 + j)}. ${jsonEncode(option)}');
+              }
             }
           }
           if (p['chart'] case final FigureChartData chart) {

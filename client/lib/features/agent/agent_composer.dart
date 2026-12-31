@@ -39,13 +39,16 @@ class AttachmentMenu extends StatelessWidget {
 }
 
 class AgentComposer extends StatelessWidget {
+  // 超出自动跟随范围时，空输入框提供回到最新消息的入口。
+  static const followDistance = 72.0;
+
   const AgentComposer(
       {super.key,
       required this.input,
       required this.focus,
       required this.photos,
       required this.file,
-      this.editColumns,
+      this.editFile,
       this.messages,
       this.onChanged,
       required this.remove,
@@ -62,7 +65,7 @@ class AgentComposer extends StatelessWidget {
   final FocusNode focus;
   final List<AgentPhoto> photos;
   final AgentFile? file;
-  final VoidCallback? editColumns;
+  final VoidCallback? editFile;
   final ScrollController? messages;
   final ValueChanged<String>? onChanged;
   final ValueChanged<int> remove;
@@ -112,15 +115,18 @@ class AgentComposer extends StatelessWidget {
                     errorBuilder: (_, __, ___) => const SizedBox.square(
                         dimension: 58,
                         child: Icon(Icons.broken_image_outlined)))),
-          if (file case final f?)
+          if (file case final f?) ...[
+            for (final (i, page) in f.pageImages.keys.indexed)
+              tile(photos.length + i, AgentPdfTile(f, page, size: 58)),
             tile(
-                photos.length,
-                editColumns == null
+                photos.length + f.pageImages.length,
+                editFile == null
                     ? AgentFileTile(f)
                     : AiPressable(
-                        tooltip: '修改所选列',
-                        onTap: enabled ? editColumns : null,
-                        child: AgentFileTile(f, editable: true)))
+                        tooltip: f.pages == null ? '修改所选列' : '修改发送范围',
+                        onTap: enabled ? editFile : null,
+                        child: AgentFileTile(f, editable: true))),
+          ]
         ]));
   }
 
@@ -258,9 +264,8 @@ class AgentComposer extends StatelessWidget {
                                         scroll == null ||
                                         !scroll.hasClients ||
                                         !scroll.position.hasContentDimensions ||
-                                        scroll.position.extentAfter <
-                                            scroll.position.viewportDimension *
-                                                .6) {
+                                        scroll.position.extentAfter <=
+                                            followDistance) {
                                       return sendButton!;
                                     }
                                     return IconButton.filledTonal(
@@ -330,6 +335,35 @@ class AgentComposer extends StatelessWidget {
   }
 }
 
+class AgentPdfTile extends StatelessWidget {
+  const AgentPdfTile(this.file, this.page, {super.key, required this.size});
+  final AgentFile file;
+  final int page;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+      label: 'PDF 第 $page 页',
+      excludeSemantics: true,
+      child: SizedBox.square(
+          dimension: size,
+          child: Stack(fit: StackFit.expand, children: [
+            ColoredBox(
+                color: Colors.white,
+                child: Image(
+                    image: ResizeImage(MemoryImage(file.pageImages[page]!),
+                        width: 180, height: 180, policy: ResizeImagePolicy.fit),
+                    fit: BoxFit.contain)),
+            Align(
+                alignment: Alignment.bottomCenter,
+                child: ColoredBox(
+                    color: Colors.black54,
+                    child: Text('第 $page 页',
+                        style: const TextStyle(
+                            color: Colors.white, fontSize: 11))))
+          ])));
+}
+
 /// 一份文件附件，输入框和已发送的提问共用。
 class AgentFileTile extends StatelessWidget {
   const AgentFileTile(this.file,
@@ -385,7 +419,7 @@ class AgentFileTile extends StatelessWidget {
                         height: 1.35,
                         color: file.readable ? t.textSecondary : t.error)),
                 if (editable)
-                  Text('修改所选列',
+                  Text(file.pages == null ? '修改所选列' : '修改发送范围',
                       style: TextStyle(fontSize: 13, color: t.primary))
               ]),
         ),

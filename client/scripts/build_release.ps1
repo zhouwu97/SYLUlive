@@ -412,6 +412,7 @@ try {
         --build-number="$versionCode" `
         --dart-define="APP_API_URL=$ApiUrl" `
         --dart-define="JPUSH_APP_KEY=$JPushAppKey" `
+        --dart-define="UJING_CHECKOUT=true" `
         --dart-define="BETA_THEME_DEFAULT=$($stagingBetaAsset.ToString().ToLowerInvariant())"
     if ($LASTEXITCODE -ne 0) { throw 'Flutter release build failed; no artifact will be delivered.' }
     if (-not (Test-Path -LiteralPath $apk -PathType Leaf)) { throw 'Flutter build completed but release APK was not found.' }

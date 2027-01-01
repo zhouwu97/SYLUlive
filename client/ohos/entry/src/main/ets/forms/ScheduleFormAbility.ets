@@ -6,7 +6,7 @@ import { preferences } from '@kit.ArkData';
 interface Course {
   name: string; weekday: number; weeks: number[]; start_section: number; end_section: number; location: string;
 }
-interface CourseData { semester_start?: string; courses: Course[] }
+interface CourseData { semester_start?: string | null; max_week?: number; courses: Course[] }
 interface Exam { name: string; date: string; time: string; location: string }
 interface ExamData { exams: Exam[] }
 interface CardRow { title: string; detail: string }
@@ -59,19 +59,57 @@ export function scheduleCard(context: common.Context, kind: string, dimension: n
   if (raw) {
     if (course) {
       const schedule = JSON.parse(raw) as CourseData;
-      const start = schedule.semester_start ? Date.parse(schedule.semester_start + 'T00:00:00') : NaN;
-      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-      const week = Math.floor(Math.round((today - start) / 86400000) / 7) + 1;
-      const courses = schedule.courses.filter((c: Course) => c.weekday === day &&
-        (!Number.isFinite(week) || c.weeks.length === 0 || c.weeks.includes(week)));
-      courses.sort((a: Course, b: Course) => a.start_section - b.start_section);
-      data.rows = courses.map((c: Course): CardRow => {
-        // 超出本科作息表的有效节次只显示编号，不推算钟点。
-        const time = c.end_section <= ends.length
-          ? starts[c.start_section - 1] + '–' + ends[c.end_section - 1]
-          : '第' + c.start_section + (c.end_section === c.start_section ? '' : '–' + c.end_section) + '节';
-        return { title: c.name, detail: time + '  ' + c.location };
-      });
+      const allCourses = schedule.courses ?? [];
+      let hasWeekBound = false;
+      let maxCourseWeek = 0;
+      for (const c of allCourses) {
+        for (const w of c.weeks ?? []) {
+          if (w > 0) {
+            hasWeekBound = true;
+            if (w > maxCourseWeek) maxCourseWeek = w;
+          }
+        }
+      }
+      const startText = typeof schedule.semester_start === 'string' ? schedule.semester_start.trim() : '';
+      const start = startText ? Date.parse(startText + 'T00:00:00') : NaN;
+      let week: number | null = null;
+      let showCourses = true;
+      if (Number.isFinite(start)) {
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        const diffDays = Math.round((today - start) / 86400000);
+        if (diffDays < 0) {
+          data.subtitle = '尚未开学';
+          data.empty = '本学期尚未开始';
+          showCourses = false;
+        } else {
+          const computedWeek = Math.floor(diffDays / 7) + 1;
+          const baseMaxWeek = (schedule.max_week ?? 0) > 0 ? schedule.max_week! : 20;
+          const effectiveMaxWeek = Math.max(baseMaxWeek, maxCourseWeek);
+          if (computedWeek > effectiveMaxWeek) {
+            data.subtitle = '本学期已结束';
+            data.empty = '本学期已结束';
+            showCourses = false;
+          } else {
+            week = computedWeek;
+          }
+        }
+      } else if (hasWeekBound) {
+        data.subtitle = '未设开学日';
+        data.empty = '请打开 App 设置开学日期';
+        showCourses = false;
+      }
+      if (showCourses) {
+        const courses = allCourses.filter((c: Course) => c.weekday === day &&
+          (week === null || c.weeks.length === 0 || c.weeks.includes(week)));
+        courses.sort((a: Course, b: Course) => a.start_section - b.start_section);
+        data.rows = courses.map((c: Course): CardRow => {
+          // 超出本科作息表的有效节次只显示编号，不推算钟点。
+          const time = c.start_section >= 1 && c.end_section <= ends.length
+            ? starts[c.start_section - 1] + '–' + ends[c.end_section - 1]
+            : '第' + c.start_section + (c.end_section === c.start_section ? '' : '–' + c.end_section) + '节';
+          return { title: c.name, detail: time + '  ' + c.location };
+        });
+      }
     } else {
       const exams = (JSON.parse(raw) as ExamData).exams;
       data.rows = exams.filter((e: Exam) => Date.parse(e.date + 'T' + e.time.split('-')[1] + ':00') > now.getTime())

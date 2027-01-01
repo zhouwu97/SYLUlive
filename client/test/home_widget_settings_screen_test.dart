@@ -247,4 +247,65 @@ void main() {
     expect(tester.widget<ChoiceChip>(courseExtraLargeChip).selected, isTrue);
     expect(find.textContaining('2×2 紧凑显示 2 条'), findsOneWidget);
   });
+
+  testWidgets('设置页预览展示其他学期的已结束与未设开学日提示且不溢出', (tester) async {
+    await setGoldenViewport(tester, GoldenViewports.phone390x844);
+    const channel = MethodChannel('shenliyuan/widget');
+    tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (_) async => null);
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null));
+
+    for (final item in const [
+      (
+        payload: {
+          'schema_version': 2,
+          'semester_start': '2020-09-01',
+          'max_week': 20,
+          'courses': [
+            {
+              'name': '历史课',
+              'weekday': 1,
+              'start_section': 1,
+              'end_section': 2,
+              'weeks': [1, 2],
+            }
+          ],
+        },
+        subtitle: '本学期已结束',
+        empty: '本学期已结束',
+      ),
+      (
+        payload: {
+          'schema_version': 2,
+          'semester_start': null,
+          'max_week': 20,
+          'courses': [
+            {
+              'name': '未设开学日课',
+              'weekday': 1,
+              'start_section': 1,
+              'end_section': 2,
+              'weeks': [1, 2],
+            }
+          ],
+        },
+        subtitle: '未设开学日',
+        empty: '请打开 App 设置开学日期',
+      ),
+    ]) {
+      AppPreferencesStore.setMockInitialValues({
+        'widget_course_data': jsonEncode(item.payload),
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomeWidgetSettingsScreen(key: ValueKey(item.subtitle)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(item.subtitle), findsWidgets);
+      expect(find.text(item.empty), findsWidgets);
+      expect(tester.takeException(), isNull);
+    }
+  });
 }

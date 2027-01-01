@@ -461,6 +461,171 @@ void main() {
     expect(preview.items.single.secondaryDetail, '综A101 · 王老师');
   });
 
+  test('小组件课表 schema v2 切换其他学期时正确区分未开学、已结束与未设开学日', () async {
+    final now = DateTime(2027, 1, 1, 9, 0); // 周五
+    final cases = <({
+      String name,
+      Map<String, dynamic> payload,
+      String subtitle,
+      String? emptyMessage,
+      List<String> titles,
+      List<String> details,
+    })>[
+      (
+        name: '未来学期尚未开学不泄露任何课程',
+        payload: {
+          'schema_version': 2,
+          'semester_start': '2027-03-01',
+          'max_week': 20,
+          'courses': [
+            {
+              'name': '下学期课程',
+              'weekday': 5,
+              'start_section': 1,
+              'end_section': 2,
+              'weeks': [1, 2],
+            },
+            {
+              'name': '下学期常驻课',
+              'weekday': 5,
+              'start_section': 3,
+              'end_section': 4,
+              'weeks': <int>[],
+            },
+          ],
+        },
+        subtitle: '尚未开学',
+        emptyMessage: '本学期尚未开始',
+        titles: const [],
+        details: const [],
+      ),
+      (
+        name: '历史已结束学期不显示超大周次',
+        payload: {
+          'schema_version': 2,
+          'semester_start': '2025-09-01',
+          'max_week': 20,
+          'courses': [
+            {
+              'name': '去年课程',
+              'weekday': 5,
+              'start_section': 1,
+              'end_section': 2,
+              'weeks': [1, 16],
+            },
+          ],
+        },
+        subtitle: '本学期已结束',
+        emptyMessage: '本学期已结束',
+        titles: const [],
+        details: const [],
+      ),
+      (
+        name: '未设开学日且含周次课程时不混叠展示',
+        payload: {
+          'schema_version': 2,
+          'semester_start': null,
+          'max_week': 20,
+          'courses': [
+            {
+              'name': '上半学期课',
+              'weekday': 5,
+              'start_section': 1,
+              'end_section': 2,
+              'weeks': [1, 2, 3, 4],
+            },
+            {
+              'name': '下半学期课',
+              'weekday': 5,
+              'start_section': 1,
+              'end_section': 2,
+              'weeks': [9, 10, 11, 12],
+            },
+          ],
+        },
+        subtitle: '未设开学日',
+        emptyMessage: '请打开 App 设置开学日期',
+        titles: const [],
+        details: const [],
+      ),
+      (
+        name: '未设开学日但仅常驻课程保留按星期展示',
+        payload: {
+          'schema_version': 2,
+          'semester_start': null,
+          'courses': [
+            {
+              'name': '常驻研讨课',
+              'weekday': 5,
+              'start_section': 13,
+              'end_section': 14,
+              'weeks': <int>[],
+            },
+          ],
+        },
+        subtitle: '1.1 周五',
+        emptyMessage: null,
+        titles: const ['常驻研讨课'],
+        details: const ['第13-14节'],
+      ),
+      (
+        name: '无缓存空学期正常展示今日日期与空态',
+        payload: {
+          'schema_version': 2,
+          'semester_start': null,
+          'courses': const <Map<String, dynamic>>[],
+        },
+        subtitle: '1.1 周五',
+        emptyMessage: null,
+        titles: const [],
+        details: const [],
+      ),
+      (
+        name: '超出默认20周的课程周次在有效周内正常展示',
+        payload: {
+          'schema_version': 2,
+          'semester_start': '2026-08-03', // 2027-01-01 为第22周周五
+          'max_week': 20,
+          'courses': [
+            {
+              'name': '毕业设计答辩',
+              'weekday': 5,
+              'start_section': 1,
+              'end_section': 2,
+              'weeks': [22],
+            },
+          ],
+        },
+        subtitle: '1.1 第22周 周五',
+        emptyMessage: null,
+        titles: const ['毕业设计答辩'],
+        details: const ['08:00-09:40'],
+      ),
+    ];
+
+    for (final c in cases) {
+      AppPreferencesStore.setMockInitialValues({
+        'widget_course_data': jsonEncode(c.payload),
+      });
+      final preview = await HomeWidgetService.getPreviewData(
+        HomeWidgetKind.course,
+        now: now,
+      );
+      expect(preview.subtitle, c.subtitle, reason: c.name);
+      expect(preview.emptyMessage, c.emptyMessage, reason: c.name);
+      expect(
+        preview.items.map((e) => e.title).toList(),
+        c.titles,
+        reason: c.name,
+      );
+      expect(
+        preview.items.map((e) => e.primaryDetail).toList(),
+        c.details,
+        reason: c.name,
+      );
+    }
+  });
+
   test('小组件考试 schema v0 顶层数组仍可读取', () async {
     AppPreferencesStore.setMockInitialValues({
       'widget_exam_data': jsonEncode([

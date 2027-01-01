@@ -114,9 +114,23 @@ enum HomeWidgetCourseData {
                 courses: [], emptyMessage: "请更新 App 后重新同步课表")
         }
         let weekday = (civilCalendar.component(.weekday, from: now) + 5) % 7 + 1
+        var hasWeekBoundCourse = false
+        var maxCourseWeek = 0
+        for item in rawCourses {
+            if let weeks = item["weeks"] as? [Int] {
+                let validWeeks = weeks.filter { $0 > 0 }
+                if !validWeeks.isEmpty {
+                    hasWeekBoundCourse = true
+                    if let highest = validWeeks.max(), highest > maxCourseWeek {
+                        maxCourseWeek = highest
+                    }
+                }
+            }
+        }
         var academicWeek: Int?
         if let start = payload["semester_start"] as? String,
-           let startDate = formatter.date(from: start) {
+           !start.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let startDate = formatter.date(from: start.trimmingCharacters(in: .whitespacesAndNewlines)) {
             let days = civilCalendar.dateComponents([.day],
                 from: civilCalendar.startOfDay(for: startDate),
                 to: civilCalendar.startOfDay(for: now)).day!
@@ -124,7 +138,18 @@ enum HomeWidgetCourseData {
                 return CourseEntry(date: now, title: effectiveTitle, dateInfo: "尚未开学",
                     courses: [], emptyMessage: "本学期尚未开始")
             }
-            academicWeek = days / 7 + 1
+            let computedWeek = days / 7 + 1
+            let payloadMaxWeek = (payload["max_week"] as? Int) ?? 0
+            let effectiveMaxWeek = max(payloadMaxWeek > 0 ? payloadMaxWeek : 20, maxCourseWeek)
+            if computedWeek > effectiveMaxWeek {
+                return CourseEntry(date: now, title: effectiveTitle, dateInfo: "本学期已结束",
+                    courses: [], emptyMessage: "本学期已结束")
+            }
+            academicWeek = computedWeek
+        } else if hasWeekBoundCourse {
+            // 有按周次排课的课程但未设置开学日期时，不能跳过周次过滤将所有周次的课混在一起显示。
+            return CourseEntry(date: now, title: effectiveTitle, dateInfo: "未设开学日",
+                courses: [], emptyMessage: "请打开 App 设置开学日期")
         }
         let weekdays = ["一", "二", "三", "四", "五", "六", "日"]
         let weekText = academicWeek.map { "第\($0)周 " } ?? ""
@@ -137,10 +162,16 @@ enum HomeWidgetCourseData {
                   item["weekday"] as? Int == weekday else { continue }
             if let week = academicWeek, let weeks = item["weeks"] as? [Int],
                !weeks.isEmpty && !weeks.contains(week) { continue }
-            let start = max(1, min(12, item["start_section"] as? Int ?? 1))
-            let end = max(start, min(12, item["end_section"] as? Int ?? start))
+            let start = max(1, item["start_section"] as? Int ?? 1)
+            let end = max(start, item["end_section"] as? Int ?? start)
+            let time: String
+            if start <= starts.count && end <= ends.count {
+                time = "\(starts[start - 1])-\(ends[end - 1])"
+            } else {
+                time = start == end ? "第\(start)节" : "第\(start)-\(end)节"
+            }
             candidates.append((start, CourseItem(name: name,
-                time: "\(starts[start - 1])-\(ends[end - 1])",
+                time: time,
                 location: item["location"] as? String ?? "",
                 color: item["color"] as? String ?? "#6366F1")))
         }

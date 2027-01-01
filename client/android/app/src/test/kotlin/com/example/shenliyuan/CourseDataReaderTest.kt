@@ -141,7 +141,7 @@ class CourseDataReaderTest {
     }
 
     @Test
-    fun `Schema v2 无开学日期或开学前正常回退`() {
+    fun `Schema v2 无开学日期仅常驻课程按星期正常展示`() {
         val json = """
         {
           "schema_version": 2,
@@ -169,6 +169,158 @@ class CourseDataReaderTest {
         assertEquals("8.28 周五", data.date)
         assertEquals(1, data.courses.size)
         assertEquals("常驻课程", data.courses[0].name)
+    }
+
+    @Test
+    fun `Schema v2 选择尚未开学的未来学期时不展示课程并提示尚未开学`() {
+        val json = """
+        {
+          "schema_version": 2,
+          "title": "沈理校园",
+          "semester_start": "2027-03-01",
+          "max_week": 20,
+          "courses": [
+            {
+              "name": "下学期课程",
+              "weekday": 5,
+              "start_section": 1,
+              "end_section": 2,
+              "weeks": [1, 2, 3],
+              "location": "综A101",
+              "teacher": "张老师"
+            },
+            {
+              "name": "下学期常驻课",
+              "weekday": 5,
+              "start_section": 3,
+              "end_section": 4,
+              "weeks": []
+            }
+          ]
+        }
+        """.trimIndent()
+
+        val cal = Calendar.getInstance().apply {
+            set(2027, Calendar.JANUARY, 1, 8, 0, 0)
+        }
+
+        val data = CourseDataReader.parse(json, cal)
+        assertEquals("尚未开学", data.date)
+        assertEquals("本学期尚未开始", data.emptyMessage)
+        assertTrue(data.courses.isEmpty())
+    }
+
+    @Test
+    fun `Schema v2 选择已结束的历史学期时不显示超大周次并提示已结束`() {
+        val json = """
+        {
+          "schema_version": 2,
+          "title": "沈理校园",
+          "semester_start": "2025-09-01",
+          "max_week": 20,
+          "courses": [
+            {
+              "name": "历史课程",
+              "weekday": 5,
+              "start_section": 1,
+              "end_section": 2,
+              "weeks": [1, 16],
+              "location": "综A101",
+              "teacher": "张老师"
+            },
+            {
+              "name": "历史常驻课",
+              "weekday": 5,
+              "start_section": 3,
+              "end_section": 4,
+              "weeks": []
+            }
+          ]
+        }
+        """.trimIndent()
+
+        val cal = Calendar.getInstance().apply {
+            set(2027, Calendar.JANUARY, 1, 8, 0, 0)
+        }
+
+        val data = CourseDataReader.parse(json, cal)
+        assertEquals("本学期已结束", data.date)
+        assertEquals("本学期已结束", data.emptyMessage)
+        assertTrue(data.courses.isEmpty())
+    }
+
+    @Test
+    fun `Schema v2 选择未设开学日且含周次课程的学期时提示设置开学日期`() {
+        val json = """
+        {
+          "schema_version": 2,
+          "title": "沈理校园",
+          "semester_start": null,
+          "max_week": 20,
+          "courses": [
+            {
+              "name": "上半学期课",
+              "weekday": 5,
+              "start_section": 1,
+              "end_section": 2,
+              "weeks": [1, 2, 3, 4],
+              "location": null,
+              "teacher": null
+            },
+            {
+              "name": "下半学期课",
+              "weekday": 5,
+              "start_section": 1,
+              "end_section": 2,
+              "weeks": [9, 10, 11, 12]
+            }
+          ]
+        }
+        """.trimIndent()
+
+        val cal = Calendar.getInstance().apply {
+            set(2027, Calendar.JANUARY, 1, 8, 0, 0)
+        }
+
+        val data = CourseDataReader.parse(json, cal)
+        assertEquals("未设开学日", data.date)
+        assertEquals("请打开 App 设置开学日期", data.emptyMessage)
+        assertTrue(data.courses.isEmpty())
+    }
+
+    @Test
+    fun `Schema v2 超出20周的课程在有效教学周内及超12节正常显示`() {
+        val json = """
+        {
+          "schema_version": 2,
+          "title": "沈理校园",
+          "semester_start": "2026-08-03",
+          "max_week": 20,
+          "courses": [
+            {
+              "name": "晚间研讨",
+              "weekday": 5,
+              "start_section": 13,
+              "end_section": 14,
+              "weeks": [22],
+              "location": null,
+              "teacher": null
+            }
+          ]
+        }
+        """.trimIndent()
+
+        val cal = Calendar.getInstance().apply {
+            set(2027, Calendar.JANUARY, 1, 22, 0, 0)
+        }
+
+        val data = CourseDataReader.parse(json, cal)
+        assertEquals("1.1 第22周 周五", data.date)
+        assertEquals(1, data.courses.size)
+        assertEquals("晚间研讨", data.courses.single().name)
+        assertEquals("第13-14节", data.courses.single().time)
+        assertEquals("", data.courses.single().location)
+        assertEquals("", data.courses.single().teacher)
     }
 
     @Test

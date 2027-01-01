@@ -625,9 +625,11 @@ class _HomeWidgetPreview extends StatelessWidget {
                     child: items.isEmpty
                         ? Center(
                             child: Text(
-                              kind == HomeWidgetKind.course
-                                  ? '今天没有课'
-                                  : '近期暂无考试',
+                              data.emptyMessage ??
+                                  (kind == HomeWidgetKind.course
+                                      ? '今天没有课'
+                                      : '近期暂无考试'),
+                              textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: palette.mutedText,
                                 fontSize: typography.empty,

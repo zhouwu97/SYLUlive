@@ -280,4 +280,44 @@ class HomeWidgetAppearanceRefreshTest {
             }
         }
     }
+
+    @Test
+    fun `切换其他学期原子同步后正确渲染日期与空态文案`() {
+        save(NativeHomeWidgetTheme.LIGHT, NativeHomeWidgetFontSize.STANDARD)
+        val cases = listOf(
+            Triple(
+                """{"schema_version":2,"semester_start":"2099-09-01","max_week":20,"courses":[{"name":"未来课","weekday":1,"start_section":1,"end_section":2,"weeks":[1]}]}""",
+                "尚未开学",
+                "本学期尚未开始",
+            ),
+            Triple(
+                """{"schema_version":2,"semester_start":"2020-09-01","max_week":20,"courses":[{"name":"历史课","weekday":1,"start_section":1,"end_section":2,"weeks":[1]}]}""",
+                "本学期已结束",
+                "本学期已结束",
+            ),
+            Triple(
+                """{"schema_version":2,"semester_start":null,"max_week":20,"courses":[{"name":"无开学日课","weekday":1,"start_section":1,"end_section":2,"weeks":[1]}]}""",
+                "未设开学日",
+                "请打开 App 设置开学日期",
+            ),
+        )
+        for ((payload, expectedDate, expectedEmpty) in cases) {
+            HomeWidgetAppearanceStore.synchronize(
+                context = context,
+                courseTheme = null,
+                courseTitle = null,
+                courseFontSize = null,
+                examTheme = null,
+                examTitle = null,
+                examFontSize = null,
+                syncCourseData = true,
+                courseData = payload,
+            )
+            val root = HomeWidgetRenderer.build(context, 180, NativeWidgetVariant.COURSE_4X2)
+                .apply(context, AppWidgetHostView(context))
+            assertEquals(expectedDate, root.findViewById<TextView>(R.id.tv_widget_date).text.toString())
+            assertEquals(expectedEmpty, root.findViewById<TextView>(R.id.empty_view).text.toString())
+            assertEquals(0, root.findViewById<AbsListView>(R.id.course_list_view).adapter.count)
+        }
+    }
 }

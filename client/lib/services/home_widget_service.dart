@@ -48,10 +48,12 @@ class HomeWidgetPreviewData {
   const HomeWidgetPreviewData({
     this.subtitle = '',
     this.items = const [],
+    this.emptyMessage,
   });
 
   final String subtitle;
   final List<HomeWidgetPreviewItem> items;
+  final String? emptyMessage;
 }
 
 class HomeWidgetInstalledCounts {
@@ -306,6 +308,8 @@ class HomeWidgetService {
         'semester_start': semesterStartStr,
         'academic_year': provider.selectedYear,
         'semester': provider.selectedSemester,
+        'max_week': provider.currentTerm.maxWeek,
+        'term_title': provider.currentTerm.title,
         'courses': courses,
       };
 
@@ -524,8 +528,9 @@ class HomeWidgetService {
   }
 
   static Future<HomeWidgetPreviewData> getPreviewData(
-    HomeWidgetKind kind,
-  ) async {
+    HomeWidgetKind kind, {
+    DateTime? now,
+  }) async {
     final prefs = await AppPreferencesStore.getInstance();
     try {
       if (kind == HomeWidgetKind.course) {
@@ -534,72 +539,7 @@ class HomeWidgetService {
         final data = jsonDecode(raw) as Map<String, dynamic>;
         final version = data['schema_version'];
         if (version == 2) {
-          final now = DateTime.now();
-          final weekday = now.weekday;
-          final semesterStartStr = data['semester_start']?.toString();
-          int? academicWeek;
-          if (semesterStartStr != null && semesterStartStr.isNotEmpty) {
-            final parts =
-                semesterStartStr.split('-').map(int.tryParse).toList();
-            if (parts.length == 3 && parts.every((p) => p != null)) {
-              final start = DateTime(parts[0]!, parts[1]!, parts[2]!);
-              final today = DateTime(now.year, now.month, now.day);
-              academicWeek = teachingWeekFor(today, semesterStart: start);
-            }
-          }
-          final weekName = ['', '一', '二', '三', '四', '五', '六', '日'][weekday];
-          final weekText = academicWeek == null ? '' : '第$academicWeek周 ';
-          final date = '${now.month}.${now.day} $weekText周$weekName';
-
-          final rawCourses = (data['courses'] as List<dynamic>? ?? const []);
-          final matchingCourses = <Map<String, dynamic>>[];
-          for (final item in rawCourses) {
-            if (item is! Map<String, dynamic>) continue;
-            final courseWeekday = (item['weekday'] as num?)?.toInt() ?? 0;
-            if (courseWeekday != weekday) continue;
-            final weeks = (item['weeks'] as List<dynamic>?)
-                    ?.map((e) => (e as num?)?.toInt() ?? 0)
-                    .where((w) => w > 0)
-                    .toList() ??
-                const <int>[];
-            if (academicWeek != null &&
-                weeks.isNotEmpty &&
-                !weeks.contains(academicWeek)) {
-              continue;
-            }
-            matchingCourses.add(item);
-          }
-          matchingCourses.sort((a, b) {
-            final startA = (a['start_section'] as num?)?.toInt() ?? 0;
-            final startB = (b['start_section'] as num?)?.toInt() ?? 0;
-            return startA.compareTo(startB);
-          });
-
-          return HomeWidgetPreviewData(
-            subtitle: date,
-            items: matchingCourses.map((course) {
-              final startSection =
-                  (course['start_section'] as num?)?.toInt() ?? 1;
-              final endSection =
-                  (course['end_section'] as num?)?.toInt() ?? startSection;
-              final startIndex =
-                  (startSection - 1).clamp(0, scheduleSectionStarts.length - 1);
-              final endIndex =
-                  (endSection - 1).clamp(0, scheduleSectionEnds.length - 1);
-              final time = '${scheduleSectionStarts[startIndex]}-'
-                  '${scheduleSectionEnds[endIndex]}';
-              final location = course['location']?.toString() ?? '';
-              final teacher = course['teacher']?.toString() ?? '';
-              return HomeWidgetPreviewItem(
-                title: course['name']?.toString() ?? '',
-                primaryDetail: time,
-                secondaryDetail: [location, teacher]
-                    .where((value) => value.isNotEmpty)
-                    .join(' · '),
-                color: course['color']?.toString() ?? '#3B82F6',
-              );
-            }).toList(),
-          );
+          return _parseCoursePreviewV2(data, now ?? DateTime.now());
         }
         if (version == 1) {
           final courses = (data['courses'] as List<dynamic>? ?? const []);
@@ -797,6 +737,139 @@ class HomeWidgetService {
       }
       throw StateError('原生小组件刷新失败：$error');
     }
+  }
+
+  static const int _defaultMaxWeek = 20;
+
+  static HomeWidgetPreviewData _parseCoursePreviewV2(
+    Map<String, dynamic> data,
+    DateTime now,
+  ) {
+    final weekday = now.weekday;
+    final weekName = ['', '一', '二', '三', '四', '五', '六', '日'][weekday];
+    final rawCourses = (data['courses'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .toList();
+
+    DateTime? semesterStart;
+    final semesterStartStr = data['semester_start']?.toString().trim();
+    if (semesterStartStr != null && semesterStartStr.isNotEmpty) {
+      final parts = semesterStartStr.split('-').map(int.tryParse).toList();
+      if (parts.length == 3 && parts.every((p) => p != null)) {
+        final candidate = DateTime(parts[0]!, parts[1]!, parts[2]!);
+        if (candidate.year == parts[0] &&
+            candidate.month == parts[1] &&
+            candidate.day == parts[2]) {
+          semesterStart = candidate;
+        }
+      }
+    }
+
+    var maxCourseWeek = 0;
+    var hasWeekBoundCourse = false;
+    for (final item in rawCourses) {
+      final weeks = (item['weeks'] as List<dynamic>?)
+              ?.map((e) => (e as num?)?.toInt() ?? 0)
+              .where((w) => w > 0)
+              .toList() ??
+          const <int>[];
+      if (weeks.isNotEmpty) {
+        hasWeekBoundCourse = true;
+        for (final week in weeks) {
+          if (week > maxCourseWeek) maxCourseWeek = week;
+        }
+      }
+    }
+
+    int? academicWeek;
+    if (semesterStart != null) {
+      final today = DateTime(now.year, now.month, now.day);
+      final diffDays = DateTime.utc(today.year, today.month, today.day)
+          .difference(DateTime.utc(
+            semesterStart.year,
+            semesterStart.month,
+            semesterStart.day,
+          ))
+          .inDays;
+      if (diffDays < 0) {
+        return const HomeWidgetPreviewData(
+          subtitle: '尚未开学',
+          emptyMessage: '本学期尚未开始',
+        );
+      }
+      final payloadMaxWeek = (data['max_week'] as num?)?.toInt() ?? 0;
+      final baseMaxWeek =
+          payloadMaxWeek > 0 ? payloadMaxWeek : _defaultMaxWeek;
+      final effectiveMaxWeek =
+          maxCourseWeek > baseMaxWeek ? maxCourseWeek : baseMaxWeek;
+      final computedWeek =
+          teachingWeekFor(today, semesterStart: semesterStart) ??
+              (diffDays ~/ 7 + 1);
+      if (computedWeek > effectiveMaxWeek) {
+        return const HomeWidgetPreviewData(
+          subtitle: '本学期已结束',
+          emptyMessage: '本学期已结束',
+        );
+      }
+      academicWeek = computedWeek;
+    } else if (hasWeekBoundCourse) {
+      // 有按周次排课的课程但未设置开学日期时，不能跳过周次过滤将所有周次的课混在一起显示。
+      return const HomeWidgetPreviewData(
+        subtitle: '未设开学日',
+        emptyMessage: '请打开 App 设置开学日期',
+      );
+    }
+
+    final weekText = academicWeek == null ? '' : '第$academicWeek周 ';
+    final date = '${now.month}.${now.day} $weekText周$weekName';
+
+    final matchingCourses = <Map<String, dynamic>>[];
+    for (final item in rawCourses) {
+      final courseWeekday = (item['weekday'] as num?)?.toInt() ?? 0;
+      if (courseWeekday != weekday) continue;
+      final weeks = (item['weeks'] as List<dynamic>?)
+              ?.map((e) => (e as num?)?.toInt() ?? 0)
+              .where((w) => w > 0)
+              .toList() ??
+          const <int>[];
+      if (academicWeek != null &&
+          weeks.isNotEmpty &&
+          !weeks.contains(academicWeek)) {
+        continue;
+      }
+      matchingCourses.add(item);
+    }
+    matchingCourses.sort((a, b) {
+      final startA = (a['start_section'] as num?)?.toInt() ?? 0;
+      final startB = (b['start_section'] as num?)?.toInt() ?? 0;
+      return startA.compareTo(startB);
+    });
+
+    return HomeWidgetPreviewData(
+      subtitle: date,
+      items: matchingCourses.map((course) {
+        final startSection = (course['start_section'] as num?)?.toInt() ?? 1;
+        final rawEnd =
+            (course['end_section'] as num?)?.toInt() ?? startSection;
+        final endSection = rawEnd < startSection ? startSection : rawEnd;
+        final time = startSection >= 1 &&
+                endSection <= scheduleSectionEnds.length
+            ? '${scheduleSectionStarts[startSection - 1]}-${scheduleSectionEnds[endSection - 1]}'
+            : startSection == endSection
+                ? '第$startSection节'
+                : '第$startSection-$endSection节';
+        final location = course['location']?.toString() ?? '';
+        final teacher = course['teacher']?.toString() ?? '';
+        return HomeWidgetPreviewItem(
+          title: course['name']?.toString() ?? '',
+          primaryDetail: time,
+          secondaryDetail: [location, teacher]
+              .where((value) => value.isNotEmpty)
+              .join(' · '),
+          color: course['color']?.toString() ?? '#3B82F6',
+        );
+      }).toList(),
+    );
   }
 
   static String _date(DateTime value) =>

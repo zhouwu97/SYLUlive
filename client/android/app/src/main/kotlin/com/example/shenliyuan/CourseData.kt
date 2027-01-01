@@ -3,10 +3,10 @@ package com.example.shenliyuan
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
-import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.GregorianCalendar
 import java.util.Locale
-import java.util.concurrent.TimeUnit
+import java.util.TimeZone
 
 /**
  * 小组件课程数据模型。
@@ -20,6 +20,7 @@ import java.util.concurrent.TimeUnit
  *   "semester_start": "2026-08-24",
  *   "academic_year": "2026-2027",
  *   "semester": 1,
+ *   "max_week": 20,
  *   "courses": [
  *     {
  *       "name": "数字图像处理",
@@ -39,6 +40,7 @@ data class WidgetCourseData(
     val title: String = "沈理校园",
     val date: String = "",
     val courses: List<Course> = emptyList(),
+    val emptyMessage: String = DEFAULT_EMPTY_MESSAGE,
 ) {
     data class Course(
         val name: String,
@@ -47,6 +49,10 @@ data class WidgetCourseData(
         val teacher: String,
         val color: String,
     )
+
+    companion object {
+        const val DEFAULT_EMPTY_MESSAGE = "( ╯' - ')╯ \n今天没有课啦"
+    }
 }
 
 /**
@@ -59,6 +65,8 @@ data class WidgetCourseData(
 object CourseDataReader {
     private const val PREFS_NAME = "FlutterSharedPreferences"
     private const val KEY = "flutter.widget_course_data"
+    private const val DEFAULT_MAX_WEEK = 20
+    private const val MILLIS_PER_DAY = 86_400_000L
 
     private val STARTS = listOf(
         "08:00", "08:55", "10:00", "10:55", "13:00", "13:55",
@@ -93,44 +101,112 @@ object CourseDataReader {
         return when (version) {
             2 -> parseV2(obj, nowCalendar)
             1 -> parseV1(obj, nowCalendar)
-            else -> WidgetCourseData()
+            else -> WidgetCourseData(
+                date = "课表格式需更新",
+                emptyMessage = "请更新 App 后重新同步课表",
+            )
         }
     }
 
+    private fun JSONObject.optCleanString(key: String, fallback: String = ""): String {
+        if (!has(key) || isNull(key)) return fallback
+        return optString(key, fallback)
+    }
+
+    private fun parseIsoDateUtcMillis(raw: String): Long? {
+        val parts = raw.trim().split("-")
+        if (parts.size != 3) return null
+        val year = parts[0].toIntOrNull() ?: return null
+        val month = parts[1].toIntOrNull() ?: return null
+        val day = parts[2].toIntOrNull() ?: return null
+        if (month !in 1..12 || day !in 1..31) return null
+        return try {
+            val cal = GregorianCalendar(TimeZone.getTimeZone("UTC")).apply {
+                isLenient = false
+                clear()
+                set(year, month - 1, day, 0, 0, 0)
+            }
+            cal.timeInMillis
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun toUtcDayMillis(calendar: Calendar): Long {
+        val cal = GregorianCalendar(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(
+                calendar.get(Calendar.YEAR),
+                calendar.get(Calendar.MONTH),
+                calendar.get(Calendar.DAY_OF_MONTH),
+                0,
+                0,
+                0,
+            )
+        }
+        return cal.timeInMillis
+    }
+
     private fun parseV2(obj: JSONObject, calendar: Calendar): WidgetCourseData {
-        val title = obj.optString("title", "沈理校园")
-        val semesterStartStr = obj.optString("semester_start", "")
+        val title = obj.optCleanString("title", "沈理校园").ifBlank { "沈理校园" }
+        val semesterStartStr = obj.optCleanString("semester_start", "").trim()
 
         val dayOfWeek = calendar.get(Calendar.DAY_OF_WEEK)
         val currentWeekday = if (dayOfWeek == Calendar.SUNDAY) 7 else dayOfWeek - 1
 
-        var academicWeek: Int? = null
-        if (semesterStartStr.isNotBlank()) {
-            try {
-                val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-                val startDate = sdf.parse(semesterStartStr)
-                if (startDate != null) {
-                    val startCal = Calendar.getInstance().apply {
-                        time = startDate
-                        set(Calendar.HOUR_OF_DAY, 0)
-                        set(Calendar.MINUTE, 0)
-                        set(Calendar.SECOND, 0)
-                        set(Calendar.MILLISECOND, 0)
-                    }
-                    val todayCal = Calendar.getInstance().apply {
-                        time = calendar.time
-                        set(Calendar.HOUR_OF_DAY, 0)
-                        set(Calendar.MINUTE, 0)
-                        set(Calendar.SECOND, 0)
-                        set(Calendar.MILLISECOND, 0)
-                    }
-                    val diffDays = TimeUnit.MILLISECONDS.toDays(todayCal.timeInMillis - startCal.timeInMillis)
-                    if (diffDays >= 0) {
-                        academicWeek = (diffDays / 7).toInt() + 1
-                    }
+        val arr = obj.optJSONArray("courses") ?: JSONArray()
+        var hasWeekBoundCourse = false
+        var maxCourseWeek = 0
+        for (i in 0 until arr.length()) {
+            val c = arr.optJSONObject(i) ?: continue
+            val weeksArr = c.optJSONArray("weeks") ?: continue
+            for (w in 0 until weeksArr.length()) {
+                val week = weeksArr.optInt(w, 0)
+                if (week > 0) {
+                    hasWeekBoundCourse = true
+                    if (week > maxCourseWeek) maxCourseWeek = week
                 }
-            } catch (_: Exception) {
             }
+        }
+
+        val startUtcMillis = if (semesterStartStr.isNotEmpty()) {
+            parseIsoDateUtcMillis(semesterStartStr)
+        } else {
+            null
+        }
+
+        var academicWeek: Int? = null
+        if (startUtcMillis != null) {
+            val diffDays = (toUtcDayMillis(calendar) - startUtcMillis) / MILLIS_PER_DAY
+            if (diffDays < 0) {
+                return WidgetCourseData(
+                    title = title,
+                    date = "尚未开学",
+                    courses = emptyList(),
+                    emptyMessage = "本学期尚未开始",
+                )
+            }
+            val computedWeek = (diffDays / 7).toInt() + 1
+            val payloadMaxWeek = obj.optInt("max_week", 0)
+            val baseMaxWeek = if (payloadMaxWeek > 0) payloadMaxWeek else DEFAULT_MAX_WEEK
+            val effectiveMaxWeek = maxOf(baseMaxWeek, maxCourseWeek)
+            if (computedWeek > effectiveMaxWeek) {
+                return WidgetCourseData(
+                    title = title,
+                    date = "本学期已结束",
+                    courses = emptyList(),
+                    emptyMessage = "本学期已结束",
+                )
+            }
+            academicWeek = computedWeek
+        } else if (hasWeekBoundCourse) {
+            // 有按周次排课的课程但未设置开学日期时，不能跳过周次过滤将所有周次的课混在一起显示。
+            return WidgetCourseData(
+                title = title,
+                date = "未设开学日",
+                courses = emptyList(),
+                emptyMessage = "请打开 App 设置开学日期",
+            )
         }
 
         val currentMonth = calendar.get(Calendar.MONTH) + 1
@@ -140,12 +216,10 @@ object CourseDataReader {
         val dateStr = "$currentMonth.$currentDay ${weekText}周$weekName"
 
         val currentMinutes = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
-
-        val arr = obj.optJSONArray("courses") ?: JSONArray()
-        val candidateCourses = mutableListOf<Triple<Int, WidgetCourseData.Course, Int>>()
+        val candidateCourses = mutableListOf<Pair<Int, WidgetCourseData.Course>>()
 
         for (i in 0 until arr.length()) {
-            val c = arr.getJSONObject(i)
+            val c = arr.optJSONObject(i) ?: continue
             val weekday = c.optInt("weekday", 0)
             if (weekday != currentWeekday) continue
 
@@ -161,25 +235,37 @@ object CourseDataReader {
                 if (!containsWeek) continue
             }
 
-            val startSection = c.optInt("start_section", 1).coerceIn(1, 12)
-            val endSection = c.optInt("end_section", startSection).coerceIn(1, 12)
+            val startSection = c.optInt("start_section", 1).coerceAtLeast(1)
+            val endSection = c.optInt("end_section", startSection).coerceAtLeast(startSection)
 
-            val startIdx = (startSection - 1).coerceIn(0, STARTS.size - 1)
-            val endIdx = (endSection - 1).coerceIn(0, ENDS.size - 1)
-            val timeStr = "${STARTS[startIdx]}-${ENDS[endIdx]}"
+            val timeStr: String
+            val showCourse: Boolean
+            if (startSection <= STARTS.size && endSection <= ENDS.size) {
+                val startIdx = startSection - 1
+                val endIdx = endSection - 1
+                timeStr = "${STARTS[startIdx]}-${ENDS[endIdx]}"
+                val endParts = ENDS[endIdx].split(":")
+                val endMinutes = endParts[0].toInt() * 60 + endParts[1].toInt()
+                showCourse = currentMinutes <= endMinutes
+            } else {
+                // 超出本科作息表的有效节次只显示编号，不强行截断到第 12 节。
+                timeStr = if (startSection == endSection) {
+                    "第${startSection}节"
+                } else {
+                    "第${startSection}-${endSection}节"
+                }
+                showCourse = true
+            }
 
-            val endParts = ENDS[endIdx].split(":")
-            val endMinutes = endParts[0].toInt() * 60 + endParts[1].toInt()
-
-            if (currentMinutes <= endMinutes) {
+            if (showCourse) {
                 val course = WidgetCourseData.Course(
-                    name = c.optString("name", ""),
+                    name = c.optCleanString("name", ""),
                     time = timeStr,
-                    location = c.optString("location", ""),
-                    teacher = c.optString("teacher", ""),
-                    color = c.optString("color", "#6366F1"),
+                    location = c.optCleanString("location", ""),
+                    teacher = c.optCleanString("teacher", ""),
+                    color = c.optCleanString("color", "#6366F1").ifBlank { "#6366F1" },
                 )
-                candidateCourses.add(Triple(startSection, course, endMinutes))
+                candidateCourses.add(startSection to course)
             }
         }
 
@@ -190,9 +276,9 @@ object CourseDataReader {
     }
 
     private fun parseV1(obj: JSONObject, calendar: Calendar): WidgetCourseData {
-        val title = obj.optString("title", "沈理校园")
-        val date = obj.optString("date", "")
-        val dateKey = obj.optString("date_key", "")
+        val title = obj.optCleanString("title", "沈理校园").ifBlank { "沈理校园" }
+        val date = obj.optCleanString("date", "")
+        val dateKey = obj.optCleanString("date_key", "")
         val arr = obj.optJSONArray("courses") ?: JSONArray()
 
         val currentMonth = calendar.get(Calendar.MONTH) + 1
@@ -210,14 +296,18 @@ object CourseDataReader {
             date.startsWith(datePrefix) || date.startsWith("0$currentMonth.$currentDay")
         }
         if (dateKey.isNotEmpty() && !isToday) {
-            return WidgetCourseData(title = title, date = "暂无今日数据")
+            return WidgetCourseData(
+                title = title,
+                date = "暂无今日数据",
+                emptyMessage = "请打开 App 同步今日课表",
+            )
         }
         val currentMinutes = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
 
         val courses = mutableListOf<WidgetCourseData.Course>()
         for (i in 0 until arr.length()) {
-            val c = arr.getJSONObject(i)
-            val timeStr = c.optString("time", "")
+            val c = arr.optJSONObject(i) ?: continue
+            val timeStr = c.optCleanString("time", "")
 
             var hasEnded = false
             if (isToday) {
@@ -240,11 +330,11 @@ object CourseDataReader {
 
             if (!hasEnded) {
                 courses.add(WidgetCourseData.Course(
-                    name = c.optString("name", ""),
+                    name = c.optCleanString("name", ""),
                     time = timeStr,
-                    location = c.optString("location", ""),
-                    teacher = c.optString("teacher", ""),
-                    color = c.optString("color", "#6366F1"),
+                    location = c.optCleanString("location", ""),
+                    teacher = c.optCleanString("teacher", ""),
+                    color = c.optCleanString("color", "#6366F1").ifBlank { "#6366F1" },
                 ))
             }
         }

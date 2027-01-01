@@ -13,11 +13,13 @@ import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/theme/app_radius.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
+import 'package:shenliyuan/widgets/check_in/check_in_award.dart';
 
 import '../helpers/active_backdrop_filters.dart';
 import '../helpers/golden_test_app.dart';
 import '../helpers/golden_viewport.dart';
 import '../helpers/load_test_fonts.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class _CheckInAdapter implements HttpClientAdapter {
   _CheckInAdapter({this.checkedIn = true, this.makeupTotalExp = 30});
@@ -52,6 +54,9 @@ class _CheckInAdapter implements HttpClientAdapter {
         'check_in_date': '2026-07-17',
         'streak_days': 18,
         'exp_earned': 18,
+        'total_exp': 1005,
+        'makeup_cards': 1,
+        'makeup_cards_awarded': 1,
       });
     }
     if (options.method == 'POST' && options.path == '/user/checkin/makeup') {
@@ -87,7 +92,7 @@ class _CheckInAdapter implements HttpClientAdapter {
           'check_in_date': '2026-07-17',
           'streak_days': 17,
           'next_exp': 18,
-          'makeup_cards': makeupDate == null ? 1 : 0,
+          'makeup_cards': checkedIn && makeupDate == null ? 1 : 0,
         },
       '/user/checkin/calendar' => {
           'month': requestedMonth,
@@ -299,6 +304,9 @@ void main() {
       lessThan(tester.getCenter(find.text('一')).dx),
     );
     expect(find.byType(GridView), findsOneWidget);
+    expect(
+        tester.getSize(find.byKey(const ValueKey('check-in-fill-2026-07-17'))).width,
+        greaterThan(34));
     expect(tester.takeException(), isNull);
     semantics.dispose();
   });
@@ -327,34 +335,77 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('从未签到入口进入后自动签到且只提交一次', (tester) async {
+  testWidgets('签到成功后状态刷新失败，补签卡从零更新为签到回执余额', (tester) async {
     final adapter = _CheckInAdapter(checkedIn: false);
-    final dio = Dio()..httpClientAdapter = adapter;
-    final auth = AuthProvider(dio, loadStoredAuth: false);
+    final auth = AuthProvider(Dio()..httpClientAdapter = adapter,
+        loadStoredAuth: false);
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(ChangeNotifierProvider<AuthProvider>.value(
+      value: auth,
+      child: MaterialApp(
+        home: CheckInCalendarScreen(now: () => DateTime(2026, 7, 17)),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    String cards() => tester.widget<StatBand>(find.byType(StatBand)).items.last.$2;
+    expect(cards(), '0');
 
-    await tester.pumpWidget(
-      ChangeNotifierProvider<AuthProvider>.value(
+    adapter.failStatus = true;
+    final button = find.text('签到领取 18 经验');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(adapter.checkInRequestCount, 1);
+    expect(cards(), '0');
+    await tester.pumpAndSettle();
+    expect(cards(), '1');
+  });
+
+  for (final still in [false, true]) {
+    testWidgets('从未签到入口进入后只签到一次，经验进等级条并升级 减少动画=$still',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      final adapter = _CheckInAdapter(checkedIn: false);
+      final auth = AuthProvider(Dio()..httpClientAdapter = adapter,
+          loadStoredAuth: false);
+      addTearDown(auth.dispose);
+      await tester.pumpWidget(ChangeNotifierProvider<AuthProvider>.value(
         value: auth,
         child: MaterialApp(
+          builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: still),
+              child: child!),
           home: CheckInCalendarScreen(
-            autoCheckIn: true,
-            now: () => DateTime(2026, 7, 17),
-          ),
+              autoCheckIn: true, now: () => DateTime(2026, 7, 17)),
         ),
-      ),
-    );
-    for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
+      ));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      Finder cards(String count) => find.descendant(
+          of: find.byType(StatBand), matching: find.text(count));
+      expect(adapter.checkInRequestCount, 1);
+      expect(find.bySemanticsLabel(RegExp('签到成功，经验 \\+18，升到 Lv.5，补签卡 \\+1')),
+          findsOneWidget);
+      expect(find.text('Lv.4'), findsOneWidget);
+      expect(cards('0'), findsOneWidget);
+      expect(find.byType(CheckInAwardOverlay),
+          still ? findsNothing : findsOneWidget);
 
-    expect(adapter.checkInRequestCount, 1);
-    expect(find.textContaining('经验 +'), findsOneWidget);
-    expect(find.bySemanticsLabel('7月17日，今天，已签到'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
-    auth.dispose();
-  });
+      await tester.pumpAndSettle();
+      expect(find.text('Lv.5'), findsOneWidget);
+      expect(find.text('1005/2500'), findsOneWidget);
+      expect(cards('0'), findsNothing);
+      expect(find.text('今天已完成签到'), findsOneWidget);
+      expect(find.text('签到成功'), findsNothing);
+      expect(find.bySemanticsLabel('7月17日，今天，已签到'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 5));
+      semantics.dispose();
+    });
+  }
 
   testWidgets('已签到时进入日历不会重复提交签到', (tester) async {
     final adapter = _CheckInAdapter();
@@ -503,7 +554,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.chevron_left_rounded));
+    await tester.tap(find.byIcon(AppIcons.back));
     await tester.pumpAndSettle();
 
     final historicalSignedDay = find.bySemanticsLabel('6月30日，已签到');

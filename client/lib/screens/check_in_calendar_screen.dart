@@ -1,6 +1,7 @@
 import 'package:shenliyuan/widgets/app_surface_transition.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -21,6 +22,8 @@ import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/motion/busy_label.dart';
 import '../widgets/motion/pressable_scale.dart';
 import '../widgets/fading_app_bar.dart';
+import '../widgets/check_in/check_in_award.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CheckInCalendarScreen extends StatefulWidget {
   final DateTime Function()? now;
@@ -55,7 +58,8 @@ class _CheckInMonthSnapshot {
   });
 }
 
-class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
+class _CheckInCalendarScreenState extends State<CheckInCalendarScreen>
+    with SingleTickerProviderStateMixin {
   late DateTime _visibleMonth;
   final Map<String, _CheckInMonthSnapshot> _monthCache = {};
   final Map<String, Future<_CheckInMonthSnapshot>> _monthRequests = {};
@@ -75,8 +79,15 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
   bool _autoCheckInAttempted = false;
   int _monthTransitionDirection = 0;
 
-  /// 本次打开页面刚签到领到的经验，用来播一次飘字。
-  int? _earnedExp;
+  /// 本次打开页面刚签到领到的奖励，播一次动效。
+  CheckInAward? _award;
+  CheckInAwardStage? _awardStage;
+  // 系统开了减少动画时，文字停留的时间不缩短。
+  late final _awardClock = AnimationController(
+      vsync: this, animationBehavior: AnimationBehavior.preserve);
+  final _contentKey = GlobalKey();
+  final _levelBarKey = GlobalKey();
+  final _statsKey = GlobalKey();
 
   DateTime get _deviceToday {
     final now = widget.now?.call() ?? DateTime.now();
@@ -98,6 +109,12 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
     super.initState();
     _visibleMonth = DateTime(_deviceToday.year, _deviceToday.month);
     _loadData();
+  }
+
+  @override
+  void dispose() {
+    _awardClock.dispose();
+    super.dispose();
   }
 
   Future<void> _loadData({
@@ -459,15 +476,18 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
       setState(() {
         _checkedInToday = true;
         _streakDays = streak;
+        _makeupCards = _readInt(data['makeup_cards']);
       });
 
       if (already) {
         AppFeedback.showSnackBar(context, '今天已经签过到了');
       } else {
         AppHaptics.success();
-        setState(() => _earnedExp = earnedExp);
-        final awarded = _readInt(data['makeup_cards_awarded']);
-        if (awarded > 0) AppFeedback.success('补签卡 +$awarded', context: context);
+        _playAward(CheckInAward(
+          exp: earnedExp,
+          totalExp: _readInt(data['total_exp']),
+          cards: _readInt(data['makeup_cards_awarded']),
+        ));
       }
     } on DioException catch (error) {
       if (!mounted) return;
@@ -482,6 +502,55 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
     } finally {
       if (mounted) setState(() => _checkingIn = false);
     }
+  }
+
+  void _playAward(CheckInAward award) {
+    _awardClock
+      ..duration = award.duration
+      ..value = 0;
+    setState(() {
+      _award = award;
+      _awardStage = null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (AppMotion.reducedMotion(context)) {
+        if (award.cards > 0) {
+          AppFeedback.success('补签卡 +${award.cards}', context: context);
+        }
+      } else {
+        setState(() => _awardStage = _measureAwardStage());
+      }
+      _awardClock.forward(from: 0);
+    });
+  }
+
+  /// 动效层和内容一起滚动，所以开播时量一次位置就够。
+  CheckInAwardStage? _measureAwardStage() {
+    final content = _contentKey.currentContext!;
+    final origin = content.findRenderObject()! as RenderBox;
+    Rect rectOf(BuildContext target) {
+      final box = target.findRenderObject()! as RenderBox;
+      return box.localToGlobal(Offset.zero, ancestor: origin) & box.size;
+    }
+
+    final todayKey = ValueKey('check-in-day-${_formatDate(_today)}');
+    BuildContext? day;
+    void visit(Element element) {
+      if (element.widget.key == todayKey) day = element;
+      if (day == null) element.visitChildren(visit);
+    }
+
+    content.visitChildElements(visit);
+    if (day == null) return null;
+    final bar = _levelBarKey.currentContext;
+    final stats = rectOf(_statsKey.currentContext!);
+    return CheckInAwardStage(
+      day: rectOf(day!).center,
+      bar: bar == null ? null : rectOf(bar),
+      // 三格里的最后一格是补签卡，落在数字上。
+      cards: Offset(stats.left + stats.width * 5 / 6, stats.top + 25),
+    );
   }
 
   Widget _buildMonthContent() {
@@ -575,6 +644,9 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
                 null =>
                   _checkedInToday ? '今天已签到' : '签到领取 $_nextExp 经验',
               };
+    final tokens = AppThemeTokens.of(context);
+    final doneToday = _checkedInToday &&
+        (selection == null || selection == _CalendarDaySelection.today);
     return Scaffold(
       appBar: FadingAppBar(child: AppBar(
         title: const Text('签到日历'),
@@ -591,7 +663,10 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 680),
-                  child: Padding(
+                  child: Stack(
+                    key: _contentKey,
+                    children: [
+                    Padding(
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -603,7 +678,13 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
                           monthCount: _records.length,
                           nextExp: _nextExp,
                           makeupCards: _makeupCards,
-                          earnedExp: _earnedExp,
+                          exp: context.select<AuthProvider, int?>(
+                              (auth) => auth.user?.exp),
+                          animateStreak: _checkingIn || _award != null,
+                          award: _award,
+                          awardClock: _awardClock,
+                          levelBarKey: _levelBarKey,
+                          statsKey: _statsKey,
                         ),
                         const SizedBox(height: 14),
                         GestureDetector(
@@ -637,6 +718,16 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
                       ],
                     ),
                   ),
+                    if (_awardStage case final stage?)
+                      Positioned.fill(
+                        child: CheckInAwardOverlay(
+                          award: _award!,
+                          stage: stage,
+                          clock: _awardClock,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -659,12 +750,17 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(48),
                   shape: const StadiumBorder(),
+                  disabledBackgroundColor:
+                      doneToday ? tokens.primaryContainer : null,
+                  disabledForegroundColor:
+                      doneToday ? tokens.onPrimaryContainer : null,
                   textStyle: const TextStyle(
                       fontSize: 16, fontWeight: FontWeight.w600),
                 ),
                 child: BusyLabel(
                   label: actionLabel,
                   busy: _checkingIn || _makingUp,
+                  done: doneToday,
                 ),
               ),
               ),
@@ -683,7 +779,14 @@ class _CheckInSummary extends StatelessWidget {
   final int monthCount;
   final int nextExp;
   final int makeupCards;
-  final int? earnedExp;
+
+  /// 账号的累计经验，没拿到时不显示等级条。
+  final int? exp;
+  final bool animateStreak;
+  final CheckInAward? award;
+  final Animation<double> awardClock;
+  final Key levelBarKey;
+  final Key statsKey;
 
   const _CheckInSummary({
     required this.checkedInToday,
@@ -692,7 +795,12 @@ class _CheckInSummary extends StatelessWidget {
     required this.monthCount,
     required this.nextExp,
     required this.makeupCards,
-    required this.earnedExp,
+    required this.exp,
+    required this.animateStreak,
+    required this.award,
+    required this.awardClock,
+    required this.levelBarKey,
+    required this.statsKey,
   });
 
   @override
@@ -706,31 +814,21 @@ class _CheckInSummary extends StatelessWidget {
             color: tokens.card,
             borderRadius: BorderRadius.circular(AppShape.of(context).lg),
           ),
-          child: Row(
+          child: Column(children: [
+            Row(
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      RollingCount(
-                        streakDays,
-                        animate: earnedExp != null,
-                        style: TextStyle(
-                          color: tokens.textPrimary,
-                          fontSize: 52,
-                          height: 1.1,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      if (earnedExp != null)
-                        Positioned(
-                          left: 4,
-                          bottom: 50,
-                          child: _FloatingExp(earnedExp!),
-                        ),
-                    ],
+                  RollingCount(
+                    streakDays,
+                    animate: animateStreak,
+                    style: TextStyle(
+                      color: tokens.textPrimary,
+                      fontSize: 52,
+                      height: 1.1,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   Text(
                     '天连续签到',
@@ -740,11 +838,15 @@ class _CheckInSummary extends StatelessWidget {
               ),
               const SizedBox(width: 16),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+                child: CheckInAwardText(
+                  award: award,
+                  clock: awardClock,
+                  child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
                       checkedInToday ? '今天已完成签到' : '今天还未签到',
+                      textAlign: TextAlign.end,
                       style: TextStyle(
                         color: tokens.textPrimary,
                         fontSize: 16,
@@ -762,57 +864,42 @@ class _CheckInSummary extends StatelessWidget {
                     ),
                   ],
                 ),
+                ),
               ),
             ],
-          ),
+            ),
+            // 刚签到时账号资料还没刷新，以签到接口返回的为准。
+            if (max(exp ?? 0, award?.totalExp ?? 0) case final exp
+                when exp > 0) ...[
+              const SizedBox(height: 12),
+              CheckInLevelBar(
+                exp: exp,
+                award: award,
+                clock: awardClock,
+                barKey: levelBarKey,
+              ),
+            ],
+          ]),
         ),
         const SizedBox(height: 14),
-        StatBand(items: [
-          ('本月签到', '$monthCount', null),
-          ('最长连续', '$longestStreak', null),
-          ('补签卡', '$makeupCards', null),
-        ]),
+        AnimatedBuilder(
+          key: statsKey,
+          animation: awardClock,
+          builder: (context, _) {
+            final award = this.award;
+            final waiting = award != null &&
+                !award.cardsArrived(award.ms(awardClock));
+            return StatBand(items: [
+              ('本月签到', '$monthCount', null),
+              ('最长连续', '$longestStreak', null),
+              ('补签卡', '${makeupCards - (waiting ? award.cards : 0)}', null),
+            ]);
+          },
+        ),
         const SizedBox(height: 12),
         Text('通过教务认证后，每连续签到 7 天可得 1 张永久补签卡。帖子首次加精、主题每售出一次也各得 1 张。',
           style: TextStyle(fontSize: 12, height: 1.5, color: tokens.textSecondary)),
       ],
-    );
-  }
-}
-
-/// 签到成功后从天数上方飘起的「经验 +N」。
-class _FloatingExp extends StatelessWidget {
-  const _FloatingExp(this.exp);
-
-  final int exp;
-
-  @override
-  Widget build(BuildContext context) {
-    final still = AppMotion.reducedMotion(context);
-    return Semantics(
-      liveRegion: true,
-      label: '签到成功，经验 +$exp',
-      excludeSemantics: true,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: 1),
-        duration: const Duration(milliseconds: 1500),
-        builder: (context, t, child) => Opacity(
-          opacity: (t < .15 ? t / .15 : (1 - t) / .4).clamp(0.0, 1.0),
-          child: Transform.translate(
-            offset: Offset(0, still ? 0 : -22 * Curves.easeOutCubic.transform(t)),
-            child: child,
-          ),
-        ),
-        child: Text(
-          '经验 +$exp',
-          softWrap: false,
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-            color: AppThemeTokens.of(context).primary,
-          ),
-        ),
-      ),
     );
   }
 }
@@ -837,7 +924,7 @@ class _MonthHeader extends StatelessWidget {
         IconButton(
           tooltip: '上个月',
           onPressed: onPrevious,
-          icon: const Icon(Icons.chevron_left_rounded),
+          icon: const Icon(AppIcons.back),
         ),
         Expanded(
           child: AnimatedSwitcher(
@@ -856,7 +943,7 @@ class _MonthHeader extends StatelessWidget {
         IconButton(
           tooltip: '下个月',
           onPressed: canGoNext ? onNext : null,
-          icon: const Icon(Icons.chevron_right_rounded),
+          icon: const Icon(AppIcons.right),
         ),
       ],
     );
@@ -1016,7 +1103,8 @@ class _CalendarDay extends StatelessWidget {
                   : null,
             ),
             child: Stack(
-              alignment: Alignment.center,
+              // 撑满圆圈，底色才不会缩成数字那么窄。
+              fit: StackFit.expand,
               children: [
                 // 刚签上的这天，底色从中间填满。
                 Positioned.fill(
@@ -1115,7 +1203,7 @@ class _CalendarError extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              Icons.cloud_off_outlined,
+              AppIcons.offline,
               color: Theme.of(context).colorScheme.onSurfaceVariant,
               size: 34,
             ),
@@ -1124,7 +1212,7 @@ class _CalendarError extends StatelessWidget {
             const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: onRetry,
-              icon: const Icon(Icons.refresh_rounded),
+              icon: const Icon(AppIcons.refresh),
               label: const Text('重新加载'),
             ),
           ],

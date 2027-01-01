@@ -239,6 +239,20 @@ class User {
   List<int> get _levelThresholds =>
       isAiBot ? aiLevelThresholds : userLevelThresholds;
 
+  /// 学生账号在 [exp] 点经验时的等级、下一级所需经验（满级为空）和本级进度。
+  static int levelAt(int exp) =>
+      (userLevelThresholds.lastIndexWhere((value) => exp >= value) + 1)
+          .clamp(1, 8);
+  static int? nextLevelExp(int level) =>
+      level >= 8 ? null : userLevelThresholds[level];
+  static double progressAt(int exp) {
+    final level = levelAt(exp);
+    final next = nextLevelExp(level);
+    if (next == null) return 1;
+    final floor = userLevelThresholds[level - 1];
+    return ((exp - floor) / (next - floor)).clamp(0.0, 1.0);
+  }
+
   /// 根据经验值计算等级；AI 机器人使用 [aiLevelThresholds]。
   int get level =>
       (_levelThresholds.lastIndexWhere((threshold) => exp >= threshold) + 1)

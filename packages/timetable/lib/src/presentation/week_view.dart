@@ -5,6 +5,7 @@ import '../../timetable_core.dart';
 import '../../timetable_theme.dart';
 import 'course_colors.dart';
 import 'week_header.dart';
+import '../theme/app_icons.dart';
 
 /// 每节课槽的默认高度
 const double defaultSlotHeight = 75.0;
@@ -204,7 +205,7 @@ class TimetableWeekView extends StatelessWidget {
                       children: [
                         emptyArt ??
                             Icon(
-                              Icons.coffee,
+                              AppIcons.cup,
                               size: 48,
                               color: tokens.textTertiary,
                             ),
@@ -305,7 +306,7 @@ class TimetableWeekView extends StatelessWidget {
                                 Row(
                                   children: [
                                     Icon(
-                                      Icons.location_on,
+                                      AppIcons.map,
                                       size: 14,
                                       color: textColor,
                                     ),
@@ -328,7 +329,7 @@ class TimetableWeekView extends StatelessWidget {
                                 Row(
                                   children: [
                                     Icon(
-                                      Icons.person,
+                                      AppIcons.me,
                                       size: 14,
                                       color: textColor,
                                     ),
@@ -363,7 +364,7 @@ class TimetableWeekView extends StatelessWidget {
       child: Column(
         children: [
           Icon(
-            Icons.free_breakfast_rounded,
+            AppIcons.cup,
             size: 42,
             color: TimetableColors.of(context).textTertiary,
           ),
@@ -693,7 +694,7 @@ class TimetableWeekView extends StatelessWidget {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.warning_amber_rounded,
+                  const Icon(AppIcons.warn,
                       color: Colors.white, size: 12),
                   const SizedBox(width: 2),
                   Flexible(
@@ -837,7 +838,7 @@ class TimetableWeekView extends StatelessWidget {
                 const SizedBox(height: 16),
                 Row(
                   children: [
-                    Icon(Icons.warning_amber_rounded,
+                    Icon(AppIcons.warn,
                         color: tokens.warning, size: 22),
                     const SizedBox(width: 8),
                     Text(
@@ -877,7 +878,7 @@ class TimetableWeekView extends StatelessWidget {
                         style: TextStyle(
                             fontSize: 12, color: tokens.textSecondary),
                       ),
-                      trailing: Icon(Icons.chevron_right,
+                      trailing: Icon(AppIcons.right,
                           color: tokens.textSecondary),
                       onTap: () {
                         Navigator.pop(ctx);

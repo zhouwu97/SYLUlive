@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'app_colors.dart';
 import 'app_palette.dart';
 import 'app_radius.dart';
+import 'app_icons.dart';
 
 class AppTheme {
   // 主题色 — 全局统一为品牌蓝
@@ -148,7 +149,7 @@ class AppTheme {
                         ),
                     ],
                   ),
-                  child: const Icon(Icons.arrow_back_ios_new_rounded, size: 19),
+                  child: const Icon(AppIcons.back, size: 19),
                 ),
               ),
             ),

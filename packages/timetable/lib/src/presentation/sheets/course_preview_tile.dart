@@ -1,5 +1,6 @@
 import 'package:timetable/timetable_theme.dart';
 import 'package:flutter/material.dart';
+import '../../theme/app_icons.dart';
 
 /// 导入预览同时承接本机教务和历史代理两种标准化结果，统一在这里读取坐标字段。
 ///
@@ -153,7 +154,7 @@ class CoursePreviewTile extends StatelessWidget {
                     teacher != null && teacher.isNotEmpty)
                   Row(
                     children: [
-                      Icon(Icons.location_on_rounded,
+                      Icon(AppIcons.map,
                           size: 14,
                           color: TimetableColors.of(context).textSecondary),
                       const SizedBox(width: 4),
@@ -177,7 +178,7 @@ class CoursePreviewTile extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.date_range_rounded,
+                    Icon(AppIcons.cal,
                         size: 14,
                         color: TimetableColors.of(context).textSecondary),
                     const SizedBox(width: 4),

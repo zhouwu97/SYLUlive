@@ -4,6 +4,7 @@ import 'app_palette.dart';
 import 'app_spacing.dart';
 import 'app_text_styles.dart';
 import 'app_theme_tokens.dart';
+import 'app_icons.dart';
 
 class CampusPanel extends StatelessWidget {
   const CampusPanel({super.key, required this.child, this.padding, this.title});
@@ -106,7 +107,7 @@ class CampusRow extends StatelessWidget {
             if (trailing != null || enabled && onTap != null) ...[
               const SizedBox(width: AppSpacing.sm),
               trailing ??
-                  Icon(Icons.chevron_right_rounded,
+                  Icon(AppIcons.right,
                       size: 20, color: palette.textSecondary),
             ],
           ],

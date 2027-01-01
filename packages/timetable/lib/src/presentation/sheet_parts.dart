@@ -9,6 +9,7 @@ import '../../timetable_theme.dart';
 import '../theme/app_haptics.dart';
 import '../theme/sheet_handle.dart';
 import 'course_colors.dart';
+import '../theme/app_icons.dart';
 
 /// 节次对应的钟点；超出本校作息表时为空。
 String sectionClock(int start, int end) =>
@@ -421,7 +422,7 @@ class SheetRow extends StatelessWidget {
             if (onTap != null && !destructive) ...[
               const SizedBox(width: 3),
               Icon(
-                Icons.chevron_right_rounded,
+                AppIcons.right,
                 size: 21,
                 color: tokens.chevron,
               ),

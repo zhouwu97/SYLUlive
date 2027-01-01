@@ -2,6 +2,7 @@ import '../../theme/sheet_handle.dart';
 import 'package:timetable/timetable_theme.dart';
 import 'package:timetable/timetable_core.dart';
 import 'package:flutter/material.dart';
+import '../../theme/app_icons.dart';
 
 /// 修改教室 Sheet
 class ChangeRoomSheet extends StatefulWidget {
@@ -117,7 +118,7 @@ class _ChangeRoomSheetState extends State<ChangeRoomSheet> {
                     ),
                   ),
                   IconButton(
-                    icon: Icon(Icons.close,
+                    icon: Icon(AppIcons.close,
                         color: tokens.textSecondary, size: 20),
                     onPressed: () => Navigator.pop(context),
                   ),

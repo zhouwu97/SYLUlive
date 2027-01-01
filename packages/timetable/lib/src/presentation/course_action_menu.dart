@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../timetable_theme.dart';
+import '../theme/app_icons.dart';
 
 enum CourseMenuAction {
   syncFromEdu,
@@ -27,7 +28,7 @@ class CourseActionMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     return PopupMenuButton<CourseMenuAction>(
       icon: Icon(
-        Icons.more_horiz_rounded,
+        AppIcons.more,
         color: TimetableColors.of(context).textPrimary,
       ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -42,23 +43,23 @@ class CourseActionMenu extends StatelessWidget {
   List<PopupMenuEntry<CourseMenuAction>> buildItems(BuildContext context) => [
         if (showSync)
           _buildItem(context, CourseMenuAction.syncFromEdu,
-              Icons.cloud_download_rounded, '课表拉取'),
+              AppIcons.download, '课表拉取'),
         _buildItem(context, CourseMenuAction.switchTerm,
-            Icons.swap_horiz_rounded, '切换学期'),
+            AppIcons.swap, '切换学期'),
         _buildItem(context, CourseMenuAction.setSemesterStart,
-            Icons.event_rounded, '设置开学日期'),
+            AppIcons.cal, '设置开学日期'),
         const PopupMenuDivider(),
         _buildItem(
-            context, CourseMenuAction.archives, Icons.archive_rounded, '课表存档'),
+            context, CourseMenuAction.archives, AppIcons.box, '课表存档'),
         _buildItem(context, CourseMenuAction.cancelledCourses,
-            Icons.restore_from_trash_outlined, '已删除课程'),
+            AppIcons.restore, '已删除课程'),
         _buildItem(context, CourseMenuAction.addCustomCourse,
-            Icons.add_circle_outline, '添加自定义课程'),
+            AppIcons.plusCircle, '添加自定义课程'),
         _buildItem(
-            context, CourseMenuAction.share, Icons.share_rounded, '分享课表'),
+            context, CourseMenuAction.share, AppIcons.share, '分享课表'),
         const PopupMenuDivider(),
         _buildItem(
-            context, CourseMenuAction.settings, Icons.settings_rounded, '课表设置'),
+            context, CourseMenuAction.settings, AppIcons.gear, '课表设置'),
       ];
 
   PopupMenuItem<CourseMenuAction> _buildItem(BuildContext context,

@@ -403,7 +403,7 @@ class _ScheduleAppearanceScreenState extends State<_ScheduleAppearanceScreen> {
                   turns: open ? .25 : 0,
                   duration: ScheduleReveal.duration(context),
                   curve: Curves.easeOutCubic,
-                  child: Icon(Icons.chevron_right_rounded,
+                  child: Icon(AppIcons.right,
                       size: 21, color: TimetableColors.of(context).chevron),
                 ),
               ],

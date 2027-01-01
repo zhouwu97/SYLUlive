@@ -2,6 +2,7 @@ import 'package:timetable/timetable_theme.dart';
 import 'package:timetable/timetable_core.dart';
 import '../sheet_parts.dart';
 import 'package:flutter/material.dart';
+import '../../theme/app_icons.dart';
 
 /// 课程详情与本地调整 BottomSheet（升级版）
 class CourseDetailSheet extends StatelessWidget {
@@ -108,43 +109,43 @@ class CourseDetailSheet extends StatelessWidget {
         SheetGroup(
           children: [
             SheetRow(
-              icon: Icons.access_time_rounded,
+              icon: AppIcons.clock,
               title: '时间',
               value: '周$wdn 第${course.startSection}-${course.endSection}节',
               valueNote: sectionClock(course.startSection, course.endSection),
             ),
             SheetRow(
-              icon: Icons.date_range_rounded,
+              icon: AppIcons.cal,
               title: '周次',
               value: WeekFormatter.format(course.weeks, prefixWithDi: true),
             ),
             if (course.location?.isNotEmpty == true)
               SheetRow(
-                icon: Icons.location_on_outlined,
+                icon: AppIcons.map,
                 title: '教室',
                 value: course.location,
               ),
             if (course.teacher?.isNotEmpty == true)
               SheetRow(
-                icon: Icons.person_outline_rounded,
+                icon: AppIcons.me,
                 title: '教师',
                 value: course.teacher,
               ),
             if (course.courseCode.isNotEmpty && course.courseCode != 'CUSTOM')
               SheetRow(
-                icon: Icons.tag_rounded,
+                icon: AppIcons.hash,
                 title: '课程代码',
                 value: course.courseCode,
               ),
             if (course.teachingClassId?.isNotEmpty == true)
               SheetRow(
-                icon: Icons.class_outlined,
+                icon: AppIcons.file,
                 title: '教学班',
                 value: course.teachingClassId,
               ),
             if (course.note?.isNotEmpty == true)
               SheetRow(
-                icon: Icons.notes_rounded,
+                icon: AppIcons.menu,
                 title: '备注',
                 value: course.note,
               ),
@@ -155,7 +156,7 @@ class CourseDetailSheet extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             child: Row(
               children: [
-                Icon(Icons.warning_amber_rounded,
+                Icon(AppIcons.warn,
                     size: 18, color: tokens.warning),
                 const SizedBox(width: 8),
                 Expanded(
@@ -188,7 +189,7 @@ class CourseDetailSheet extends StatelessWidget {
             children: [
               if (isCustom) ...[
                 SheetRow(
-                  icon: Icons.edit_outlined,
+                  icon: AppIcons.edit,
                   title: '编辑课程',
                   onTap: () {
                     Navigator.pop(context);
@@ -196,7 +197,7 @@ class CourseDetailSheet extends StatelessWidget {
                   },
                 ),
                 SheetRow(
-                  icon: Icons.delete_outline_rounded,
+                  icon: AppIcons.trash,
                   title: '删除课程',
                   destructive: true,
                   onTap: () {
@@ -207,7 +208,7 @@ class CourseDetailSheet extends StatelessWidget {
               ] else ...[
                 if (adjusted && onRestoreOverride != null)
                   SheetRow(
-                    icon: Icons.restore_rounded,
+                    icon: AppIcons.restore,
                     title: '恢复原安排',
                     onTap: overrideId == null
                         ? null
@@ -215,7 +216,7 @@ class CourseDetailSheet extends StatelessWidget {
                   ),
                 if (onEditInfo != null)
                   SheetRow(
-                    icon: Icons.edit_outlined,
+                    icon: AppIcons.edit,
                     title: hasInfoEdits ? '修改课程信息 · 已修改' : '修改课程信息',
                     onTap: () {
                       Navigator.pop(context);
@@ -224,7 +225,7 @@ class CourseDetailSheet extends StatelessWidget {
                   ),
                 if (onCancel != null)
                   SheetRow(
-                    icon: Icons.delete_outline_rounded,
+                    icon: AppIcons.trash,
                     title: '删除课程',
                     destructive: true,
                     onTap: () =>

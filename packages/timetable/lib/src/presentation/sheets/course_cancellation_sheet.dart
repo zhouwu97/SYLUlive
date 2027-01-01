@@ -3,6 +3,7 @@ import 'package:timetable/timetable_core.dart';
 import 'package:flutter/material.dart';
 
 import 'select_weeks_sheet.dart';
+import '../../theme/app_icons.dart';
 
 class CourseCancellationSheet extends StatefulWidget {
   const CourseCancellationSheet({
@@ -203,7 +204,7 @@ class _CancelledCoursesSheetState extends State<CancelledCoursesSheet> {
                         onPressed: _busyId != null
                             ? null
                             : () => Navigator.pop(context),
-                        icon: const Icon(Icons.close)),
+                        icon: const Icon(AppIcons.close)),
                   ]),
                   const Text('恢复后使用学校教务原安排，其他周次的本地调整继续保留。合并课程按原安排分别记录。'),
                   const SizedBox(height: 16),

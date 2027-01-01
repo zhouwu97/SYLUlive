@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../sheet_parts.dart';
 import '../week_header.dart';
+import '../../theme/app_icons.dart';
 
 /// 调课第三步：确认源周次、目标周次、合并方式及真实冲突。
 class ConfirmChangeSheet extends StatelessWidget {
@@ -136,7 +137,7 @@ class ConfirmChangeSheet extends StatelessWidget {
                       room: course.location),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Icon(Icons.arrow_forward_rounded,
+                    child: Icon(AppIcons.arrowRight,
                         size: 20, color: tokens.textTertiary),
                   ),
                   arrangement('新时间', targetWeeks, toWeekday, toStartSection,
@@ -174,8 +175,8 @@ class ConfirmChangeSheet extends StatelessWidget {
                 children: [
                   Icon(
                     hasConflict
-                        ? Icons.warning_amber_rounded
-                        : Icons.check_circle_outline_rounded,
+                        ? AppIcons.warn
+                        : AppIcons.ok,
                     size: 20,
                     color: hasConflict ? tokens.warning : tokens.success,
                   ),

@@ -8,6 +8,7 @@ import '../week_header.dart';
 import '../week_view.dart';
 import 'schedule_color_option.dart';
 import 'schedule_color_picker.dart';
+import '../../theme/app_icons.dart';
 
 part 'schedule_appearance_screen.dart';
 
@@ -97,22 +98,22 @@ class CourseScheduleSettingsCallbacks {
 
 /// 课表设置每一行的图标，由宿主决定画法。
 enum TimetableSettingsIcon {
-  sync(Icons.cloud_download_outlined),
-  archive(Icons.collections_bookmark_outlined),
-  semester(Icons.event_outlined),
-  scan(Icons.qr_code_scanner_outlined),
-  share(Icons.ios_share_outlined),
-  notify(Icons.notifications_none_outlined),
-  timer(Icons.timer_outlined),
-  battery(Icons.battery_charging_full_outlined),
-  fontsize(Icons.format_size),
-  textcolor(Icons.format_color_text),
-  swatch(Icons.palette_outlined),
-  opacity(Icons.opacity),
-  height(Icons.height),
-  reset(Icons.restart_alt_outlined),
-  widget(Icons.widgets_outlined),
-  reload(Icons.refresh_outlined);
+  sync(AppIcons.download),
+  archive(AppIcons.book),
+  semester(AppIcons.cal),
+  scan(AppIcons.scan),
+  share(AppIcons.share),
+  notify(AppIcons.bell),
+  timer(AppIcons.timer),
+  battery(AppIcons.battery),
+  fontsize(AppIcons.text),
+  textcolor(AppIcons.text),
+  swatch(AppIcons.palette),
+  opacity(AppIcons.drop),
+  height(AppIcons.height),
+  reset(AppIcons.restore),
+  widget(AppIcons.grid),
+  reload(AppIcons.refresh);
 
   const TimetableSettingsIcon(this.fallback);
   final IconData fallback;
@@ -572,7 +573,7 @@ class _CourseSettingsTile extends StatelessWidget {
                     trailing!,
                   ] else if (showChevron) ...[
                     const SizedBox(width: 3),
-                    Icon(Icons.chevron_right_rounded,
+                    Icon(AppIcons.right,
                         size: 21, color: tokens.chevron),
                   ],
                 ],
@@ -678,7 +679,7 @@ class _OptionRow extends StatelessWidget {
           fontSize: 16,
           color: selected ? tokens.primary : tokens.textPrimary),
       trailing: selected
-          ? Icon(Icons.check_rounded, size: 22, color: tokens.primary)
+          ? Icon(AppIcons.check, size: 22, color: tokens.primary)
           : null,
       onTap: onTap,
     );

@@ -2,6 +2,7 @@ import '../../theme/sheet_handle.dart';
 import 'package:timetable/timetable_theme.dart';
 import 'package:flutter/material.dart';
 import 'course_preview_tile.dart';
+import '../../theme/app_icons.dart';
 
 class CoursePreviewSheet extends StatelessWidget {
   final List<Map<String, dynamic>> courses;
@@ -95,7 +96,7 @@ class CoursePreviewSheet extends StatelessWidget {
                   ),
                 ),
                 IconButton(
-                  icon: Icon(Icons.close_rounded,
+                  icon: Icon(AppIcons.close,
                       color: TimetableColors.of(context).textSecondary),
                   onPressed: () => Navigator.pop(context),
                 ),

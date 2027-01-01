@@ -7,6 +7,7 @@ import '../../../timetable_theme.dart';
 import '../../theme/app_haptics.dart';
 import '../../theme/oklch.dart';
 import 'schedule_color_option.dart';
+import '../../theme/app_icons.dart';
 
 /// 一个色块：纯色，或一圈渐变（多色方案）。
 class ScheduleSwatch {
@@ -137,7 +138,7 @@ class _ScheduleColorPickerState extends State<ScheduleColorPicker> {
                     width: cell,
                     name: '自定义，自己调色相和明暗',
                     color: _custom ? color : null,
-                    icon: _custom ? Icons.tune_rounded : Icons.add_rounded,
+                    icon: _custom ? AppIcons.filter : AppIcons.plus,
                     selected: _custom,
                     onTap: _pickCustom,
                   ),

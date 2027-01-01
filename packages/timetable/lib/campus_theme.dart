@@ -1,5 +1,6 @@
 export 'src/theme/app_colors.dart';
 export 'src/theme/app_haptics.dart';
+export 'src/theme/app_icons.dart';
 export 'src/theme/app_palette.dart';
 export 'src/theme/app_radius.dart';
 export 'src/theme/app_spacing.dart';

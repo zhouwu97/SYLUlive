@@ -1,6 +1,7 @@
 import '../../theme/sheet_handle.dart';
 import 'package:timetable/timetable_theme.dart';
 import 'package:flutter/material.dart';
+import '../../theme/app_icons.dart';
 
 /// A bottom-sheet week picker for setting the semester start date.
 ///
@@ -207,7 +208,7 @@ class _CourseSemesterStartPickerContentState
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        IconButton(icon: const Icon(Icons.chevron_left), onPressed: _prevMonth),
+        IconButton(icon: const Icon(AppIcons.back), onPressed: _prevMonth),
         TextButton(
           onPressed: _toggleYearMonthPicker,
           style: TextButton.styleFrom(
@@ -229,7 +230,7 @@ class _CourseSemesterStartPickerContentState
                 turns: _pickingYearMonth ? 0.5 : 0,
                 duration: const Duration(milliseconds: 200),
                 child: Icon(
-                  Icons.arrow_drop_down,
+                  AppIcons.down,
                   size: 20,
                   color: Theme.of(context)
                       .colorScheme
@@ -241,7 +242,7 @@ class _CourseSemesterStartPickerContentState
           ),
         ),
         IconButton(
-            icon: const Icon(Icons.chevron_right), onPressed: _nextMonth),
+            icon: const Icon(AppIcons.right), onPressed: _nextMonth),
       ],
     );
   }
@@ -260,7 +261,7 @@ class _CourseSemesterStartPickerContentState
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               IconButton(
-                icon: const Icon(Icons.chevron_left),
+                icon: const Icon(AppIcons.back),
                 onPressed: () => setState(() => _pickerYear--),
               ),
               Container(
@@ -277,7 +278,7 @@ class _CourseSemesterStartPickerContentState
                         color: _primary(context))),
               ),
               IconButton(
-                icon: const Icon(Icons.chevron_right),
+                icon: const Icon(AppIcons.right),
                 onPressed: () => setState(() => _pickerYear++),
               ),
             ],

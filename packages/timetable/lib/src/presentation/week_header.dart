@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../timetable_theme.dart';
+import '../theme/app_icons.dart';
 
 /// 左侧时间轴宽度（必须与表头左侧留空一致）
 const double timeColumnWidth = 35.0;
@@ -79,7 +80,7 @@ class TimetableDateHeader extends StatelessWidget {
                     tooltip: '回到本周',
                     onPressed: onBackToCurrentWeek,
                     color: tokens.primary,
-                    icon: const Icon(Icons.today_rounded),
+                    icon: const Icon(AppIcons.cal),
                   ),
                 ),
               SizedBox.square(
@@ -88,7 +89,7 @@ class TimetableDateHeader extends StatelessWidget {
                   key: addKey,
                   tooltip: addTooltip,
                   onPressed: onAdd,
-                  icon: const Icon(Icons.add_rounded, size: 20),
+                  icon: const Icon(AppIcons.plus, size: 20),
                   color: titleColor,
                 ),
               ),
@@ -113,7 +114,7 @@ class TimetableDateHeader extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Flexible(child: Text(termTitle)),
-                    const Icon(Icons.expand_more, size: 16),
+                    const Icon(AppIcons.down, size: 16),
                   ],
                 ),
               ),

@@ -1,6 +1,7 @@
 import '../../theme/sheet_handle.dart';
 import 'package:timetable/timetable_theme.dart';
 import 'package:flutter/material.dart';
+import '../../theme/app_icons.dart';
 
 class CourseSemesterStartSheet extends StatefulWidget {
   final DateTime defaultMonth;
@@ -95,7 +96,7 @@ class _CourseSemesterStartSheetState extends State<CourseSemesterStartSheet> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               IconButton(
-                icon: const Icon(Icons.chevron_left),
+                icon: const Icon(AppIcons.back),
                 onPressed: () => setState(() => _pickerYear--),
               ),
               Container(
@@ -115,7 +116,7 @@ class _CourseSemesterStartSheetState extends State<CourseSemesterStartSheet> {
                 ),
               ),
               IconButton(
-                icon: const Icon(Icons.chevron_right),
+                icon: const Icon(AppIcons.right),
                 onPressed: () => setState(() => _pickerYear++),
               ),
             ],
@@ -178,7 +179,7 @@ class _CourseSemesterStartSheetState extends State<CourseSemesterStartSheet> {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         IconButton(
-          icon: const Icon(Icons.chevron_left),
+          icon: const Icon(AppIcons.back),
           onPressed: _currentPage > 0
               ? () {
                   _pageController.previousPage(
@@ -211,7 +212,7 @@ class _CourseSemesterStartSheetState extends State<CourseSemesterStartSheet> {
                 turns: _pickingYearMonth ? 0.5 : 0,
                 duration: const Duration(milliseconds: 200),
                 child: Icon(
-                  Icons.arrow_drop_down,
+                  AppIcons.down,
                   size: 20,
                   color: Theme.of(context)
                       .colorScheme
@@ -223,7 +224,7 @@ class _CourseSemesterStartSheetState extends State<CourseSemesterStartSheet> {
           ),
         ),
         IconButton(
-          icon: const Icon(Icons.chevron_right),
+          icon: const Icon(AppIcons.right),
           onPressed: _currentPage < 12
               ? () {
                   _pageController.nextPage(
@@ -470,7 +471,7 @@ class _CourseSemesterStartSheetState extends State<CourseSemesterStartSheet> {
                   child: Row(
                     children: [
                       Icon(
-                        Icons.info_outline,
+                        AppIcons.info,
                         size: 16,
                         color: Theme.of(context).colorScheme.primary,
                       ),

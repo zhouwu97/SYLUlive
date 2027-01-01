@@ -2,6 +2,7 @@ import '../../theme/sheet_handle.dart';
 import 'package:timetable/timetable_core.dart';
 import 'package:timetable/timetable_theme.dart';
 import 'package:flutter/material.dart';
+import '../../theme/app_icons.dart';
 
 class CourseTermSwitchSheet extends StatefulWidget {
   final CourseTerm currentTerm;
@@ -126,7 +127,7 @@ class _CourseTermSwitchSheetState extends State<CourseTermSwitchSheet> {
                             ),
                           ),
                           trailing: isSelected
-                              ? Icon(Icons.check_rounded,
+                              ? Icon(AppIcons.check,
                                   color: TimetableColors.of(context).primary)
                               : null,
                         ),

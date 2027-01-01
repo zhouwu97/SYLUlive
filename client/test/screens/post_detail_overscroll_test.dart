@@ -72,6 +72,8 @@ void main() {
             if (o.path != '/posts/300') return h.next(o);
             h.resolve(Response(requestOptions: o, statusCode: 200, data: {
               ...surfacePost(),
+              // 跨年后日期会多出年份并折行，这里只验证底面。
+              'created_at': DateTime.now().toIso8601String(),
               if (long) 'content': List.filled(35, '长正文与短评论保持独立材质。').join('\n'),
               if (image)
                 'images': [

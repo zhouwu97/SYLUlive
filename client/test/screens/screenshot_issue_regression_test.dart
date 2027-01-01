@@ -110,11 +110,13 @@ void main() {
       await tester.scrollUntilVisible(find.text('07:30'), 100,
           scrollable: find.byType(Scrollable).first);
       expect(find.text('07:30'), findsOneWidget);
-      expect(find.text('9 月 26 日'), findsOneWidget);
+      // 往年的日期带年份。
+      final year = DateTime.now().year == 2026 ? '' : '2026 年 ';
+      expect(find.text('${year}9 月 26 日'), findsOneWidget);
       await tester.scrollUntilVisible(
-          find.textContaining('最后更新 9 月 25 日 15:45'), -100,
+          find.textContaining('最后更新 ${year}9 月 25 日 15:45'), -100,
           scrollable: find.byType(Scrollable).first);
-      expect(find.textContaining('最后更新 9 月 25 日 15:45'), findsOneWidget);
+      expect(find.textContaining('最后更新 ${year}9 月 25 日 15:45'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

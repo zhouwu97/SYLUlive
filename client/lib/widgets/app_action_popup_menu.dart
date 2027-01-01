@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme_tokens.dart';
 import 'app_popup_menu.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class AppPopupAction {
   final String value;
@@ -113,7 +114,7 @@ class AppActionPopupMenu extends StatelessWidget {
                     ),
                     if (entry.selected)
                       Icon(
-                        Icons.check_rounded,
+                        AppIcons.check,
                         size: 18,
                         color: Theme.of(context).colorScheme.primary,
                       ),

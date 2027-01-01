@@ -27,6 +27,7 @@ import '../theme/app_colors.dart';
 import '../widgets/app_card.dart';
 import 'package:shenliyuan/theme/app_haptics.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class TeacherDetailScreen extends StatefulWidget {
   final int teacherId;
@@ -212,7 +213,7 @@ class _TeacherDetailScreenState extends State<TeacherDetailScreen> {
             if (context.watch<AuthProvider>().user?.isAdmin == true)
               GlassCapsuleActions(children: [AppPopupMenuButton<String>(
                 icon: Icon(
-                  Icons.more_horiz,
+                  AppIcons.more,
                   color: RankingTokens.titleColor(isDark),
                 ),
                 onSelected: (value) async {
@@ -241,7 +242,7 @@ class _TeacherDetailScreenState extends State<TeacherDetailScreen> {
                     value: 'merge',
                     child: Row(
                       children: [
-                        Icon(Icons.call_merge_rounded, size: 18),
+                        Icon(AppIcons.merge, size: 18),
                         SizedBox(width: 8),
                         Text('合并此教师'),
                       ],
@@ -251,7 +252,7 @@ class _TeacherDetailScreenState extends State<TeacherDetailScreen> {
                     value: 'delete',
                     child: Row(
                       children: [
-                        Icon(Icons.delete_outline_rounded,
+                        Icon(AppIcons.trash,
                             size: 18, color: AppThemeTokens.of(context).error),
                         const SizedBox(width: 8),
                         Text('删除教师', style: TextStyle(color: AppThemeTokens.of(context).error)),
@@ -300,7 +301,7 @@ class _TeacherDetailScreenState extends State<TeacherDetailScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.info_outline,
+                        Icon(AppIcons.info,
                             size: 48, color: AppThemeTokens.of(context).warning),
                         const SizedBox(height: 16),
                         Text(

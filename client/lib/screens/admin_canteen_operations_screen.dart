@@ -20,6 +20,7 @@ import '../widgets/canteen/canteen_status_image.dart';
 import '../widgets/canteen/canteen_theme.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 食堂管理的统一入口：投稿、审核、资料与标签编辑、菜品和营业状态。
 ///
@@ -268,13 +269,13 @@ class _AdminCanteenOperationsScreenState
               child: const Text('审核')),
           IconButton(
               tooltip: '提交商家',
-              icon: const Icon(Icons.add),
+              icon: const Icon(AppIcons.plus),
               onPressed: _sessionValid
                   ? () => _openSubpage(const CanteenSubmitScreen())
                   : null),
           IconButton(
               tooltip: '刷新商家列表',
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(AppIcons.refresh),
               onPressed: _sessionValid && !_loading ? _load : null),
         ],
       )),
@@ -301,12 +302,12 @@ class _AdminCanteenOperationsScreenState
                               setState(() => _query = value.trim()),
                           decoration: InputDecoration(
                             hintText: '搜索商家名称或位置',
-                            prefixIcon: const Icon(Icons.search, size: 20),
+                            prefixIcon: const Icon(AppIcons.search, size: 20),
                             suffixIcon: _query.isEmpty
                                 ? null
                                 : IconButton(
                                     tooltip: '清除搜索',
-                                    icon: const Icon(Icons.close, size: 20),
+                                    icon: const Icon(AppIcons.close, size: 20),
                                     onPressed: () {
                                       _searchController.clear();
                                       setState(() => _query = '');
@@ -397,7 +398,7 @@ class _AdminCanteenOperationsScreenState
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Text(_areaFilter.isEmpty ? '全部区域' : _areaFilter,
                   style: Theme.of(context).textTheme.bodySmall),
-              const Icon(Icons.expand_more, size: 18),
+              const Icon(AppIcons.down, size: 18),
             ]),
           ),
         ),
@@ -545,7 +546,7 @@ class _AdminCanteenOperationsScreenState
           AppPopupMenuButton<String>(
             enabled: !busy,
             tooltip: '管理「${canteen.name}」',
-            icon: Icon(Icons.more_horiz, color: secondary),
+            icon: Icon(AppIcons.more, color: secondary),
             onSelected: (action) {
               switch (action) {
                 case 'edit':
@@ -570,7 +571,7 @@ class _AdminCanteenOperationsScreenState
 
   Widget _thumbPlaceholder(bool dark) => ColoredBox(
         color: CanteenTheme.surfaceMutedBg(dark),
-        child: Icon(Icons.storefront_outlined,
+        child: Icon(AppIcons.market,
             size: 22, color: Theme.of(context).colorScheme.onSurfaceVariant),
       );
 }
@@ -594,7 +595,7 @@ class _ConsequenceList extends StatelessWidget {
               children: [
                 const Padding(
                   padding: EdgeInsets.only(top: 7, right: 8),
-                  child: Icon(Icons.circle, size: 5),
+                  child: Icon(AppIcons.dot, size: 5),
                 ),
                 Expanded(
                   child: Text(item,

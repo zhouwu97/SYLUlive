@@ -3,6 +3,7 @@ import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:flutter/material.dart';
 import 'ranking_tokens.dart';
 import 'rating_star_picker.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 Future<void> showRatingInputSheet({
   required BuildContext context,
@@ -105,7 +106,7 @@ class _RatingInputSheetState extends State<_RatingInputSheet> {
                 ),
                 const Spacer(),
                 IconButton(
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(AppIcons.close),
                   onPressed: () => Navigator.pop(context),
                 ),
               ],

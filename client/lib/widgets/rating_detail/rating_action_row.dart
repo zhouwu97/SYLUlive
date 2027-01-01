@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'ranking_tokens.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class RatingActionRow extends StatelessWidget {
   final bool isOwn;
@@ -69,8 +70,8 @@ class RatingActionRow extends StatelessWidget {
       children: [
         _buildVoteButton(
           isDark: isDark,
-          icon: Icons.thumb_up_alt_outlined,
-          activeIcon: Icons.thumb_up_alt_rounded,
+          icon: AppIcons.thumbUp,
+          activeIcon: AppIcons.thumbUpFill,
           label: '有用',
           count: helpfulCount,
           isActive: hasVotedUp,
@@ -79,8 +80,8 @@ class RatingActionRow extends StatelessWidget {
         const SizedBox(width: 12),
         _buildVoteButton(
           isDark: isDark,
-          icon: Icons.thumb_down_alt_outlined,
-          activeIcon: Icons.thumb_down_alt_rounded,
+          icon: AppIcons.thumbDown,
+          activeIcon: AppIcons.thumbDownFill,
           label: '没帮助',
           count: unhelpfulCount,
           isActive: hasVotedDown,
@@ -92,7 +93,7 @@ class RatingActionRow extends StatelessWidget {
           child: IconButton(
             onPressed: onReport,
             tooltip: '更多操作',
-            icon: const Icon(Icons.more_horiz),
+            icon: const Icon(AppIcons.more),
             iconSize: 19,
             color: RankingTokens.subColor(isDark),
             padding: EdgeInsets.zero,

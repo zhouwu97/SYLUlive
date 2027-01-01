@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../theme/app_colors.dart';
 import '../app_card.dart';
 import 'package:shenliyuan/widgets/motion/loading_motion.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// Page state for the grade screen.
 enum GradePageState { loading, content, empty, error }
@@ -45,7 +46,7 @@ class GradeEmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.inbox_outlined,
+          Icon(AppIcons.inbox,
               size: 64,
               color:
                   isDark ? AppColors.iconMutedDark : AppColors.iconMutedLight),
@@ -86,7 +87,7 @@ class GradeEmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.cloud_off_outlined,
+          Icon(AppIcons.offline,
               size: 64,
               color:
                   isDark ? AppColors.iconMutedDark : AppColors.iconMutedLight),
@@ -118,7 +119,7 @@ class GradeEmptyState extends StatelessWidget {
           if (onRetry != null)
             OutlinedButton.icon(
               onPressed: onRetry,
-              icon: const Icon(Icons.refresh_rounded, size: 18),
+              icon: const Icon(AppIcons.refresh, size: 18),
               label: const Text('重新加载'),
             ),
         ],

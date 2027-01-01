@@ -15,6 +15,7 @@ import '../utils/post_media_access.dart';
 import 'cached_avatar.dart';
 import 'post_media/post_media_view.dart';
 import 'app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class MarketPostCard extends StatelessWidget {
   static Color priceColor(bool isDark) => isDark
@@ -377,7 +378,7 @@ class MarketPostCard extends StatelessWidget {
     return Container(
       color: AppThemeTokens.of(context).surfaceMuted,
       child: Center(
-        child: Icon(Icons.image_outlined,
+        child: Icon(AppIcons.image,
             color: AppThemeTokens.of(context).textDisabled, size: 24),
       ),
     );
@@ -386,17 +387,17 @@ class MarketPostCard extends StatelessWidget {
   IconData get _categoryIcon {
     switch (post.postType) {
       case 'sell':
-        return Icons.sell_outlined;
+        return AppIcons.label;
       case 'buy':
-        return Icons.shopping_cart_outlined;
+        return AppIcons.cart;
       case 'proxy':
-        return Icons.assignment_outlined;
+        return AppIcons.clipboard;
       case 'lost':
-        return Icons.search_off_rounded;
+        return AppIcons.search;
       case 'found':
-        return Icons.search_rounded;
+        return AppIcons.search;
       default:
-        return Icons.image_outlined;
+        return AppIcons.image;
     }
   }
 

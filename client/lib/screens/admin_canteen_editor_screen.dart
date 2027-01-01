@@ -18,6 +18,7 @@ import '../widgets/canteen/canteen_status_image.dart';
 import '../widgets/canteen/canteen_theme.dart';
 import '../theme/app_theme_tokens.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 唯一的商家资料编辑页。资料与展示标签在服务端同一事务中保存。
 class AdminCanteenEditorScreen extends StatefulWidget {
@@ -227,7 +228,7 @@ class _AdminCanteenEditorScreenState extends State<AdminCanteenEditorScreen> {
         child: ColoredBox(
           color: CanteenTheme.surfaceMutedBg(dark),
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(Icons.storefront_outlined,
+            Icon(AppIcons.market,
                 size: 28, color: scheme.onSurfaceVariant),
             const SizedBox(height: 6),
             Text('无封面',
@@ -308,7 +309,7 @@ class _AdminCanteenEditorScreenState extends State<AdminCanteenEditorScreen> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Row(mainAxisSize: MainAxisSize.min, children: [
-                          Icon(Icons.star_rounded,
+                          Icon(AppIcons.starFill,
                               size: 19,
                               color: CanteenTheme.accentStrongColor(dark)),
                           const SizedBox(width: 3),

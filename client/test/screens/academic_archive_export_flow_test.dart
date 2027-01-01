@@ -14,6 +14,7 @@ import 'package:shenliyuan/services/academic_archive_exporter.dart';
 import 'package:shenliyuan/services/exam_schedule_repository.dart';
 import '../helpers/load_test_fonts.dart';
 import '../helpers/golden_viewport.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -70,7 +71,7 @@ void main() {
                 home: const ExamScheduleScreen()))));
     await tester.pumpAndSettle();
     Future<void> export() async {
-      await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+      await tester.tap(find.byIcon(AppIcons.more));
       await tester.pumpAndSettle();
       await tester.tap(find.text('导出存档'));
       await tester.pumpAndSettle();
@@ -114,7 +115,7 @@ void main() {
     });
     await tester.pumpWidget(const MaterialApp(home: ExamScheduleScreen()));
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+    await tester.tap(find.byIcon(AppIcons.more));
     await tester.pumpAndSettle();
     await tester.tap(find.text('导出存档'));
     await tester.pumpAndSettle();

@@ -7,6 +7,7 @@ import 'package:timetable/timetable_week.dart';
 import '../../models/exam_schedule.dart';
 import '../../theme/app_palette.dart';
 import '../motion/pressable_scale.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 只在显示时把考试对齐到节次，考试仍按原日期和钟点保存，不会变成课程。
 ///
@@ -176,7 +177,7 @@ class _ExamCard extends StatelessWidget {
             ],
           ),
         ),
-        Icon(Icons.chevron_right_rounded, size: 18, color: accent),
+        Icon(AppIcons.right, size: 18, color: accent),
       ]);
 
   Widget _slot(

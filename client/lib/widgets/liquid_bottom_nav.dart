@@ -13,6 +13,7 @@ import 'liquid_glass/liquid_glass_dynamics.dart';
 import 'liquid_glass/liquid_glass_tilt.dart';
 import 'navigation_dock_layout.dart';
 import '../features/theme_pack/theme_navigation_images.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 export 'liquid_glass/bottom_nav_controller.dart';
 export 'liquid_glass/liquid_glass_scene.dart';
 
@@ -20,11 +21,18 @@ export 'liquid_glass/liquid_glass_scene.dart';
 class LiquidBottomNav extends StatefulWidget {
   static const labels = ['首页', '集市', '课表', '校园', '我'];
   static const icons = [
-    Icons.home_rounded,
-    Icons.storefront_rounded,
-    Icons.calendar_view_week_rounded,
-    Icons.school_rounded,
-    Icons.person_rounded
+    AppIcons.home,
+    AppIcons.market,
+    AppIcons.table,
+    AppIcons.campus,
+    AppIcons.me
+  ];
+  static const selectedIcons = [
+    AppIcons.homeFill,
+    AppIcons.marketFill,
+    AppIcons.tableFill,
+    AppIcons.campusFill,
+    AppIcons.meFill
   ];
   const LiquidBottomNav({
     super.key,
@@ -419,6 +427,7 @@ class _LiquidBottomNavState extends State<LiquidBottomNav>
                                             .8),
                                 labels: LiquidBottomNav.labels,
                                 icons: LiquidBottomNav.icons,
+                                selectedIcons: LiquidBottomNav.selectedIcons,
                                 themeImages: widget.themeImages,
                                 originalIcons: widget.originalIcons,
                                 badges: widget.badges,

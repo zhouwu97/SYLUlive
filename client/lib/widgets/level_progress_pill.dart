@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class LevelProgressPill extends StatelessWidget {
   final String levelLabel;
@@ -52,7 +53,7 @@ class LevelProgressPill extends StatelessWidget {
         mainAxisSize: MainAxisSize.max,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Icon(Icons.workspace_premium_rounded, size: 14, color: accentColor),
+          Icon(AppIcons.medal, size: 14, color: accentColor),
           const SizedBox(width: 4),
           Text(
             levelLabel,

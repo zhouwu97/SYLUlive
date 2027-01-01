@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../models/water_section.dart';
 import '../../theme/app_colors.dart';
 import 'section_tab_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 版块标签筛选栏（全部 / tag1 / tag2 / ... + 筛选按钮）。
 class SectionTagFilterBar extends StatelessWidget {
@@ -113,8 +114,8 @@ class SectionTagFilterBar extends StatelessWidget {
                   children: [
                     Icon(
                       currentSort == o.sort
-                          ? Icons.check_circle_rounded
-                          : Icons.circle_outlined,
+                          ? AppIcons.okFill
+                          : AppIcons.radioOff,
                       size: 15,
                       color: currentSort == o.sort ? accentColor : null,
                     ),
@@ -135,7 +136,7 @@ class SectionTagFilterBar extends StatelessWidget {
         child: Stack(
           children: [
             Center(
-              child: Icon(Icons.tune_rounded, size: 16, color: accentColor),
+              child: Icon(AppIcons.filter, size: 16, color: accentColor),
             ),
             if (!isDefaultSort)
               Positioned(

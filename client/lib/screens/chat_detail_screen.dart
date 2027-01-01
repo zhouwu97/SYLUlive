@@ -43,6 +43,7 @@ import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
 import '../widgets/motion/long_press_menu.dart';
 import '../widgets/motion/message_rise.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 聊天底部只有一个可见区域，避免键盘和表情面板分别驱动布局。
 enum ChatBottomPanel { none, keyboard, emoji }
@@ -1494,7 +1495,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                         onPressed: _exitChat,
                         padding: EdgeInsets.zero,
                         icon: Icon(
-                          Icons.arrow_back_ios_new_rounded,
+                          AppIcons.back,
                           size: 20,
                           color: isDark
                               ? AppColors.iconNeutralDark
@@ -1574,7 +1575,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                   tooltip: '更多',
                   padding: EdgeInsets.zero,
                   icon: Icon(
-                    Icons.more_horiz_rounded,
+                    AppIcons.more,
                     color: isDark
                         ? AppColors.iconNeutralDark
                         : AppColors.iconNeutralLight,
@@ -1625,7 +1626,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
       return _wrapMessageBackdrop(
         StatePlaceholder(
           key: const ValueKey('chat-detail-error'),
-          icon: Icons.cloud_off_outlined,
+          icon: AppIcons.offline,
           title: '消息加载失败',
           subtitle: provider.messageError,
           actionLabel: '重新加载',
@@ -1639,7 +1640,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
       return _wrapMessageBackdrop(
         StatePlaceholder(
           key: const ValueKey('chat-detail-empty'),
-          icon: Icons.waving_hand_outlined,
+          icon: AppIcons.smile,
           title: '向 ${widget.targetUser.nickname} 打个招呼吧',
           subtitle: '发送第一条消息开始聊天',
           compact: true,
@@ -1782,7 +1783,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
-                            Icons.arrow_downward_rounded,
+                            AppIcons.arrowDown,
                             size: 16,
                             color: AppThemeTokens.of(context).primary,
                           ),
@@ -2118,7 +2119,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
     return const SizedBox(
       width: 156,
       height: 156,
-      child: Center(child: Icon(Icons.broken_image_outlined)),
+      child: Center(child: Icon(AppIcons.imageOff)),
     );
   }
 
@@ -2176,7 +2177,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
       if (canCopy) ...[
         LongPressMenuItem(
           label: '复制',
-          icon: Icons.copy_outlined,
+          icon: AppIcons.copy,
           onTap: () async {
             await Clipboard.setData(ClipboardData(text: message.content));
             if (mounted) AppFeedback.showSnackBar(context, '已复制');
@@ -2184,7 +2185,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
         ),
         LongPressMenuItem(
           label: '选择文字',
-          icon: Icons.text_fields_rounded,
+          icon: AppIcons.text,
           onTap: () => showSelectTextDialog(context, message.content),
         ),
       ],
@@ -2192,8 +2193,8 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
         LongPressMenuItem(
           label: isFavorite ? '取消收藏' : '收藏',
           icon: isFavorite
-              ? Icons.favorite_rounded
-              : Icons.favorite_border_rounded,
+              ? AppIcons.heartFill
+              : AppIcons.heart,
           onTap: () async {
             final added = sticker != null
                 ? await favoriteService.toggleSticker(sticker.id)
@@ -2211,7 +2212,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
       if (canDelete)
         LongPressMenuItem(
           label: '删除本地失败消息',
-          icon: Icons.delete_outline,
+          icon: AppIcons.trash,
           danger: true,
           onTap: () => context.read<MessageProvider>().deleteFailedMessage(
                 message.clientMessageId!,
@@ -2355,7 +2356,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            Icons.lock_outline,
+            AppIcons.lock,
             size: 14,
             color: colors.onErrorContainer,
           ),

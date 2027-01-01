@@ -22,6 +22,7 @@ import 'package:shenliyuan/models/course_term.dart';
 import '../helpers/golden_test_app.dart';
 import '../helpers/golden_viewport.dart';
 import '../helpers/load_test_fonts.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 Future<void> _capture(WidgetTester tester, GlobalKey key, String name) async {
   final directory = Platform.environment['BACKGROUND_QA_DIR'];
@@ -113,7 +114,7 @@ void main() {
                                   setState(() => selected = value)),
                           AppPopupMenuButton<String>(
                               tooltip: '测试菜单',
-                              icon: const Icon(Icons.more_horiz),
+                              icon: const Icon(AppIcons.more),
                               onSelected: (value) => menuResult = value,
                               itemBuilder: (_) => const [
                                     PopupMenuItem(

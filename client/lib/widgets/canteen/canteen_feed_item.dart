@@ -6,6 +6,7 @@ import '../../theme/app_motion.dart';
 import 'canteen_theme.dart';
 import 'canteen_status_image.dart';
 import '../app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 推荐信息流条目：按 type 分支渲染。
 /// 商家类（recommended_store / stable_choice / trending）与实拍类（recent_photo）。
@@ -127,7 +128,7 @@ class _CanteenFeedItemCardState extends State<CanteenFeedItemCard> {
                       const SizedBox(height: 5),
                       Row(
                         children: [
-                          const Icon(Icons.star_rounded,
+                          const Icon(AppIcons.starFill,
                               size: 14,
                               color: CanteenTheme.star),
                           const SizedBox(width: 2),
@@ -322,7 +323,7 @@ class _CanteenFeedItemCardState extends State<CanteenFeedItemCard> {
       color: CanteenTheme.surfaceMutedBg(isDark),
       alignment: Alignment.center,
       child: Icon(
-        Icons.restaurant_rounded,
+        AppIcons.bowl,
         size: 26,
         color: CanteenTheme.textTertiaryColor(isDark),
       ),

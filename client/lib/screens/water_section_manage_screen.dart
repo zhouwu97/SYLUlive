@@ -20,6 +20,7 @@ import '../widgets/app_card.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
 import '../widgets/settings/settings_switch.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 版块管理页。
 /// 按当前用户权限展示任免、禁言列表和操作日志。
@@ -221,7 +222,7 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.lock_outline_rounded,
+            Icon(AppIcons.lock,
                 size: 48,
                 color: isDark ? Colors.white38 : const Color(0xFF9CA3AF)),
             const SizedBox(height: 16),
@@ -770,7 +771,7 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
             const Spacer(),
             TextButton.icon(
               onPressed: () => _showTagFormSheet(section),
-              icon: const Icon(Icons.add_circle_outline, size: 18),
+              icon: const Icon(AppIcons.plusCircle, size: 18),
               label: const Text('新增标签'),
             ),
           ],
@@ -836,8 +837,8 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
             },
             icon: Icon(
               _showArchivedTags
-                  ? Icons.keyboard_arrow_up_rounded
-                  : Icons.keyboard_arrow_down_rounded,
+                  ? AppIcons.up
+                  : AppIcons.down,
               size: 18,
             ),
             label: Text(_showArchivedTags ? '收起' : '查看'),
@@ -919,7 +920,7 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
           const SizedBox(width: 8),
           AppPopupMenuButton<String>(
             icon: Icon(
-              Icons.more_horiz,
+              AppIcons.more,
               size: 20,
               color: isDark ? Colors.white54 : const Color(0xFF9CA3AF),
             ),
@@ -931,7 +932,7 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
                 value: 'edit',
                 child: Row(
                   children: [
-                    Icon(Icons.edit_outlined, size: 18),
+                    Icon(AppIcons.edit, size: 18),
                     SizedBox(width: 8),
                     Text('编辑标签', style: TextStyle(fontSize: 14)),
                   ],
@@ -943,8 +944,8 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
                   children: [
                     Icon(
                       tag.isEnabled
-                          ? Icons.archive_outlined
-                          : Icons.unarchive_outlined,
+                          ? AppIcons.box
+                          : AppIcons.restore,
                       size: 18,
                     ),
                     const SizedBox(width: 8),
@@ -1096,7 +1097,7 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
         const Spacer(),
         TextButton.icon(
           onPressed: () => _showAddModeratorSheet(),
-          icon: const Icon(Icons.person_add_outlined, size: 18),
+          icon: const Icon(AppIcons.userAdd, size: 18),
           label: const Text('添加版主'),
         ),
       ],
@@ -1110,7 +1111,7 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
       decoration: _manageCardDecoration(isDark),
       child: Column(
         children: [
-          Icon(Icons.group_outlined,
+          Icon(AppIcons.group,
               size: 36,
               color: isDark ? Colors.white24 : const Color(0xFFD1D5DB)),
           const SizedBox(height: 12),
@@ -1235,7 +1236,7 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
           ),
           AppPopupMenuButton<String>(
             icon: Icon(
-              Icons.more_horiz,
+              AppIcons.more,
               size: 20,
               color: isDark ? Colors.white54 : const Color(0xFF9CA3AF),
             ),
@@ -1247,7 +1248,7 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
                 value: 'edit',
                 child: Row(
                   children: [
-                    Icon(Icons.edit_outlined, size: 18),
+                    Icon(AppIcons.edit, size: 18),
                     SizedBox(width: 8),
                     Text('修改权限', style: TextStyle(fontSize: 14)),
                   ],
@@ -1257,7 +1258,7 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
                 value: 'revoke',
                 child: Row(
                   children: [
-                    Icon(Icons.remove_circle_outline,
+                    Icon(AppIcons.minusCircle,
                         size: 18, color: Colors.red),
                     SizedBox(width: 8),
                     Text('罢免版主',
@@ -1432,7 +1433,7 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
               else
                 TextButton.icon(
                   onPressed: () => _confirmUnmute(mute),
-                  icon: const Icon(Icons.lock_open_outlined, size: 14),
+                  icon: const Icon(AppIcons.unlock, size: 14),
                   label: const Text('解除', style: TextStyle(fontSize: 11)),
                   style: TextButton.styleFrom(
                     padding: EdgeInsets.zero,
@@ -1626,7 +1627,7 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
                                   .isOperating
                               ? null
                               : () => _confirmRestorePost(log),
-                          icon: const Icon(Icons.restore_rounded, size: 14),
+                          icon: const Icon(AppIcons.restore, size: 14),
                           label:
                               const Text('恢复', style: TextStyle(fontSize: 11)),
                           style: TextButton.styleFrom(

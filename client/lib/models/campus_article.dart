@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 校园资讯允许的官方域名白名单。
 /// 精确枚举，不使用 endsWith 避免伪造子域名。
@@ -63,13 +64,13 @@ class CampusAttachment {
   /// 根据扩展名返回对应的图标。
   IconData get icon {
     final ext = extension.toLowerCase();
-    if (ext == 'xls' || ext == 'xlsx') return Icons.table_chart_rounded;
-    if (ext == 'doc' || ext == 'docx') return Icons.description_rounded;
-    if (ext == 'pdf') return Icons.picture_as_pdf_rounded;
+    if (ext == 'xls' || ext == 'xlsx') return AppIcons.sheet;
+    if (ext == 'doc' || ext == 'docx') return AppIcons.file;
+    if (ext == 'pdf') return AppIcons.file;
     if (ext == 'zip' || ext == 'rar' || ext == '7z') {
-      return Icons.folder_zip_rounded;
+      return AppIcons.file;
     }
-    return Icons.attach_file_rounded;
+    return AppIcons.fileUp;
   }
 
   /// 附件地址是否安全（仅允许白名单域名的 HTTPS 链接）。

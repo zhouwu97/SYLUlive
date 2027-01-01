@@ -5,6 +5,7 @@ import '../../theme/app_motion.dart';
 import 'canteen_theme.dart';
 import 'canteen_status_image.dart';
 import '../app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 首页“今天吃什么”Hero 卡。
 ///
@@ -261,7 +262,7 @@ class _CanteenHeroRecommendationCardState
       return Container(
         color: CanteenTheme.surfaceMutedBg(isDark),
         alignment: Alignment.center,
-        child: Icon(Icons.restaurant_rounded,
+        child: Icon(AppIcons.bowl,
             size: 28, color: CanteenTheme.textTertiaryColor(isDark)),
       );
     }
@@ -279,7 +280,7 @@ class _CanteenHeroRecommendationCardState
     return Container(
       color: CanteenTheme.surfaceMutedBg(isDark),
       alignment: Alignment.center,
-      child: Icon(Icons.restaurant_rounded,
+      child: Icon(AppIcons.bowl,
           size: 28, color: CanteenTheme.textTertiaryColor(isDark)),
     );
   }

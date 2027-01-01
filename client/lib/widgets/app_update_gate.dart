@@ -10,6 +10,7 @@ import '../platform/update_download_bridge.dart';
 import '../services/app_update_coordinator.dart';
 import 'app_update_dialog.dart';
 import 'beta_download_dialog.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 String get _storeLabel =>
     AppPlatforms.current.isIOS ? '打开 App Store / TestFlight' : '打开应用市场';
@@ -292,11 +293,11 @@ class _RequiredDownloadBanner extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: Row(
               children: [
-                Icon(Icons.system_update_alt_rounded,
+                Icon(AppIcons.download,
                     color: Theme.of(context).colorScheme.onErrorContainer),
                 const SizedBox(width: 8),
                 Expanded(child: Text(text)),
-                const Icon(Icons.chevron_right_rounded),
+                const Icon(AppIcons.right),
               ],
             ),
           ),

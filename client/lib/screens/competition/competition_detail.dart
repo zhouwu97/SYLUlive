@@ -286,7 +286,7 @@ class _CompetitionDetailScreenState extends State<CompetitionDetailScreen> {
                             backgroundColor: AppColors.brandFill(isDark),
                             foregroundColor: Colors.white,
                           ),
-                          icon: const Icon(Icons.add),
+                          icon: const Icon(AppIcons.plus),
                           label: const Text('加入我的计划'),
                         ),
                       ],

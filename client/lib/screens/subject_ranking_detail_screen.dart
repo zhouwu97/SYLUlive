@@ -18,6 +18,7 @@ import 'teacher_detail_screen.dart';
 import '../widgets/app_card.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 学科榜详情页。
 ///
@@ -154,7 +155,7 @@ class _SubjectRankingDetailScreenState
               builder: (context, auth, _) {
                 if (auth.user?.isAdmin != true) return const SizedBox.shrink();
                 return GlassCapsuleActions(children: [AppPopupMenuButton<String>(
-                  icon: const Icon(Icons.more_horiz_rounded),
+                  icon: const Icon(AppIcons.more),
                   onSelected: (value) async {
                     if (value == 'merge') {
                       await Navigator.push<bool>(
@@ -177,7 +178,7 @@ class _SubjectRankingDetailScreenState
                       value: 'merge',
                       child: Row(
                         children: [
-                          Icon(Icons.call_merge_rounded, size: 18),
+                          Icon(AppIcons.merge, size: 18),
                           SizedBox(width: 8),
                           Text('合并此课程'),
                         ],
@@ -205,7 +206,7 @@ class _SubjectRankingDetailScreenState
                         const SizedBox(height: 12),
                         OutlinedButton.icon(
                           onPressed: _loadDetail,
-                          icon: const Icon(Icons.refresh, size: 16),
+                          icon: const Icon(AppIcons.refresh, size: 16),
                           label: const Text('重试'),
                         ),
                       ],

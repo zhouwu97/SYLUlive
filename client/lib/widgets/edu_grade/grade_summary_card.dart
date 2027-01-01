@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../models/edu_grade.dart';
 import '../../utils/edu_semester_utils.dart';
 import '../app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class GradeSummaryCard extends StatelessWidget {
   final String selectedYear;
@@ -135,7 +136,7 @@ class GradeSummaryCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 2),
                         Icon(
-                          Icons.info_outline_rounded,
+                          AppIcons.info,
                           size: 13,
                           color: subColor,
                         ),
@@ -183,7 +184,7 @@ class GradeSummaryCard extends StatelessWidget {
               Row(
                 children: [
                   Icon(
-                    Icons.info_outline_rounded,
+                    AppIcons.info,
                     size: 20,
                     color: AppThemeTokens.of(context).primary,
                   ),

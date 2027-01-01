@@ -37,6 +37,7 @@ import '../widgets/state_placeholder.dart';
 import '../theme/app_colors.dart';
 import 'package:timetable/timetable.dart' show CourseColorSlots, getCourseColor;
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class ExamScheduleScreen extends StatefulWidget {
   /// [examRepository] 仅供测试注入失败/桩实现；生产入口使用默认仓储。
@@ -507,36 +508,36 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
         actions: [
           GlassCapsuleActions(children: [
             AppActionPopupMenu(
-              icon: const Icon(Icons.more_horiz_rounded),
+              icon: const Icon(AppIcons.more),
               entries: [
                 if (sync != null && sync.supported) ...[
                   AppPopupAction(
                     value: 'school',
                     label: sync.busy ? '正在同步' : '从教务获取考试',
-                    icon: Icons.sync,
+                    icon: AppIcons.sync,
                     enabled: !busy && !sync.busy,
                   ),
                   const AppPopupAction(
                     value: 'syncSettings',
                     label: '教务同步设置',
-                    icon: Icons.settings_outlined,
+                    icon: AppIcons.gear,
                   ),
                 ],
                 const AppPopupAction(
                   value: 'widget',
                   label: '桌面小组件',
-                  icon: Icons.widgets_rounded,
+                  icon: AppIcons.grid,
                 ),
                 AppPopupAction(
                   value: 'import',
                   label: '导入存档',
-                  icon: Icons.file_open_rounded,
+                  icon: AppIcons.folder,
                   enabled: !busy,
                 ),
                 AppPopupAction(
                   value: 'export',
                   label: '导出存档',
-                  icon: Icons.ios_share_rounded,
+                  icon: AppIcons.share,
                   enabled: !_loading && !_importing,
                 ),
               ],
@@ -550,19 +551,19 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
             ),
             AppActionPopupMenu(
               tooltip: '添加考试',
-              icon: const Icon(Icons.add_rounded),
+              icon: const Icon(AppIcons.plus),
               width: 220,
               entries: [
                 AppPopupAction(
                   value: 'ai',
                   label: 'AI 导入考试',
-                  icon: Icons.auto_awesome_rounded,
+                  icon: AppIcons.spark,
                   enabled: !busy,
                 ),
                 AppPopupAction(
                   value: 'manual',
                   label: '手动添加 / 粘贴 JSON',
-                  icon: Icons.edit_rounded,
+                  icon: AppIcons.edit,
                   enabled: !busy,
                 ),
               ],
@@ -576,7 +577,7 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
           ? const Center(child: CircularProgressIndicator())
           : _loadError != null
               ? StatePlaceholder(
-                  icon: Icons.cloud_off_rounded,
+                  icon: AppIcons.offline,
                   title: _loadError!,
                   actionLabel: '重试',
                   onAction: _loadExams,
@@ -596,7 +597,7 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
                           Padding(
                             padding: const EdgeInsets.only(top: 72),
                             child: StatePlaceholder(
-                              icon: Icons.event_note_rounded,
+                              icon: AppIcons.cal,
                               title: '这学期还没有考试安排',
                               subtitle: '粘贴一条考试通知就能自动填好，也可以手动添加。',
                               actionLabel: 'AI 导入考试',
@@ -640,7 +641,7 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
           AppPopupAction(
             value: semester,
             label: _termLabel(semester),
-            icon: Icons.event_rounded,
+            icon: AppIcons.cal,
             selected: semester == _currentSemester,
           ),
       ],
@@ -666,7 +667,7 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
                 ),
               ),
             ),
-            Icon(Icons.expand_more_rounded,
+            Icon(AppIcons.down,
                 size: 20, color: tokens.onPrimaryContainer),
           ],
         ),
@@ -776,7 +777,7 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
                       onPressed: () => _addToCalendar(exam),
                       style: _pillButton(
                           tokens.primaryContainer, tokens.onPrimaryContainer),
-                      icon: const Icon(Icons.event_rounded, size: 19),
+                      icon: const Icon(AppIcons.cal, size: 19),
                       label: const Text('加到系统日历'),
                     ),
                   ),
@@ -914,7 +915,7 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
           decoration: BoxDecoration(color: Colors.red, borderRadius: radius),
           alignment: Alignment.centerRight,
           padding: const EdgeInsets.only(right: 20),
-          child: const Icon(Icons.delete_rounded, color: Colors.white),
+          child: const Icon(AppIcons.trash, color: Colors.white),
         ),
         // 确认、保存和列表更新都在 _deleteExam 里完成，保存失败时条目原样保留。
         confirmDismiss: (_) async {
@@ -1074,7 +1075,7 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
               const SizedBox(height: 16),
               FilledButton.tonalIcon(
                 style: AppThemeTokens.of(context).tonalButton,
-                icon: const Icon(Icons.copy_rounded, size: 18),
+                icon: const Icon(AppIcons.copy, size: 18),
                 label: const Text('复制提示词'),
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: widget.promptText));

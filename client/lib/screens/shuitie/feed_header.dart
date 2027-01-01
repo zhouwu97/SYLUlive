@@ -33,7 +33,7 @@ extension _FeedHeader on _ShuitieScreenState {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  Icons.arrow_upward_rounded,
+                  AppIcons.arrowUp,
                   size: 16,
                   color: colors.primary,
                 ),

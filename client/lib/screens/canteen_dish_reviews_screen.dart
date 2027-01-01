@@ -11,6 +11,7 @@ import '../widgets/canteen/dish_review_tile.dart';
 import 'canteen_dish_detail_screen.dart' show dishPagePadding;
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 某道菜的全部评价（分页加载，每位同学只显示最近一条）。
 class CanteenDishReviewsScreen extends StatefulWidget {
@@ -133,7 +134,7 @@ class _CanteenDishReviewsScreenState extends State<CanteenDishReviewsScreen> {
     }
     if (_items.isEmpty) {
       return const CanteenEmptyState(
-        icon: Icons.rate_review_outlined,
+        icon: AppIcons.review,
         title: '还没有同学评价这道菜',
       );
     }

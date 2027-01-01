@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/competition_dashboard_summary.dart';
 import '../settings/settings_tile.dart';
 import '../../widgets/app_art_icon.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 竞赛中心分组列表里的「我的竞赛档案」一行。
 class CompetitionProfileCompactCard extends StatelessWidget {
@@ -56,7 +57,7 @@ class CompetitionProfileCompactCard extends StatelessWidget {
               key: const Key('competition-profile-retry'),
               tooltip: '重试',
               onPressed: onRetry,
-              icon: const Icon(Icons.refresh_rounded, size: 20),
+              icon: const Icon(AppIcons.refresh, size: 20),
             )
           : null,
     );

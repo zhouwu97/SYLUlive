@@ -40,6 +40,7 @@ import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
 import '../theme/app_haptics.dart';
 import '../widgets/motion/spring_pop.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class UserHomeScreen extends StatefulWidget {
   final int? userId;
@@ -846,7 +847,7 @@ class _UserHomeScreenState extends State<UserHomeScreen>
 
     if (_posts.isEmpty) {
       return const StatePlaceholder(
-        icon: Icons.edit_note_rounded,
+        icon: AppIcons.edit,
         title: '还没有发过帖子',
         compact: true,
       );
@@ -905,7 +906,7 @@ class _UserHomeScreenState extends State<UserHomeScreen>
 
     if (_marketPosts.isEmpty) {
       return const StatePlaceholder(
-        icon: Icons.storefront_outlined,
+        icon: AppIcons.market,
         title: '还没有集市记录',
         subtitle: '发布的商品、求购和招领会收在这里',
         compact: true,
@@ -1006,7 +1007,7 @@ class _UserHomeScreenState extends State<UserHomeScreen>
                                     errorBuilder: (_, __, ___) => ColoredBox(
                                       color: tokens.surfaceMuted,
                                       child: const Icon(
-                                        Icons.palette_outlined,
+                                        AppIcons.palette,
                                         size: 20,
                                       ),
                                     ),
@@ -1014,7 +1015,7 @@ class _UserHomeScreenState extends State<UserHomeScreen>
                                 : ColoredBox(
                                     color: tokens.surfaceMuted,
                                     child: const Icon(
-                                      Icons.palette_outlined,
+                                      AppIcons.palette,
                                       size: 20,
                                     ),
                                   ),
@@ -1050,23 +1051,23 @@ class _UserHomeScreenState extends State<UserHomeScreen>
         child: SizedBox.square(
           dimension: 44,
           child: AppActionPopupMenu(
-            icon: const Icon(Icons.more_horiz_rounded),
+            icon: const Icon(AppIcons.more),
             entries: [
               if (!isMe && PrivateChatPolicy.enabled)
                 const AppPopupAction(
                   value: 'chat',
                   label: '发私信',
-                  icon: Icons.mail_outline_rounded,
+                  icon: AppIcons.mail,
                 ),
               const AppPopupAction(
                 value: 'share',
                 label: '分享主页',
-                icon: Icons.ios_share_rounded,
+                icon: AppIcons.share,
               ),
               const AppPopupAction(
                 value: 'copy',
                 label: '复制昵称',
-                icon: Icons.content_copy_rounded,
+                icon: AppIcons.copy,
               ),
             ],
             onSelected: (value) async {
@@ -1201,11 +1202,11 @@ class _UserHomeScreenState extends State<UserHomeScreen>
         Row(
           children: [
             if (user.gender == 'female') ...[
-              const Icon(Icons.female, size: 15, color: Colors.pinkAccent),
+              const Icon(AppIcons.female, size: 15, color: Colors.pinkAccent),
               const SizedBox(width: 5),
             ] else if (user.gender == 'male') ...[
               const Icon(
-                Icons.male,
+                AppIcons.male,
                 size: 15,
                 color: Colors.lightBlueAccent,
               ),

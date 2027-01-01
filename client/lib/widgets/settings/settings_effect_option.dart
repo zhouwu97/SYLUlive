@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../../theme/app_spacing.dart';
 import '../app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 液态底栏与毛玻璃共用的预设行。
 class SettingsEffectOption<T> extends StatelessWidget {
@@ -67,8 +68,8 @@ class SettingsEffectOption<T> extends StatelessWidget {
               const SizedBox(width: AppSpacing.md),
               Icon(
                 selected
-                    ? Icons.check_circle_rounded
-                    : Icons.radio_button_unchecked_rounded,
+                    ? AppIcons.okFill
+                    : AppIcons.radioOff,
                 size: 22,
                 color: (selected ? tokens.primary : tokens.textTertiary)
                     .withValues(alpha: opacity),

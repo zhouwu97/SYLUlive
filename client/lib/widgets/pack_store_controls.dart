@@ -5,6 +5,7 @@ import '../theme/app_motion.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme_tokens.dart';
 import 'app_input_surface.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class PackStoreSearch extends StatelessWidget {
   const PackStoreSearch({
@@ -46,14 +47,14 @@ class PackStoreSearch extends StatelessWidget {
           decoration: InputDecoration(
             hintText: hint,
             hintStyle: TextStyle(fontSize: 14, color: t.textSecondary),
-            prefixIcon: Icon(Icons.search_rounded, color: t.textSecondary),
+            prefixIcon: Icon(AppIcons.search, color: t.textSecondary),
             suffixIcon: value.text.isEmpty && onFilter == null
                 ? null
                 : Row(mainAxisSize: MainAxisSize.min, children: [
                     if (value.text.isNotEmpty)
                       IconButton(
                         tooltip: '清除搜索',
-                        icon: const Icon(Icons.close_rounded),
+                        icon: const Icon(AppIcons.close),
                         onPressed: () {
                           controller.clear();
                           onSearch('');
@@ -63,7 +64,7 @@ class PackStoreSearch extends StatelessWidget {
                       IconButton(
                         tooltip: '筛选风格',
                         onPressed: onFilter,
-                        icon: Icon(Icons.tune_rounded,
+                        icon: Icon(AppIcons.filter,
                             size: 20,
                             color: filtered ? t.primary : t.textSecondary),
                       ),

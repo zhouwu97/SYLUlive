@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../app_card.dart';
 import '../glass_container.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class ExamPaperToolbar extends StatelessWidget {
   final TextEditingController searchController;
@@ -125,13 +126,13 @@ class ExamPaperToolbar extends StatelessWidget {
                 prefixIconConstraints:
                     const BoxConstraints(minWidth: 44, minHeight: 44),
                 hintText: '搜索课程名或关键词',
-                prefixIcon: const Icon(Icons.search, size: 20),
+                prefixIcon: const Icon(AppIcons.search, size: 20),
                 suffixIcon: searchController.text.isEmpty
                     ? null
                     : IconButton(
                         tooltip: '清除搜索',
                         onPressed: onClearSearch,
-                        icon: const Icon(Icons.close, size: 18),
+                        icon: const Icon(AppIcons.close, size: 18),
                       ),
               ),
             ),
@@ -193,7 +194,7 @@ class _CompactDropdown extends StatelessWidget {
             padding: const EdgeInsets.only(left: 14, right: 8),
             borderRadius: BorderRadius.circular(16),
             iconEnabledColor: foreground,
-            icon: const Icon(Icons.arrow_drop_down_rounded, size: 20),
+            icon: const Icon(AppIcons.down, size: 20),
             style: TextStyle(
               fontSize: 14,
               fontFamily: DefaultTextStyle.of(context).style.fontFamily,

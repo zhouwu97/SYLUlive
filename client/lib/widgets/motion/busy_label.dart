@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_motion.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 提交按钮里的内容：文字 → 转圈 → 对勾加文字。
 class BusyLabel extends StatelessWidget {
@@ -40,7 +41,7 @@ class BusyLabel extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (done) ...[
-                  const Icon(Icons.check_rounded, size: 20),
+                  const Icon(AppIcons.check, size: 20),
                   const SizedBox(width: 6),
                 ],
                 Flexible(

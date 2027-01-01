@@ -5,6 +5,7 @@ import '../features/theme_pack/theme_motion.dart';
 import 'liquid_bottom_nav.dart';
 import 'navigation_dock_layout.dart';
 import '../features/theme_pack/theme_navigation_images.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// Ordinary floating navigation: no scene capture, shader, or liquid springs.
 class FloatingBottomNav extends StatelessWidget {
@@ -88,7 +89,9 @@ class FloatingBottomNav extends StatelessWidget {
                                         selected: selected,
                                         effect: feedback,
                                         child: images == null
-                                            ? Icon(LiquidBottomNav.icons[i],
+                                            ? Icon((selected
+                                                    ? LiquidBottomNav.selectedIcons
+                                                    : LiquidBottomNav.icons)[i],
                                                 color: color, size: iconSize)
                                             : Image(
                                                 image: selected
@@ -102,7 +105,7 @@ class FloatingBottomNav extends StatelessWidget {
                                                     : color,
                                                 colorBlendMode: BlendMode.srcIn,
                                                 errorBuilder: (_, __, ___) => Icon(
-                                                    Icons.broken_image_outlined,
+                                                    AppIcons.imageOff,
                                                     color: color,
                                                     size: iconSize)))),
                                 if (!artworkOnly) ...[

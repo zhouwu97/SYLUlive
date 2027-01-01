@@ -7,6 +7,7 @@ import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/providers/post_provider.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/screens/market_screen.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 Map<String, dynamic> _marketPost({
   required int id,
@@ -179,7 +180,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('求购自行车'), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.tap(find.byIcon(AppIcons.close));
     await tester.pumpAndSettle();
 
     expect(find.text('求购自行车'), findsOneWidget);

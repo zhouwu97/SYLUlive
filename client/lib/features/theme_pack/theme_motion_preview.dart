@@ -6,6 +6,7 @@ import '../../theme/app_theme_tokens.dart';
 import '../../widgets/app_card.dart';
 import 'theme_motion.dart';
 import 'theme_store_repository.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 审核页仅供应已鉴权的内存图，公开页传入独立的低清分镜。
 class ThemeMotionPreview extends StatefulWidget {
@@ -84,14 +85,14 @@ class _ThemeMotionPreviewState extends State<ThemeMotionPreview> {
                       _paused = false;
                     }),
                     icon: Icon(mode == key
-                        ? Icons.replay_rounded
-                        : Icons.play_circle_outline_rounded),
+                        ? AppIcons.restore
+                        : AppIcons.playCircle),
                     label: Text(key == 'light' ? '浅色演示' : '深色演示'),
                   ),
                 if (mode != null)
                   IconButton(
                       tooltip: '收起演示',
-                      icon: const Icon(Icons.close_rounded),
+                      icon: const Icon(AppIcons.close),
                       onPressed: () => setState(() => _mode = null)),
               ]),
         ],
@@ -109,7 +110,7 @@ class _ThemeMotionPreviewState extends State<ThemeMotionPreview> {
                 widget.onReload?.call();
                 setState(() => _mode = null);
               },
-              icon: const Icon(Icons.refresh_rounded),
+              icon: const Icon(AppIcons.refresh),
               label: const Text('加载失败，重新选择演示'),
             ),
             // 首帧就绪再注册时钟，网络等待和加载失败均不消耗播放帧。
@@ -151,7 +152,7 @@ class _ThemeMotionPreviewState extends State<ThemeMotionPreview> {
             tooltip: _paused ? '继续播放' : '暂停播放',
             onPressed: () => setState(() => _paused = !_paused),
             icon:
-                Icon(_paused ? Icons.play_arrow_rounded : Icons.pause_rounded),
+                Icon(_paused ? AppIcons.play : AppIcons.pause),
           ),
         Expanded(
             child: Slider(

@@ -8,6 +8,7 @@ import '../theme/app_colors.dart';
 import '../widgets/app_card.dart';
 import '../theme/app_theme_tokens.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class PhysicalPercentileReportScreen extends StatefulWidget {
   final List<PhysicalRawScore> scores;
@@ -135,7 +136,7 @@ class _PhysicalPercentileReportScreenState
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
-                  Icons.insights_rounded,
+                  AppIcons.views,
                   color: Theme.of(context).colorScheme.primary,
                   size: 23,
                 ),
@@ -290,7 +291,7 @@ class _PhysicalPercentileReportScreenState
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              Icons.cloud_off_outlined,
+              AppIcons.offline,
               size: 46,
               color:
                   isDark ? AppColors.iconMutedDark : AppColors.textMutedLight,
@@ -366,7 +367,7 @@ class _HighlightRow extends StatelessWidget {
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(
-              Icons.star_rounded,
+              AppIcons.starFill,
               size: 20,
               color: AppThemeTokens.of(context).warning,
             ),

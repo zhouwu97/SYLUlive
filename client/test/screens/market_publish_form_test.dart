@@ -15,6 +15,7 @@ import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/screens/publish/market_publish_form.dart';
 import 'package:shenliyuan/screens/publish/widgets/publish_image_grid.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class _FakeAuthProvider extends Fake
     with ChangeNotifier
@@ -479,7 +480,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.close));
+    await tester.tap(find.byIcon(AppIcons.close));
     await tester.pump();
     await tester.tap(find.text('保存修改').last);
     await tester.pumpAndSettle();

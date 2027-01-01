@@ -15,6 +15,7 @@ import 'package:shenliyuan/features/academic/storage/academic_persistence_gate.d
 import 'package:shenliyuan/widgets/course/course_empty_state_card.dart';
 import 'package:shenliyuan/features/campus_data/storage/account_scoped_snapshot_store.dart';
 import 'package:shenliyuan/features/campus_data/storage/personal_snapshot_models.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 无延迟的内存快照存储（与 course_week_swipe_test 一致，避免 FakeAsync 挂死）。
 class _MemorySnapshotStore implements AccountScopedSnapshotStore {
@@ -423,7 +424,7 @@ void main() {
     final provider = _newProvider(store);
     final page = await _pumpCourse(tester, scheduleProvider: provider);
 
-    await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+    await tester.tap(find.byIcon(AppIcons.more));
     await tester.pumpAndSettle();
     await tester.tap(find.text('设置开学日期'));
     await tester.pumpAndSettle();

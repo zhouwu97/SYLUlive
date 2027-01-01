@@ -15,6 +15,7 @@ import '../../providers/water_section_provider.dart';
 import '../../widgets/app_card.dart';
 import 'package:shenliyuan/theme/app_haptics.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class WaterSectionDisplayEditScreen extends StatefulWidget {
   final WaterSection section;
@@ -669,7 +670,7 @@ class _WaterSectionDisplayEditScreenState
                   ),
                 ),
                 child: _avatarUrl == null || _avatarUrl!.isEmpty
-                    ? Icon(Icons.image_outlined,
+                    ? Icon(AppIcons.image,
                         color: isDark ? Colors.white38 : Colors.black26)
                     : null,
               ),
@@ -744,7 +745,7 @@ class _WaterSectionDisplayEditScreenState
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.wallpaper_outlined,
+                      Icon(AppIcons.image,
                           color: isDark ? Colors.white38 : Colors.black26,
                           size: 28),
                       const SizedBox(height: 4),

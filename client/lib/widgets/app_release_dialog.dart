@@ -4,6 +4,7 @@ import '../models/app_update_info.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_theme_tokens.dart';
 import 'app_dialog.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 const appReleaseDownloadPage = 'https://github.com/zhouwu97/SYLUlive/releases';
 
@@ -149,7 +150,7 @@ class AppReleaseDialog extends StatelessWidget {
                                       shape: BoxShape.circle,
                                       color: colors.primaryContainer),
                                   child:
-                                      const Icon(Icons.close_rounded, size: 20),
+                                      const Icon(AppIcons.close, size: 20),
                                 ),
                               ),
                           ],

@@ -31,6 +31,7 @@ import 'create_post_screen.dart';
 import 'feedback/feedback_create_screen.dart';
 import 'water_section_manage_screen.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class WaterCategoryFeedScreen extends StatefulWidget {
   final WaterPostCategory category;
@@ -642,7 +643,7 @@ class _WaterCategoryFeedScreenState extends State<WaterCategoryFeedScreen> {
           IconButton(
             tooltip: '版块更多操作',
             onPressed: () => _showSectionActions(section),
-            icon: const Icon(Icons.more_horiz_rounded),
+            icon: const Icon(AppIcons.more),
           ),
         ])
       ],
@@ -756,14 +757,14 @@ class _WaterCategoryFeedScreenState extends State<WaterCategoryFeedScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.info_outline_rounded),
+              leading: const Icon(AppIcons.info),
               title: const Text('版块说明'),
               subtitle: Text(section.description.isNotEmpty
                   ? section.description
                   : '暂无版块说明'),
             ),
             ListTile(
-              leading: const Icon(Icons.flag_outlined),
+              leading: const Icon(AppIcons.flag),
               title: const Text('举报版块'),
               subtitle: const Text('以工单提交给管理员处理'),
               onTap: () {
@@ -773,7 +774,7 @@ class _WaterCategoryFeedScreenState extends State<WaterCategoryFeedScreen> {
             ),
             if (canManage)
               ListTile(
-                leading: const Icon(Icons.tune_rounded),
+                leading: const Icon(AppIcons.filter),
                 title: const Text('管理版块'),
                 onTap: () {
                   Navigator.pop(sheetContext);
@@ -831,7 +832,7 @@ class _WaterCategoryFeedScreenState extends State<WaterCategoryFeedScreen> {
                 ),
               ),
             ),
-            const Icon(Icons.chevron_right_rounded, size: 18),
+            const Icon(AppIcons.right, size: 18),
           ],
         ),
       ),
@@ -875,7 +876,7 @@ class _WaterCategoryFeedScreenState extends State<WaterCategoryFeedScreen> {
           const SizedBox(height: AppSpacing.lg),
           FilledButton.icon(
             onPressed: _openComposer,
-            icon: const Icon(Icons.edit_rounded, size: 16),
+            icon: const Icon(AppIcons.edit, size: 16),
             label: Text(section.publishActionText),
           ),
         ],
@@ -888,7 +889,7 @@ class _WaterCategoryFeedScreenState extends State<WaterCategoryFeedScreen> {
       child: FilledButton.tonalIcon(
         style: AppThemeTokens.of(context).tonalButton,
         onPressed: _refresh,
-        icon: const Icon(Icons.refresh_rounded),
+        icon: const Icon(AppIcons.refresh),
         label: const Text('加载失败，重试'),
       ),
     );

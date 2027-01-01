@@ -64,6 +64,7 @@ import '../theme/app_theme_tokens.dart';
 import '../theme/app_theme_style.dart';
 import '../widgets/app_card.dart';
 import '../theme/app_colors.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 export 'package:timetable/timetable_week.dart'
     show
@@ -663,7 +664,7 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
             (sync.unread || sc.courses.any((c) => c.hasConflict)))
           TextButton.icon(
               onPressed: () => SchoolSyncScreen.open(context),
-              icon: const Icon(Icons.event_note_outlined),
+              icon: const Icon(AppIcons.cal),
               label: Text(sc.courses.any((c) => c.hasConflict)
                   ? '存在课程冲突 · 查看安排'
                   : '教务安排有更新 · 查看变更')),
@@ -703,7 +704,7 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
       titleStyle: AppThemeStyle.of(context).title,
       emptyArt: ThemeStateArt(
         size: 88,
-        fallback: Icon(Icons.coffee,
+        fallback: Icon(AppIcons.cup,
             size: 48, color: AppThemeTokens.of(context).textTertiary),
       ),
     );

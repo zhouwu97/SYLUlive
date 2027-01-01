@@ -13,6 +13,7 @@ import '../../widgets/competition/competition_ui_tokens.dart';
 import 'competition_award_editor_screen.dart';
 import '../../widgets/app_card.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CompetitionAwardScreen extends StatefulWidget {
   final CompetitionRepository repository;
@@ -213,7 +214,7 @@ class _CompetitionAwardScreenState extends State<CompetitionAwardScreen> {
                 key: const Key('competition-award-add'),
                 tooltip: '添加经历',
                 onPressed: _openEditor,
-                icon: const Icon(Icons.add_rounded),
+                icon: const Icon(AppIcons.plus),
               ),
             ],
       body: _body(isDark),
@@ -225,7 +226,7 @@ class _CompetitionAwardScreenState extends State<CompetitionAwardScreen> {
     if (_error != null) {
       return Center(
         child: _AwardEmptyState(
-          icon: Icons.error_outline_rounded,
+          icon: AppIcons.warn,
           title: _error!,
           actionLabel: '重新加载',
           onAction: _load,
@@ -235,7 +236,7 @@ class _CompetitionAwardScreenState extends State<CompetitionAwardScreen> {
     if (_items.isEmpty) {
       return Center(
         child: _AwardEmptyState(
-          icon: Icons.workspace_premium_outlined,
+          icon: AppIcons.medal,
           title: '还没有竞赛经历',
           subtitle: '记录参赛、获奖和你在团队中的贡献',
           actionLabel: '添加第一段经历',

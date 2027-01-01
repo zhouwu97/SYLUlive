@@ -30,6 +30,7 @@ import 'laundry_repository.dart';
 import 'laundry_widgets.dart';
 import 'penguin_session.dart';
 import 'water_section.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class DormDevicesScreen extends StatelessWidget {
   const DormDevicesScreen({super.key, this.scanned});
@@ -322,7 +323,7 @@ class _DevicesPageState extends State<DormDevicesPage>
                           ? const Padding(
                               padding: EdgeInsets.all(3),
                               child: CircularProgressIndicator(strokeWidth: 2))
-                          : Icon(Icons.keyboard_arrow_down_rounded,
+                          : Icon(AppIcons.down,
                               size: 20, color: t.textSecondary)),
                 ]))));
   }
@@ -345,13 +346,13 @@ class _DevicesPageState extends State<DormDevicesPage>
     if (model == null) {
       return auth?.isLoggedIn == true
           ? LaundryState(
-              icon: Icons.privacy_tip_outlined,
+              icon: AppIcons.info,
               title: '请先确认最新协议',
               actionLabel: '查看协议',
               onAction: () => showRequiredLegalConsentDialog(context,
                   requiresEduDataConsent: auth?.user?.eduAuthorized ?? false))
           : LaundryState(
-              icon: Icons.person_outline_rounded,
+              icon: AppIcons.me,
               title: '登录后使用宿舍设备',
               subtitle: '登录沈理校园后，选好几号楼，就能看本楼的机器和接收取衣提醒。',
               actionLabel: '登录沈理校园',
@@ -361,7 +362,7 @@ class _DevicesPageState extends State<DormDevicesPage>
     }
     return LaundryState(
         loading: model.loading,
-        icon: Icons.lock_outline_rounded,
+        icon: AppIcons.lock,
         title: model.error ?? '正在读取本机收藏',
         actionLabel: model.loading ? null : '重试',
         onAction: model.cleanupFailed ? model.disconnect : model.init);
@@ -373,13 +374,13 @@ class _DevicesPageState extends State<DormDevicesPage>
             !model.directoryCurrent)
           LaundryState(
               loading: model.directoryError == null,
-              icon: Icons.cloud_off_outlined,
+              icon: AppIcons.offline,
               title: model.directoryError ?? '正在读取宿舍楼',
               actionLabel: model.directoryError == null ? null : '重试',
               onAction: model.reloadBuilding)
         else if (building == null)
           LaundryState(
-              icon: Icons.apartment_outlined,
+              icon: AppIcons.building,
               title: '先选你住的楼',
               actionLabel: '选择楼栋',
               onAction: () => _pickHome(model))
@@ -428,7 +429,7 @@ class _DevicesPageState extends State<DormDevicesPage>
       Padding(
           padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
           child: Row(children: [
-            Icon(Icons.info_outline_rounded, size: 20, color: t.textSecondary),
+            Icon(AppIcons.info, size: 20, color: t.textSecondary),
             const SizedBox(width: 10),
             Expanded(
                 child: Text(message,

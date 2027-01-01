@@ -17,6 +17,7 @@ import '../widgets/campus/campus_theme.dart';
 import '../widgets/global_background_wrapper.dart';
 import '../widgets/grouped_list_row.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class AnnouncementScreen extends StatefulWidget {
   const AnnouncementScreen({super.key, this.onAnnouncementRead});
@@ -204,7 +205,7 @@ class _AnnouncementScreenState extends State<AnnouncementScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.campaign_outlined, size: 44, color: tokens.textTertiary),
+          Icon(AppIcons.horn, size: 44, color: tokens.textTertiary),
           const SizedBox(height: 10),
           Text('暂无公告',
               style: TextStyle(fontSize: 15, color: tokens.textSecondary)),
@@ -306,7 +307,7 @@ class _AnnouncementRowState extends State<_AnnouncementRow> {
                     turns: _expanded ? 0.5 : 0,
                     duration: duration,
                     curve: AppMotion.standard,
-                    child: Icon(Icons.expand_more_rounded,
+                    child: Icon(AppIcons.down,
                         size: 22, color: tokens.textTertiary),
                   ),
                 ],

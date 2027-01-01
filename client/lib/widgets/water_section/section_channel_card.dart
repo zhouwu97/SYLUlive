@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/water_section.dart';
 import '../../theme/app_colors.dart';
 import '../app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 版块频道入口卡片。
 /// 展示版块的公告/规则，敏感版块额外显示安全提醒条。
@@ -74,7 +75,7 @@ class SectionChannelCard extends StatelessWidget {
               color: accentColor.withValues(alpha: isDark ? 0.16 : 0.10),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(Icons.campaign_outlined, size: 20, color: accentColor),
+            child: Icon(AppIcons.horn, size: 20, color: accentColor),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -107,7 +108,7 @@ class SectionChannelCard extends StatelessWidget {
             ),
           ),
           Icon(
-            Icons.chevron_right_rounded,
+            AppIcons.right,
             size: 18,
             color: isDark ? AppColors.iconMutedDark : AppColors.iconMutedLight,
           ),
@@ -133,8 +134,8 @@ class SectionChannelCard extends StatelessWidget {
         children: [
           Icon(
             isStrict
-                ? Icons.report_problem_outlined
-                : Icons.info_outline_rounded,
+                ? AppIcons.warn
+                : AppIcons.info,
             size: 14,
             color: color,
           ),

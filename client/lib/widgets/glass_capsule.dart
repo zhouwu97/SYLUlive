@@ -6,6 +6,7 @@ import '../theme/app_theme_tokens.dart';
 import 'frosted_glass.dart';
 import 'global_background_wrapper.dart';
 import 'opacity_safe_backdrop_filter.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 浮在内容上方的玻璃胶囊：首页顶栏、悬浮返回键和更多按钮共用。
 class GlassCapsule extends StatelessWidget {
@@ -155,7 +156,7 @@ class GlassBackButton extends StatelessWidget {
   Widget build(BuildContext context) => GlassCapsule(
         child: GlassCapsuleButton(
           tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 19),
+          icon: const Icon(AppIcons.back, size: 19),
           onPressed: onPressed ?? () => Navigator.maybePop(context),
         ),
       );
@@ -166,7 +167,7 @@ final glassBackIconTheme = ActionIconThemeData(
   backButtonIconBuilder: (context) {
     const icon = SizedBox.square(
       dimension: 44,
-      child: Icon(Icons.arrow_back_ios_new_rounded, size: 19),
+      child: Icon(AppIcons.back, size: 19),
     );
     // 看图、相机等页面的顶栏是黑底白箭头。
     final onPhoto = Theme.of(context).brightness == Brightness.light &&

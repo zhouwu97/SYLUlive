@@ -30,7 +30,7 @@ extension _ModerationBanner on _PostDetailScreenState {
         children: [
           Row(
             children: [
-              Icon(Icons.visibility_off_outlined, color: primary, size: 20),
+              Icon(AppIcons.eyeOff, color: primary, size: 20),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -106,7 +106,7 @@ extension _ModerationBanner on _PostDetailScreenState {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.pending_actions,
+                  const Icon(AppIcons.clipboard,
                       color: Colors.blue, size: 18),
                   const SizedBox(width: 8),
                   Expanded(
@@ -134,7 +134,7 @@ extension _ModerationBanner on _PostDetailScreenState {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.check_circle_outline,
+                  const Icon(AppIcons.ok,
                       color: Colors.teal, size: 18),
                   const SizedBox(width: 8),
                   Expanded(
@@ -158,7 +158,7 @@ extension _ModerationBanner on _PostDetailScreenState {
               if (permissions?.canEdit ?? isOwner)
                 OutlinedButton.icon(
                   onPressed: _editPost,
-                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  icon: const Icon(AppIcons.edit, size: 18),
                   label: Text(hasEdited ? '继续编辑' : '编辑整改'),
                 ),
               if ((permissions?.canSubmitRectification ?? isOwner) &&
@@ -166,7 +166,7 @@ extension _ModerationBanner on _PostDetailScreenState {
                 FilledButton.tonalIcon(
                   style: AppThemeTokens.of(context).tonalButton,
                   onPressed: _submitRectificationReview,
-                  icon: const Icon(Icons.fact_check_outlined, size: 18),
+                  icon: const Icon(AppIcons.task, size: 18),
                   label: const Text('提交整改复审'),
                 ),
               if (isAdmin)
@@ -174,7 +174,7 @@ extension _ModerationBanner on _PostDetailScreenState {
                   onPressed: _adminRestorePost,
                   style: FilledButton.styleFrom(
                       backgroundColor: const Color(0xFF2E7D32)),
-                  icon: const Icon(Icons.restore_page_outlined, size: 18),
+                  icon: const Icon(AppIcons.restore, size: 18),
                   label: const Text('恢复公开展示'),
                 ),
             ],

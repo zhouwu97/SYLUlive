@@ -58,7 +58,7 @@ extension _SplitDetail on _ShuitieScreenState {
                             elevation: 2,
                             shape: const CircleBorder(),
                             child: Icon(
-                              Icons.edit_rounded,
+                              AppIcons.edit,
                               color: AppThemeTokens.of(context).onPrimaryFill,
                               size: 22,
                             ),

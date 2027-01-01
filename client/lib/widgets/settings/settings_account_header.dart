@@ -9,6 +9,7 @@ import '../../screens/account_security_screen.dart';
 import '../../screens/login_screen.dart';
 import '../cached_avatar.dart';
 import '../app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 设置页账号摘要卡片组件 (恢复大气舒展样式)
 class SettingsAccountHeader extends StatelessWidget {
@@ -110,7 +111,7 @@ class SettingsAccountHeader extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                   Icon(
-                    Icons.chevron_right_rounded,
+                    AppIcons.right,
                     size: 22,
                     color: AppThemeTokens.of(context).chevron,
                   ),

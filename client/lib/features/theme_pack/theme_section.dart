@@ -22,6 +22,7 @@ import 'theme_manifest.dart';
 import 'theme_store_screen.dart';
 import 'theme_submission_screen.dart';
 import 'theme_workshop_samples.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class ThemeSection extends StatefulWidget {
   const ThemeSection({
@@ -95,20 +96,20 @@ class _ThemeSectionState extends State<ThemeSection> {
       context: context,
       title: '导入、导出与恢复',
       actions: [
-        const AppSheetAction('import', '导入主题', icon: Icons.file_open_rounded),
+        const AppSheetAction('import', '导入主题', icon: AppIcons.folder),
         const AppSheetAction('export', '导出当前外观',
-            icon: Icons.ios_share_rounded),
+            icon: AppIcons.share),
         const AppSheetAction('submissions', '我的投稿',
-            icon: Icons.assignment_ind_rounded),
+            icon: AppIcons.idCard),
         if (canRestorePrevious)
           const AppSheetAction('previous', '恢复上一个外观',
-              icon: Icons.undo_rounded),
+              icon: AppIcons.undo),
         const AppSheetAction('original', '恢复经典外观',
-            icon: Icons.history_rounded),
+            icon: AppIcons.history),
         if (canRestoreDefault)
           const AppSheetAction('default',
               ThemeBetaNotice.enabled ? '恢复默认外观' : '恢复手动外观',
-              icon: Icons.settings_backup_restore_rounded),
+              icon: AppIcons.restore),
       ],
     );
     if (!mounted) return;
@@ -137,8 +138,8 @@ class _ThemeSectionState extends State<ThemeSection> {
       context: context,
       title: '导出当前外观',
       actions: const [
-        AppSheetAction('share', '分享给别人', icon: Icons.share_rounded),
-        AppSheetAction('save', '保存到文件', icon: Icons.save_alt_rounded),
+        AppSheetAction('share', '分享给别人', icon: AppIcons.share),
+        AppSheetAction('save', '保存到文件', icon: AppIcons.download),
       ],
     );
     if (!mounted || action == null) return;

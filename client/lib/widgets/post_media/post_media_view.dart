@@ -13,6 +13,7 @@ import '../../utils/image_decode_size.dart';
 import '../../utils/post_image_cache.dart';
 import '../../utils/post_media_access.dart';
 import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 enum PostMediaVariant { feed, homeFeed, sectionFeed, detail }
 
@@ -456,7 +457,7 @@ class PostMediaView extends StatelessWidget {
           color: placeholderColor ?? Colors.grey[200],
           alignment: Alignment.center,
           child: showErrorIcon
-              ? const Icon(Icons.broken_image_outlined, color: Colors.grey)
+              ? const Icon(AppIcons.imageOff, color: Colors.grey)
               : null,
         );
       },

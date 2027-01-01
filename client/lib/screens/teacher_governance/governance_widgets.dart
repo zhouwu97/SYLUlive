@@ -17,7 +17,7 @@ Widget _buildEmptyState(
               shape: BoxShape.circle,
             ),
             child: const Icon(
-              Icons.task_alt_rounded,
+              AppIcons.okFill,
               color: AppColors.brandPrimary,
               size: 32,
             ),
@@ -44,7 +44,7 @@ Widget _buildEmptyState(
               builder: (context) => FilledButton.tonalIcon(
                     style: AppThemeTokens.of(context).tonalButton,
                     onPressed: onRefresh,
-                    icon: const Icon(Icons.refresh, size: 16),
+                    icon: const Icon(AppIcons.refresh, size: 16),
                     label: const Text('刷新'),
                   )),
         ],
@@ -61,7 +61,7 @@ Widget _buildErrorState(String error, VoidCallback onRetry, bool isDark) {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, size: 48, color: Colors.red),
+          const Icon(AppIcons.warn, size: 48, color: Colors.red),
           const SizedBox(height: AppSpacing.md),
           Text(
             error,

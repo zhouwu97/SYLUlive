@@ -22,6 +22,7 @@ import 'package:shenliyuan/features/academic/storage/academic_storage_preference
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/services/account_session_cleanup_coordinator.dart';
 import '../../helpers/golden_viewport.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 void main() {
   for (final failures in [1, 2]) {
@@ -847,7 +848,7 @@ void main() {
 
     expect(source.loginCalls, 1);
     expect(find.byType(AcademicLoginDialog), findsOneWidget);
-    expect(find.byIcon(Icons.error_outline), findsOneWidget);
+    expect(find.byIcon(AppIcons.warn), findsOneWidget);
     expect(find.widgetWithText(TextButton, '重试资料'), findsOneWidget);
 
     controller.dispose();

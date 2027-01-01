@@ -18,6 +18,7 @@ import '../helpers/golden_test_app.dart';
 import '../helpers/golden_viewport.dart';
 import '../helpers/load_test_fonts.dart';
 import '../helpers/surface_test_theme.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 void main() {
   setUpAll(() async {
@@ -268,7 +269,7 @@ void main() {
       final capture = GlobalKey();
       Widget text() =>
           Text('可读 Aa', style: TextStyle(color: ink, fontSize: 24));
-      Widget icon() => Icon(Icons.settings, color: ink, size: 32);
+      Widget icon() => Icon(AppIcons.gear, color: ink, size: 32);
       await tester.pumpWidget(ChangeNotifierProvider.value(
         value: theme,
         child: GoldenTestApp(

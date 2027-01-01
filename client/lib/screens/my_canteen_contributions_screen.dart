@@ -11,6 +11,7 @@ import '../widgets/canteen/canteen_theme.dart';
 import '../widgets/app_card.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 食堂贡献追踪页：提交的商家、菜品候选和实拍共享服务端状态，不与评价列表混在一起。
 class MyCanteenContributionsScreen extends StatefulWidget {
@@ -73,7 +74,7 @@ class _MyCanteenContributionsScreenState
                       const SizedBox(height: 170),
                       CanteenEmptyState(
                         minHeight: 160,
-                        icon: Icons.cloud_off_rounded,
+                        icon: AppIcons.offline,
                         title: '贡献记录加载失败',
                         subtitle: _loadError ?? '请检查网络后重试',
                         actionLabel: '重新加载',
@@ -122,7 +123,7 @@ class _MyCanteenContributionsScreenState
       ),
       child: Row(
         children: [
-          Icon(Icons.cloud_off_rounded,
+          Icon(AppIcons.offline,
               size: 18, color: CanteenTheme.textTertiaryColor(isDark)),
           const SizedBox(width: 8),
           Expanded(
@@ -190,8 +191,8 @@ class _MyCanteenContributionsScreenState
               ),
               child: Icon(
                   isCanteen
-                      ? Icons.storefront_outlined
-                      : Icons.restaurant_outlined,
+                      ? AppIcons.market
+                      : AppIcons.bowl,
                   color: CanteenTheme.textTertiaryColor(isDark)),
             ),
           const SizedBox(width: 12),

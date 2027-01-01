@@ -16,6 +16,7 @@ import '../widgets/app_card.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import 'package:shenliyuan/theme/app_haptics.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class TeacherRatingScreen extends StatefulWidget {
   const TeacherRatingScreen({super.key});
@@ -190,7 +191,7 @@ class _TeacherRatingScreenState extends State<TeacherRatingScreen>
         title: const Text('避雷'),
         actions: [GlassCapsuleActions(children: [
           IconButton(
-            icon: const Icon(Icons.person_add),
+            icon: const Icon(AppIcons.userAdd),
             tooltip: '添加教师',
             onPressed: _addTeacher,
           ),
@@ -262,7 +263,7 @@ class _TeacherRatingScreenState extends State<TeacherRatingScreen>
       ),
       child: Row(
         children: [
-          Icon(Icons.warning_amber, color: AppThemeTokens.of(context).error, size: 20),
+          Icon(AppIcons.warn, color: AppThemeTokens.of(context).error, size: 20),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -281,7 +282,7 @@ class _TeacherRatingScreenState extends State<TeacherRatingScreen>
 
   Widget _buildRankTab(bool isDark) {
     if (_teachers.isEmpty) {
-      return _empty('暂无教师', '点击右上角 + 添加教师', Icons.school, isDark);
+      return _empty('暂无教师', '点击右上角 + 添加教师', AppIcons.campus, isDark);
     }
     return AppRefreshIndicator(
       onRefresh: _loadData,
@@ -392,7 +393,7 @@ class _TeacherRatingScreenState extends State<TeacherRatingScreen>
                 ),
                 const SizedBox(width: 8),
                 IconButton(
-                  icon: const Icon(Icons.rate_review_outlined, size: 20),
+                  icon: const Icon(AppIcons.review, size: 20),
                   color: isDark ? Colors.white38 : Colors.grey[500],
                   onPressed: () => _rateTeacher(t),
                 ),
@@ -409,7 +410,7 @@ class _TeacherRatingScreenState extends State<TeacherRatingScreen>
       onRefresh: _loadData,
       child: _posts.isEmpty
           ? ListView(
-              children: [_empty('暂无讨论', '点击右下角 + 发起讨论', Icons.forum, isDark)],
+              children: [_empty('暂无讨论', '点击右下角 + 发起讨论', AppIcons.chats, isDark)],
             )
           : ListView.builder(
               physics: const BouncingScrollPhysics(),

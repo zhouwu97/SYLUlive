@@ -26,6 +26,7 @@ import 'package:shenliyuan/theme/app_haptics.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../widgets/fading_app_bar.dart';
 import '../../widgets/settings/settings_switch.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class ThemeSubmissionScreen extends StatefulWidget {
   const ThemeSubmissionScreen({
@@ -323,7 +324,7 @@ class _ThemeSubmissionScreenState extends State<ThemeSubmissionScreen> {
               ),
               for (final item in installed)
                 ListTile(
-                  leading: const Icon(Icons.palette_outlined),
+                  leading: const Icon(AppIcons.palette),
                   title: Text(item.manifest.name),
                   subtitle:
                       Text('${item.manifest.author} · v${item.manifest.version}'),
@@ -481,8 +482,8 @@ class _ThemeSubmissionScreenState extends State<ThemeSubmissionScreen> {
                                     ),
                                     child: Icon(
                                       manifest == null
-                                          ? Icons.upload_file_outlined
-                                          : Icons.palette_outlined,
+                                          ? AppIcons.fileUp
+                                          : AppIcons.palette,
                                       color: manifest == null
                                           ? tokens.textSecondary
                                           : colors.onPrimaryContainer,
@@ -541,7 +542,7 @@ class _ThemeSubmissionScreenState extends State<ThemeSubmissionScreen> {
                                           ? null
                                           : _pickLocalSltheme,
                                       icon: const Icon(
-                                        Icons.folder_open_outlined,
+                                        AppIcons.folder,
                                         size: 18,
                                       ),
                                       label: Text(
@@ -556,7 +557,7 @@ class _ThemeSubmissionScreenState extends State<ThemeSubmissionScreen> {
                                           ? null
                                           : _pickFromInstalled,
                                       icon: const Icon(
-                                        Icons.inventory_2_outlined,
+                                        AppIcons.box,
                                         size: 18,
                                       ),
                                       label: const Text('本机已安装'),
@@ -815,7 +816,7 @@ class _ThemeSubmissionScreenState extends State<ThemeSubmissionScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Icon(
-                            Icons.error_outline,
+                            AppIcons.warn,
                             size: 18,
                             color: colors.onErrorContainer,
                           ),
@@ -1156,7 +1157,7 @@ class _MyThemeSubmissionsScreenState extends State<MyThemeSubmissionsScreen>
                 );
                 if (mounted && _session != null) await _load();
               },
-              icon: const Icon(Icons.upload_outlined, size: 18),
+              icon: const Icon(AppIcons.upload, size: 18),
               label: const Text('新投稿'),
             ),
         ],

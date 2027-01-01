@@ -7,6 +7,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/course_evaluation_provider.dart';
 import 'course_evaluation_form_sheet.dart';
 import '../app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 课表课程详情中的教师评价入口。
 ///
@@ -132,7 +133,7 @@ class _CourseEvaluationSectionState extends State<CourseEvaluationSection> {
                 subColor,
                 trailing: TextButton.icon(
                   onPressed: _resolve,
-                  icon: const Icon(Icons.refresh, size: 16),
+                  icon: const Icon(AppIcons.refresh, size: 16),
                   label: const Text('重试', style: TextStyle(fontSize: 12)),
                   style: TextButton.styleFrom(
                     visualDensity: VisualDensity.compact,
@@ -159,7 +160,7 @@ class _CourseEvaluationSectionState extends State<CourseEvaluationSection> {
     if (result.requiresConfirmation) {
       return _actionCard(
         isDark,
-        icon: Icons.help_outline,
+        icon: AppIcons.help,
         title: '需要确认标准学科',
         subtitle: result.courseSubjects.length > 1
             ? '「$_evaluationCourseName」匹配到多个学科，提交前需选择'
@@ -183,7 +184,7 @@ class _CourseEvaluationSectionState extends State<CourseEvaluationSection> {
             widget.teacherName;
         return _actionCard(
           isDark,
-          icon: Icons.verified_outlined,
+          icon: AppIcons.seal,
           title: '已收录：$subjectName · $teacherName',
           subtitle: '评价提交后直接发布到学科榜',
           actionText: '写评价',
@@ -192,7 +193,7 @@ class _CourseEvaluationSectionState extends State<CourseEvaluationSection> {
       }
       return _actionCard(
         isDark,
-        icon: Icons.verified_outlined,
+        icon: AppIcons.seal,
         title: '学科已收录：$subjectName',
         subtitle:
             result.teachers.isEmpty ? '该学科暂无该教师，提交评价后将由管理员审核' : '请确认授课教师后提交评价',
@@ -203,7 +204,7 @@ class _CourseEvaluationSectionState extends State<CourseEvaluationSection> {
 
     return _actionCard(
       isDark,
-      icon: Icons.library_add_outlined,
+      icon: AppIcons.plusCircle,
       title: '「$_evaluationCourseName」尚未收录',
       subtitle: '提交评价将创建新学科与教师，审核通过后公开',
       actionText: '提交评价',
@@ -430,7 +431,7 @@ class _CourseEvaluationSectionState extends State<CourseEvaluationSection> {
               alignment: Alignment.centerRight,
               child: TextButton.icon(
                 onPressed: onTap,
-                icon: const Icon(Icons.edit_outlined, size: 14),
+                icon: const Icon(AppIcons.edit, size: 14),
                 label: Text(actionText, style: const TextStyle(fontSize: 12)),
                 style: TextButton.styleFrom(
                   visualDensity: VisualDensity.compact,
@@ -450,7 +451,7 @@ class _CourseEvaluationSectionState extends State<CourseEvaluationSection> {
       mainAxisSize: MainAxisSize.min,
       children: List.generate(5, (index) {
         return Icon(
-          index < star ? Icons.star : Icons.star_border,
+          index < star ? AppIcons.starFill : AppIcons.star,
           size: size,
           color: Colors.amber,
         );

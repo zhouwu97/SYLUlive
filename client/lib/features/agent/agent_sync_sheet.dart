@@ -11,6 +11,7 @@ import '../../widgets/settings/settings_section.dart';
 import '../../widgets/settings/settings_switch.dart';
 import '../dorm_devices/dorm_platform.dart';
 import 'agent_surface.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 即使对话已有资料授权，每次启动相机也须本人确认。这里只接收企鹅设备码，
 /// 不走通用扫码页的业务跳转和交易流程。
@@ -172,7 +173,7 @@ class _AgentSyncSheetState extends State<AgentSyncSheet> {
                     if (widget.expired) ...[
                       const SizedBox(height: 6),
                       Row(children: [
-                        Icon(Icons.warning_amber_rounded,
+                        Icon(AppIcons.warn,
                             size: 17, color: t.error),
                         const SizedBox(width: 6),
                         Expanded(child: Text('保存的密码已失效，请重新输入', style: failed))
@@ -234,8 +235,8 @@ class _AgentSyncSheetState extends State<AgentSyncSheet> {
                               : () => setState(() => visible[i] = !visible[i]),
                           icon: Icon(
                               visible[i]
-                                  ? Icons.visibility_off_outlined
-                                  : Icons.visibility_outlined,
+                                  ? AppIcons.eyeOff
+                                  : AppIcons.eye,
                               size: 20,
                               color: t.textTertiary),
                         ),

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../theme/app_theme_tokens.dart';
 import '../widgets/app_page_background.dart';
 import '../widgets/campus_map_image.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CampusMapTabPage extends StatefulWidget {
   const CampusMapTabPage({super.key});
@@ -80,7 +81,7 @@ class _CampusMapTabPageState extends State<CampusMapTabPage> {
     final reset = IconButton(
       tooltip: '复位地图',
       onPressed: _resetMap,
-      icon: const Icon(Icons.restart_alt_rounded),
+      icon: const Icon(AppIcons.restore),
     );
     return Scaffold(
       backgroundColor: _fullScreen
@@ -111,7 +112,7 @@ class _CampusMapTabPageState extends State<CampusMapTabPage> {
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Row(
                       children: [
-                        Icon(Icons.pinch_rounded,
+                        Icon(AppIcons.touch,
                             size: 18, color: colors.textSecondary),
                         const SizedBox(width: 6),
                         Expanded(
@@ -129,10 +130,10 @@ class _CampusMapTabPageState extends State<CampusMapTabPage> {
                           onPressed:
                               _changingOrientation ? null : _toggleLandscape,
                           icon: Icon(_orientationOverridden
-                              ? Icons.stay_current_portrait_rounded
+                              ? AppIcons.phone
                               : phone
-                                  ? Icons.fullscreen_rounded
-                                  : Icons.stay_current_landscape_rounded),
+                                  ? AppIcons.expand
+                                  : AppIcons.landscape),
                         ),
                       ],
                     ),
@@ -165,7 +166,7 @@ class _CampusMapTabPageState extends State<CampusMapTabPage> {
                           tooltip: '退出全屏',
                           onPressed:
                               _changingOrientation ? null : _toggleLandscape,
-                          icon: const Icon(Icons.fullscreen_exit_rounded),
+                          icon: const Icon(AppIcons.shrink),
                         ),
                         reset,
                       ],

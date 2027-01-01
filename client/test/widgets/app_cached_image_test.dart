@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shenliyuan/utils/image_cache_repair.dart';
 import 'package:shenliyuan/utils/post_image_cache.dart';
 import 'package:shenliyuan/widgets/app_cached_image.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 void main() {
   testWidgets('空 URL 不创建网络图片并显示占位', (tester) async {
@@ -17,7 +18,7 @@ void main() {
     );
 
     expect(find.byType(CachedNetworkImage), findsNothing);
-    expect(find.byIcon(Icons.image_not_supported_outlined), findsOneWidget);
+    expect(find.byIcon(AppIcons.imageOff), findsOneWidget);
   });
 
   testWidgets('公开图片使用统一缓存管理器和内存尺寸参数', (tester) async {

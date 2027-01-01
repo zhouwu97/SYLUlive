@@ -70,7 +70,7 @@ class _AliasTargetPickerState
               child: IconButton(
                 tooltip: '清空选择',
                 padding: EdgeInsets.zero,
-                icon: const Icon(Icons.close, size: 20),
+                icon: const Icon(AppIcons.close, size: 20),
                 onPressed: () =>
                     _select(const AliasTargetItem(id: 0, name: '')),
               ),
@@ -89,7 +89,7 @@ class _AliasTargetPickerState
           decoration: InputDecoration(
             labelText: widget.label,
             hintText: widget.hint,
-            prefixIcon: const Icon(Icons.search, size: 20),
+            prefixIcon: const Icon(AppIcons.search, size: 20),
             suffixIcon: _isLoading
                 ? const Padding(
                     padding: EdgeInsets.all(12),

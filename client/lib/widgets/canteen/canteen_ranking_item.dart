@@ -8,6 +8,7 @@ import '../grouped_list_row.dart';
 import 'canteen_location_chip.dart';
 import 'canteen_status_image.dart';
 import 'canteen_theme.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 完整排行页条目：排版数字排名 + 封面 + 名称 + 星级/评价人数 + 综合分 + 样本提示 + 标签。
 /// rank 由服务端返回，客户端不自行 index+1。
@@ -134,7 +135,7 @@ class _CanteenRankingItemTileState extends State<CanteenRankingItemTile> {
                           spacing: 6,
                           runSpacing: 4,
                           children: [
-                            const Icon(Icons.star_rounded,
+                            const Icon(AppIcons.starFill,
                                 size: 14, color: CanteenTheme.star),
                             Text(
                               item.averageStar > 0
@@ -241,7 +242,7 @@ class _CanteenRankingItemTileState extends State<CanteenRankingItemTile> {
     return Container(
       color: CanteenTheme.surfaceMutedBg(isDark),
       alignment: Alignment.center,
-      child: Icon(Icons.restaurant_rounded,
+      child: Icon(AppIcons.bowl,
           size: 26,
           color: appContentSecondaryColor(
               context, CanteenTheme.textTertiaryColor(isDark))),

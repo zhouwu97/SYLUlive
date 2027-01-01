@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_theme_tokens.dart';
 import '../../widgets/baked_image_filter.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class ThemedWallpaperLayer extends StatelessWidget {
   const ThemedWallpaperLayer(
@@ -112,7 +113,7 @@ class ThemedWallpaperLayer extends StatelessWidget {
       errorBuilder: (_, __, ___) => Center(
         child: Semantics(
           label: '主题壁纸无法读取，请重新导入主题',
-          child: const Icon(Icons.broken_image_outlined),
+          child: const Icon(AppIcons.imageOff),
         ),
       ),
     );

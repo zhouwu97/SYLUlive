@@ -20,6 +20,7 @@ import '../../theme/app_colors.dart';
 import 'package:shenliyuan/widgets/motion/loading_motion.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class TeamRecruitmentCenterScreen extends StatefulWidget {
   const TeamRecruitmentCenterScreen({super.key});
@@ -142,7 +143,7 @@ class _TeamRecruitmentCenterScreenState
                 ),
               );
             },
-            icon: Icon(Icons.person_outline_rounded,
+            icon: Icon(AppIcons.me,
                 size: 18, color: TeamUiTokens.accent(isDark)),
             label: Text('我的',
                 style: TextStyle(color: TeamUiTokens.accent(isDark))),
@@ -155,7 +156,7 @@ class _TeamRecruitmentCenterScreenState
               onPressed: () => _openCreate(provider),
               backgroundColor: AppColors.brandFill(isDark),
               foregroundColor: Colors.white,
-              icon: const Icon(Icons.add_rounded),
+              icon: const Icon(AppIcons.plus),
               label: const Text('发起组队'),
             ),
       body: AppRefreshIndicator(
@@ -199,14 +200,14 @@ class _TeamRecruitmentCenterScreenState
                         IconButton(
                           tooltip: '更多筛选',
                           onPressed: _showMoreStatus,
-                          icon: Icon(Icons.tune_rounded,
+                          icon: Icon(AppIcons.filter,
                               size: 20, color: TeamUiTokens.subtitle(isDark)),
                         ),
                         InkWell(
                           borderRadius: BorderRadius.circular(6),
                           onTap: _showSort,
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            Icon(Icons.sort_rounded,
+                            Icon(AppIcons.menu,
                                 size: 15, color: TeamUiTokens.subtitle(isDark)),
                             const SizedBox(width: 3),
                             Text(
@@ -269,46 +270,46 @@ class _TeamRecruitmentCenterScreenState
         };
         return SliverToBoxAdapter(
           child: _TeamFeedStateView(
-            icon: Icons.groups_2_outlined,
+            icon: AppIcons.group,
             title: emptyTitle,
             description: '换个分类看看，或者发起新的组队',
             actionLabel: '发起组队',
-            actionIcon: Icons.add_rounded,
+            actionIcon: AppIcons.plus,
             onAction: () => _openCreate(provider),
           ),
         );
       case TeamFeedViewState.unavailable:
         return SliverToBoxAdapter(
           child: _TeamFeedStateView(
-            icon: Icons.rocket_launch_outlined,
+            icon: AppIcons.rocket,
             title: '组队服务暂未上线',
             description: kDebugMode
                 ? '当前客户端已包含组队大厅，\nGET /api/team/recruitments · ${provider.publicStatusCode ?? 404}'
                 : '当前客户端已包含组队大厅，\n服务器接口还没有完成部署。',
             actionLabel: '重新检测',
-            actionIcon: Icons.refresh_rounded,
+            actionIcon: AppIcons.refresh,
             onAction: _load,
           ),
         );
       case TeamFeedViewState.networkError:
         return SliverToBoxAdapter(
           child: _TeamFeedStateView(
-            icon: Icons.wifi_off_rounded,
+            icon: AppIcons.wifiOff,
             title: '网络连接失败',
             description: '请检查网络后重新加载。',
             actionLabel: '重新加载',
-            actionIcon: Icons.refresh_rounded,
+            actionIcon: AppIcons.refresh,
             onAction: _load,
           ),
         );
       case TeamFeedViewState.serverError:
         return SliverToBoxAdapter(
           child: _TeamFeedStateView(
-            icon: Icons.cloud_off_outlined,
+            icon: AppIcons.offline,
             title: '组队服务暂时不可用',
             description: '服务器正在处理异常，请稍后重试。',
             actionLabel: '重新加载',
-            actionIcon: Icons.refresh_rounded,
+            actionIcon: AppIcons.refresh,
             onAction: _load,
           ),
         );
@@ -394,7 +395,7 @@ class _TeamRecruitmentCenterScreenState
               title: Text(option.$1),
               trailing: context.read<TeamRecruitmentProvider>().currentSort ==
                       option.$2
-                  ? Icon(Icons.check_rounded,
+                  ? Icon(AppIcons.check,
                       color: TeamUiTokens.accent(sortDark))
                   : null,
               onTap: () {
@@ -553,7 +554,7 @@ class _SearchBar extends StatelessWidget {
         textInputAction: TextInputAction.search,
         decoration: InputDecoration(
           hintText: '搜索竞赛、项目、技能或关键词',
-          prefixIcon: const Icon(Icons.search_rounded),
+          prefixIcon: const Icon(AppIcons.search),
           filled: false,
           fillColor: Theme.of(context).colorScheme.surfaceContainerLowest,
           border: OutlineInputBorder(

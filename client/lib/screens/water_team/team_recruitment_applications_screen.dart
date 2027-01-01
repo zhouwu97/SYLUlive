@@ -11,6 +11,7 @@ import '../../providers/water_team_provider.dart';
 import '../../widgets/app_card.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 发起人审批组队申请的独立页面。
 class TeamRecruitmentApplicationsScreen extends StatefulWidget {
@@ -71,7 +72,7 @@ class _TeamRecruitmentApplicationsScreenState
           ),
           actions: [GlassCapsuleActions(children: [
             IconButton(
-                onPressed: _load, icon: const Icon(Icons.refresh_rounded))
+                onPressed: _load, icon: const Icon(AppIcons.refresh))
           ])])),
       body: Column(children: [
         Container(

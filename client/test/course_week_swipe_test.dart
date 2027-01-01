@@ -35,6 +35,7 @@ import 'package:shenliyuan/features/theme_pack/theme_pack_store.dart';
 
 import 'helpers/load_test_fonts.dart';
 import 'theme_pack/theme_pack_test.dart' show themeFixture, themeImage;
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class _ScheduleAppearanceProvider extends ThemeProvider {
   _ScheduleAppearanceProvider(this.appearance) : super(loadOnStart: false);
@@ -246,7 +247,7 @@ void main() {
   });
 
   Future<void> openArchives(WidgetTester tester) async {
-    await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+    await tester.tap(find.byIcon(AppIcons.more));
     await tester.pumpAndSettle();
     await tester.tap(find.text('课表存档'));
     await tester.pumpAndSettle();
@@ -455,7 +456,7 @@ void main() {
     final page = await _pumpCourse(tester);
     final prefs = _FailingSchedulePreferences();
     AppPreferencesStore.setCustomInstance(prefs);
-    await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+    await tester.tap(find.byIcon(AppIcons.more));
     await tester.pumpAndSettle();
     await tester.tap(find.text('课表设置'));
     await tester.pumpAndSettle();
@@ -571,7 +572,7 @@ void main() {
       }
     ]);
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+    await tester.tap(find.byIcon(AppIcons.more));
     await tester.pumpAndSettle();
     await tester.tap(find.text('添加自定义课程'));
     await tester.pumpAndSettle();
@@ -628,7 +629,7 @@ void main() {
       }
     ]);
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+    await tester.tap(find.byIcon(AppIcons.more));
     await tester.pumpAndSettle();
     await tester.tap(find.text('课表设置'));
     await tester.pumpAndSettle();
@@ -636,7 +637,7 @@ void main() {
     expect(find.text('添加自定义课程'), findsNothing);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+    await tester.tap(find.byIcon(AppIcons.more));
     await tester.pumpAndSettle();
     await tester.tap(find.text('添加自定义课程'));
     await tester.pump();
@@ -728,7 +729,7 @@ void main() {
     ]);
     await tester.pumpAndSettle();
     final shortcut = find.byKey(const ValueKey('schedule-ai-import'));
-    final more = find.byIcon(Icons.more_horiz_rounded);
+    final more = find.byIcon(AppIcons.more);
     final actionOffset = tester.getCenter(more) - tester.getCenter(shortcut);
     expect(actionOffset.dx, closeTo(48, 1));
     expect(actionOffset.dy, closeTo(0, 1));
@@ -1540,7 +1541,7 @@ Finder _settingsScrollable() => find
     .first;
 
 Future<void> _openDisplaySettings(WidgetTester tester) async {
-  await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+  await tester.tap(find.byIcon(AppIcons.more));
   await tester.pumpAndSettle();
   await tester.tap(find.text('课表设置'));
   await tester.pumpAndSettle();

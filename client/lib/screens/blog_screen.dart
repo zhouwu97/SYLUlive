@@ -7,6 +7,7 @@ import '../widgets/app_page_background.dart';
 import '../platform/contracts/external_navigator.dart';
 import '../widgets/app_card.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 // ---- 瑞士极客风博客页面 ----
 
@@ -84,7 +85,7 @@ class _BlogScreenState extends State<BlogScreen> {
       automaticallyImplyLeading: false,
       title: Row(
         children: [
-          const Icon(Icons.terminal, color: Color(0xFF22C55E), size: 22),
+          const Icon(AppIcons.terminal, color: Color(0xFF22C55E), size: 22),
           const SizedBox(width: 10),
           Text(
             '博客',
@@ -104,7 +105,7 @@ class _BlogScreenState extends State<BlogScreen> {
       ),
       actions: [
         IconButton(
-          icon: const Icon(Icons.search, color: Color(0xFF64748B), size: 20),
+          icon: const Icon(AppIcons.search, color: Color(0xFF64748B), size: 20),
           onPressed: () => _showDevToast(context),
         ),
       ],
@@ -325,7 +326,7 @@ class _BlogScreenState extends State<BlogScreen> {
                 ),
                 const Spacer(),
                 const Icon(
-                  Icons.arrow_forward,
+                  AppIcons.arrowRight,
                   color: Color(0xFFCBD5E1),
                   size: 16,
                 ),
@@ -428,7 +429,7 @@ class _ArticleReaderState extends State<_ArticleReader> {
             AppPageBackground.color(context, const Color(0xCC0B1121)),
         elevation: 0,
         leading: IconButton(
-          icon: Icon(Icons.arrow_back,
+          icon: Icon(AppIcons.back,
               color:
                   context.watch<ThemeProvider?>()?.shouldShowCustomBackground ==
                           true
@@ -451,7 +452,7 @@ class _ArticleReaderState extends State<_ArticleReader> {
         ),
         actions: [
           IconButton(
-            icon: Icon(Icons.share,
+            icon: Icon(AppIcons.share,
                 color: context
                             .watch<ThemeProvider?>()
                             ?.shouldShowCustomBackground ==
@@ -542,9 +543,9 @@ class _ArticleReaderState extends State<_ArticleReader> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      _buildActionChip(Icons.thumb_up_outlined, '赞'),
-                      _buildActionChip(Icons.bookmark_outline, '收藏'),
-                      _buildActionChip(Icons.share, '分享'),
+                      _buildActionChip(AppIcons.thumbUp, '赞'),
+                      _buildActionChip(AppIcons.bookmark, '收藏'),
+                      _buildActionChip(AppIcons.share, '分享'),
                     ],
                   ),
                 ],
@@ -563,7 +564,7 @@ class _ArticleReaderState extends State<_ArticleReader> {
         Row(
           children: [
             const Icon(
-              Icons.chat_bubble_outline,
+              AppIcons.comment,
               color: Color(0xFFCBD5E1),
               size: 15,
             ),
@@ -619,7 +620,7 @@ class _ArticleReaderState extends State<_ArticleReader> {
               GestureDetector(
                 onTap: _addComment,
                 child: const Icon(
-                  Icons.send_rounded,
+                  AppIcons.send,
                   color: Color(0xFF86EFAC),
                   size: 20,
                 ),

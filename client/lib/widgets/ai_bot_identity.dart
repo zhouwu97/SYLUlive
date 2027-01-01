@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/user.dart';
 import '../theme/app_radius.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 系统归属来自服务端账号类型，不能从昵称中的「AI」推断。
 class AiBotIdentity extends StatelessWidget {
@@ -158,7 +159,7 @@ class _AiBotTag extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.auto_awesome, size: 10, color: chipForeground),
+                Icon(AppIcons.spark, size: 10, color: chipForeground),
                 const SizedBox(width: 2),
                 Text(
                   'AI Lv.$level',

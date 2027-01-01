@@ -9,6 +9,7 @@ import '../../services/exam_paper_service.dart';
 import '../../widgets/glass_container.dart';
 import '../../widgets/exam_papers/exam_paper_upload_step_header.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class ExamPaperUploadScreen extends StatefulWidget {
   final ExamPaperService service;
@@ -181,7 +182,7 @@ class _ExamPaperUploadScreenState extends State<ExamPaperUploadScreen> {
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.cloud_upload_outlined),
+                  : const Icon(AppIcons.upload),
               label: Text(_uploading ? '上传中…' : '确认投稿'),
             ),
           ),
@@ -221,7 +222,7 @@ class _ExamPaperUploadScreenState extends State<ExamPaperUploadScreen> {
                       decoration: const InputDecoration(
                         labelText: '课程名',
                         hintText: '例如：高等数学',
-                        prefixIcon: Icon(Icons.menu_book_outlined),
+                        prefixIcon: Icon(AppIcons.book),
                       ),
                       validator: (value) {
                         final text = value?.trim() ?? '';
@@ -235,7 +236,7 @@ class _ExamPaperUploadScreenState extends State<ExamPaperUploadScreen> {
                       initialValue: _academicYear,
                       decoration: const InputDecoration(
                         labelText: '学年',
-                        prefixIcon: Icon(Icons.calendar_today_outlined),
+                        prefixIcon: Icon(AppIcons.cal),
                       ),
                       items: [
                         for (final year in _academicYears)
@@ -315,7 +316,7 @@ class _ExamPaperUploadScreenState extends State<ExamPaperUploadScreen> {
                       color: Colors.transparent,
                       child: ListTile(
                         contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.picture_as_pdf_outlined),
+                        leading: const Icon(AppIcons.file),
                         title: Text(_file?.name ?? '选择 PDF 文件'),
                         subtitle: _file == null
                             ? const Text('仅支持 PDF，最大 20 MiB')
@@ -380,7 +381,7 @@ class _ExamPaperUploadScreenState extends State<ExamPaperUploadScreen> {
                   child: Row(
                     children: [
                       Icon(
-                        Icons.error_outline,
+                        AppIcons.warn,
                         color: Theme.of(context).colorScheme.error,
                       ),
                       const SizedBox(width: 8),

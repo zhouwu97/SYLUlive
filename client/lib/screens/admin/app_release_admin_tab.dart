@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 超级管理员的 APK 发布管理页。APK 先创建不可下载的 draft，再由管理员显式
 /// 发布；这样上传中断或元数据填写错误都不会让客户端拿到半成品安装包。
@@ -79,7 +80,7 @@ class _AppReleaseAdminTabState extends State<AppReleaseAdminTab> {
             heroTag: 'app_release_create',
             tooltip: '上传应用版本',
             onPressed: _submitting ? null : _showCreateDialog,
-            child: const Icon(Icons.add),
+            child: const Icon(AppIcons.plus),
           ),
         ),
       ],
@@ -101,10 +102,10 @@ class _AppReleaseAdminTabState extends State<AppReleaseAdminTab> {
       contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
       leading: Icon(
         status == 'published'
-            ? Icons.verified_rounded
+            ? AppIcons.seal
             : status == 'withdrawn'
-                ? Icons.archive_outlined
-                : Icons.edit_note_rounded,
+                ? AppIcons.box
+                : AppIcons.edit,
         color: _statusColor(status, theme),
       ),
       title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -285,7 +286,7 @@ class _AppReleaseAdminTabState extends State<AppReleaseAdminTab> {
                             }
                             setDialogState(() => apk = file);
                           },
-                          icon: const Icon(Icons.upload_file_outlined),
+                          icon: const Icon(AppIcons.fileUp),
                           label: Text(apk == null ? '选择 APK' : apk!.name),
                         ),
                         const SizedBox(height: 12),

@@ -15,6 +15,7 @@ import 'package:shenliyuan/widgets/motion/loading_motion.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import 'package:shenliyuan/widgets/motion/collapse_removal.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CanteenReviewHistoryScreen extends StatefulWidget {
   final int canteenId;
@@ -252,7 +253,7 @@ class _CanteenReviewHistoryScreenState
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.star_rounded,
+                      const Icon(AppIcons.starFill,
                           size: 17, color: CanteenTheme.star),
                       const SizedBox(width: 4),
                       Text(item.overallScore.toStringAsFixed(1),

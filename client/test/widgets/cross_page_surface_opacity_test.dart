@@ -23,6 +23,7 @@ import 'package:shenliyuan/widgets/emoji/app_emoji_panel.dart';
 import '../helpers/golden_test_app.dart';
 import '../helpers/golden_viewport.dart';
 import '../helpers/load_test_fonts.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 const _backdrop = Color(0xFF245C90);
 const _output = String.fromEnvironment('CROSS_PAGE_SURFACE_QA_OUTPUT');
@@ -195,8 +196,8 @@ void main() {
               find.descendant(
                   of: tile,
                   matching: find.byIcon(scene == 'term'
-                      ? Icons.check_rounded
-                      : Icons.check_circle_rounded)),
+                      ? AppIcons.check
+                      : AppIcons.okFill)),
               findsOneWidget);
         }
         expect(tester.takeException(), isNull);

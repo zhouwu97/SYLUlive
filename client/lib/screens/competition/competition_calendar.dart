@@ -171,17 +171,17 @@ class _CompetitionCalendarScreenState extends State<CompetitionCalendarScreen> {
             IconButton(
               tooltip: '退出批量管理',
               onPressed: _toggleSelectionMode,
-              icon: const Icon(Icons.close_rounded),
+              icon: const Icon(AppIcons.close),
             )
           else ...[
             IconButton(
               tooltip: '新增比赛',
               onPressed: () => _openEditor(),
-              icon: const Icon(Icons.add_rounded),
+              icon: const Icon(AppIcons.plus),
             ),
             AppPopupMenuButton<VoidCallback>(
               tooltip: '更多',
-              icon: const Icon(Icons.more_horiz_rounded),
+              icon: const Icon(AppIcons.more),
               onSelected: (action) => action(),
               itemBuilder: (_) => [
                 PopupMenuItem(
@@ -302,7 +302,7 @@ class _CompetitionCalendarScreenState extends State<CompetitionCalendarScreen> {
       child: Row(
         children: [
           Icon(
-            Icons.search_rounded,
+            AppIcons.search,
             color: CompetitionUiTokens.subColor(isDark),
             size: 18,
           ),
@@ -330,7 +330,7 @@ class _CompetitionCalendarScreenState extends State<CompetitionCalendarScreen> {
               visualDensity: VisualDensity.compact,
               padding: EdgeInsets.zero,
               icon: Icon(
-                Icons.close_rounded,
+                AppIcons.close,
                 size: 16,
                 color: CompetitionUiTokens.subColor(isDark),
               ),
@@ -427,37 +427,37 @@ class _CompetitionCalendarScreenState extends State<CompetitionCalendarScreen> {
           CompetitionBatchAction(
             value: 'watching',
             label: '恢复关注',
-            icon: Icons.visibility_outlined,
+            icon: AppIcons.eye,
           ),
           CompetitionBatchAction(
             value: 'preparing',
             label: '设为准备中',
-            icon: Icons.model_training_rounded,
+            icon: AppIcons.bot,
           ),
           CompetitionBatchAction(
             value: 'registered',
             label: '设为已报名',
-            icon: Icons.how_to_reg_rounded,
+            icon: AppIcons.userAdd,
           ),
           CompetitionBatchAction(
             value: 'submitted',
             label: '设为已提交',
-            icon: Icons.upload_file_rounded,
+            icon: AppIcons.fileUp,
           ),
           CompetitionBatchAction(
             value: 'finished',
             label: '标记已结束',
-            icon: Icons.emoji_events_outlined,
+            icon: AppIcons.trophy,
           ),
           CompetitionBatchAction(
             value: 'archived',
             label: '归档',
-            icon: Icons.inventory_2_outlined,
+            icon: AppIcons.box,
           ),
           CompetitionBatchAction(
             value: 'delete',
             label: '删除',
-            icon: Icons.delete_outline_rounded,
+            icon: AppIcons.trash,
             danger: true,
           ),
         ],

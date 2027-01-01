@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class LocalImageComposerPreview extends StatelessWidget {
   const LocalImageComposerPreview({
@@ -38,7 +39,7 @@ class LocalImageComposerPreview extends StatelessWidget {
               errorBuilder: (_, __, ___) => const SizedBox(
                 width: 60,
                 height: 60,
-                child: Icon(Icons.broken_image_outlined),
+                child: Icon(AppIcons.imageOff),
               ),
             ),
           ),
@@ -55,7 +56,7 @@ class LocalImageComposerPreview extends StatelessWidget {
             key: const ValueKey('remove-selected-local-image'),
             tooltip: '移除图片',
             onPressed: enabled ? onRemove : null,
-            icon: const Icon(Icons.close_rounded),
+            icon: const Icon(AppIcons.close),
           ),
         ],
       ),

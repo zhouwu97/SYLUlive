@@ -23,6 +23,7 @@ import '../theme/app_theme_tokens.dart';
 import '../widgets/app_card.dart';
 import 'package:shenliyuan/theme/app_haptics.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class MajorDetailScreen extends StatefulWidget {
   final int majorId;
@@ -161,7 +162,7 @@ class _MajorDetailScreenState extends State<MajorDetailScreen> {
           if (context.watch<AuthProvider>().user?.isAdmin == true)
             GlassCapsuleActions(children: [AppPopupMenuButton<String>(
               icon: Icon(
-                Icons.more_horiz,
+                AppIcons.more,
                 color: RankingTokens.titleColor(isDark),
               ),
               onSelected: (value) {

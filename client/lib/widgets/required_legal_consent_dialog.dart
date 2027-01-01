@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
 import '../screens/legal_documents_screen.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 Future<void> showRequiredLegalConsentDialog(
   BuildContext context, {
@@ -121,7 +122,7 @@ class _RequiredLegalConsentDialogState
                     : () => LegalDocumentsScreen.open(context,
                         documentId:
                             widget.communityRulesOnly ? 'community_rules' : null),
-                icon: const Icon(Icons.description_outlined),
+                icon: const Icon(AppIcons.file),
                 label: Text(widget.communityRulesOnly ? '查看社区规则' : '查看协议与隐私政策'),
               ),
               CheckboxListTile(

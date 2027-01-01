@@ -12,6 +12,7 @@ import '../widgets/fading_app_bar.dart';
 import '../widgets/course/client_timetable_theme.dart';
 import '../widgets/course/schedule_appearance_preview.dart';
 import '../widgets/settings/settings_switch.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 export 'package:timetable/timetable_settings.dart'
     show
@@ -85,7 +86,7 @@ class CourseScheduleSettingsScreen extends StatelessWidget {
             previewBuilder: scheduleAppearancePreview,
             syncSettings: context.watch<SchoolSync?>()?.supported == true
                 ? ListTile(
-                    leading: const Icon(Icons.sync),
+                    leading: const Icon(AppIcons.sync),
                     title: const Text('教务同步'),
                     subtitle: const Text('自动更新、冲突处理与变更记录'),
                     onTap: () => SchoolSyncScreen.open(context))

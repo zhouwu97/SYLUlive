@@ -15,6 +15,7 @@ import 'competition_center_screen.dart';
 import '../../widgets/app_card.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CompetitionCalendarItemDetailScreen extends StatefulWidget {
   final Map<String, dynamic> item;
@@ -311,7 +312,7 @@ class _CompetitionCalendarItemDetailScreenState
         ),
         actions: [
           GlassCapsuleActions(children: [AppPopupMenuButton<String>(
-            icon: Icon(Icons.more_horiz_rounded, color: titleColor),
+            icon: Icon(AppIcons.more, color: titleColor),
             onSelected: (value) {
               if (value == 'edit') _openEditor();
               if (value == 'archive') _archiveItem();
@@ -442,7 +443,7 @@ class _CompetitionCalendarItemDetailScreenState
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: _openEditor,
-            icon: const Icon(Icons.edit_outlined, size: 18),
+            icon: const Icon(AppIcons.edit, size: 18),
             label: const Text('编辑比赛'),
             style: FilledButton.styleFrom(
               backgroundColor: AppColors.brandFill(isDark),

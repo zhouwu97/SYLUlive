@@ -26,6 +26,7 @@ import '../services/physical_credential_store.dart';
 import 'physical_percentile_report_screen.dart';
 import '../widgets/app_card.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class PhysicalTestPage extends StatefulWidget {
   final String appUserId;
@@ -398,7 +399,7 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
                       height: 20,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.refresh),
+                  : const Icon(AppIcons.refresh),
               onPressed: _loggingIn || _loadingYear
                   ? null
                   : _errorMessage != null
@@ -515,7 +516,7 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
                               title: Text(_academicYearLabel(y),
                                   textAlign: TextAlign.center),
                               trailing: _currentYear == y
-                                  ? Icon(Icons.check,
+                                  ? Icon(AppIcons.check,
                                       color:
                                           Theme.of(context).colorScheme.primary)
                                   : const SizedBox(width: 24),
@@ -543,7 +544,7 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
                   ),
                 ),
                 const SizedBox(width: 4),
-                const Icon(Icons.keyboard_arrow_down, size: 20),
+                const Icon(AppIcons.down, size: 20),
               ],
             ),
           ),
@@ -606,7 +607,7 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
                         padding: EdgeInsets.zero,
                         onPressed: () => Navigator.of(dialogContext).pop(),
                         icon: Icon(
-                          Icons.close_rounded,
+                          AppIcons.close,
                           size: 21,
                           color: isDark
                               ? AppColors.textSecondaryDark
@@ -684,7 +685,7 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
         borderRadius: 16,
         child: Row(
           children: [
-            Icon(Icons.qr_code_2,
+            Icon(AppIcons.qr,
                 size: 20, color: Theme.of(context).colorScheme.primary),
             const SizedBox(width: 10),
             const Text(
@@ -702,7 +703,7 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
               ),
             ),
             const SizedBox(width: 2),
-            Icon(Icons.chevron_right_rounded,
+            Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
           ],
@@ -794,7 +795,7 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
       height: 48,
       child: ElevatedButton.icon(
         onPressed: scores.isEmpty ? null : () => _openPercentileReport(scores),
-        icon: const Icon(Icons.trending_up_rounded, size: 20),
+        icon: const Icon(AppIcons.trend, size: 20),
         label: const Text(
           '查看超越了多少大学生',
           style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
@@ -865,7 +866,7 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
             ),
             const SizedBox(width: 4),
             Icon(
-              Icons.swap_horiz_rounded,
+              AppIcons.swap,
               size: 16,
               color: isDark
                   ? AppColors.textSecondaryDark
@@ -1015,7 +1016,7 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              Icons.error_outline,
+              AppIcons.warn,
               size: 48,
               color: AppThemeTokens.of(context).textTertiary,
             ),
@@ -1030,7 +1031,7 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
             const SizedBox(height: 24),
             ElevatedButton.icon(
               onPressed: _isCurrent ? _init : null,
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(AppIcons.refresh),
               label: const Text('重试'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.brandPrimary,

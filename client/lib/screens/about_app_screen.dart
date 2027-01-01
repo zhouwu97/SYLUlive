@@ -14,6 +14,7 @@ import '../widgets/group_chat_dialog.dart';
 import '../widgets/settings/settings_page_scaffold.dart';
 import '../widgets/settings/settings_section.dart';
 import '../widgets/settings/settings_tile.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 关于沈理校园：版本、更新和联系方式。
 class AboutAppScreen extends StatefulWidget {
@@ -48,14 +49,14 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
         AppSheetAction(
             AppContacts.pureHomozygoteEmail, AppContacts.pureHomozygoteName,
             subtitle: AppContacts.pureHomozygoteEmail,
-            icon: Icons.alternate_email_rounded),
+            icon: AppIcons.at),
         AppSheetAction(
             AppContacts.scoreDropperEmail, AppContacts.scoreDropperName,
             subtitle: AppContacts.scoreDropperEmail,
-            icon: Icons.alternate_email_rounded),
+            icon: AppIcons.at),
         AppSheetAction(AppContacts.nowEmail, AppContacts.nowName,
             subtitle: AppContacts.nowEmail,
-            icon: Icons.alternate_email_rounded),
+            icon: AppIcons.at),
       ],
     );
     if (email == null) return;

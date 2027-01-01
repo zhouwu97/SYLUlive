@@ -20,6 +20,7 @@ import '../models/diagnostic_log_entry.dart';
 import '../services/diagnostic_log_service.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class DiagnosticLogScreen extends StatefulWidget {
   const DiagnosticLogScreen({super.key});
@@ -108,17 +109,17 @@ class _DiagnosticLogScreenState extends State<DiagnosticLogScreen> {
             IconButton(
               tooltip: '复制全部',
               onPressed: _logs.isEmpty ? null : () => _copyEntries(_logs),
-              icon: const Icon(Icons.copy_all_outlined),
+              icon: const Icon(AppIcons.copy),
             ),
             IconButton(
               tooltip: '刷新',
               onPressed: _loadLogs,
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(AppIcons.refresh),
             ),
             IconButton(
               tooltip: '清空',
               onPressed: _logs.isEmpty ? null : _clearLogs,
-              icon: const Icon(Icons.delete_sweep_outlined),
+              icon: const Icon(AppIcons.trash),
             ),
           ])
         ],
@@ -270,8 +271,8 @@ class _OverviewBand extends StatelessWidget {
               children: [
                 Icon(
                   attentionCount == 0
-                      ? Icons.check_circle_outline
-                      : Icons.error_outline,
+                      ? AppIcons.ok
+                      : AppIcons.warn,
                   color: attentionCount == 0 ? colors.primary : colors.error,
                 ),
                 const SizedBox(width: 8),
@@ -311,8 +312,8 @@ class _OverviewBand extends StatelessWidget {
                         children: [
                           Icon(
                             issue.isError
-                                ? Icons.cancel_outlined
-                                : Icons.warning_amber_outlined,
+                                ? AppIcons.closeCircle
+                                : AppIcons.warn,
                             size: 18,
                             color: issue.isError
                                 ? colors.error
@@ -405,7 +406,7 @@ class _RuntimeState extends StatelessWidget {
       child: Row(
         children: [
           Icon(
-            attention ? Icons.error_outline : Icons.circle,
+            attention ? AppIcons.warn : AppIcons.dot,
             size: attention ? 16 : 8,
             color: attention ? colors.error : colors.primary,
           ),
@@ -506,7 +507,7 @@ class _DiagnosticTimelineItemState extends State<_DiagnosticTimelineItem> {
                       ),
                 ),
                 Icon(
-                  _expanded ? Icons.expand_less : Icons.expand_more,
+                  _expanded ? AppIcons.up : AppIcons.down,
                   size: 20,
                 ),
               ],
@@ -542,12 +543,12 @@ class _DiagnosticTimelineItemState extends State<_DiagnosticTimelineItem> {
                 children: [
                   TextButton.icon(
                     onPressed: () => _showDetails(context, group.entries),
-                    icon: const Icon(Icons.article_outlined, size: 18),
+                    icon: const Icon(AppIcons.file, size: 18),
                     label: const Text('查看详情'),
                   ),
                   TextButton.icon(
                     onPressed: () => _copyIssue(context, group.entries),
-                    icon: const Icon(Icons.copy_outlined, size: 18),
+                    icon: const Icon(AppIcons.copy, size: 18),
                     label: const Text('复制此问题'),
                   ),
                 ],
@@ -574,7 +575,7 @@ class _PhaseRow extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.only(top: 5),
-              child: Icon(Icons.circle, size: 8, color: accent),
+              child: Icon(AppIcons.dot, size: 8, color: accent),
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -763,7 +764,7 @@ Future<void> _showDetails(
               trailing: IconButton(
                 tooltip: '复制',
                 onPressed: () => _copyIssue(context, entries),
-                icon: const Icon(Icons.copy_outlined),
+                icon: const Icon(AppIcons.copy),
               ),
             ),
             const AppCardDivider(height: 1),

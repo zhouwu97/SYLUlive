@@ -9,6 +9,7 @@ import '../../models/course_evaluation.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/course_evaluation_provider.dart';
 import '../rating_detail/rating_star_picker.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 课程评价表单。
 ///
@@ -374,7 +375,7 @@ class _CourseEvaluationFormSheetState extends State<CourseEvaluationFormSheet> {
                 padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
                 child: Row(
                   children: [
-                    Icon(Icons.menu_book_outlined,
+                    Icon(AppIcons.book,
                         size: 16, color: subColor),
                     const SizedBox(width: 6),
                     Expanded(
@@ -498,7 +499,7 @@ class _CourseEvaluationFormSheetState extends State<CourseEvaluationFormSheet> {
                   ? null
                   : IconButton(
                       tooltip: '清空教师姓名',
-                      icon: const Icon(Icons.clear, size: 18),
+                      icon: const Icon(AppIcons.close, size: 18),
                       onPressed: () {
                         setState(() {
                           _teacherNameController.clear();
@@ -572,7 +573,7 @@ class _CourseEvaluationFormSheetState extends State<CourseEvaluationFormSheet> {
                 ? null
                 : IconButton(
                     tooltip: '清空教师姓名',
-                    icon: const Icon(Icons.clear, size: 18),
+                    icon: const Icon(AppIcons.close, size: 18),
                     onPressed: () {
                       setState(() {
                         _teacherNameController.clear();
@@ -671,8 +672,8 @@ class _CourseEvaluationFormSheetState extends State<CourseEvaluationFormSheet> {
             children: [
               Icon(
                 selected
-                    ? Icons.radio_button_checked
-                    : Icons.radio_button_off,
+                    ? AppIcons.radioOn
+                    : AppIcons.radioOff,
                 size: 20,
                 color: selected
                     ? Theme.of(context).primaryColor

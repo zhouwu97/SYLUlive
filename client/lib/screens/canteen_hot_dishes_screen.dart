@@ -11,6 +11,7 @@ import '../widgets/canteen/canteen_theme.dart';
 import 'canteen_dish_detail_screen.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 全校热门菜品（首页“热门菜品 · 更多”）：按近 30 天被评价提到的次数排序，分页加载。
 class CanteenHotDishesScreen extends StatefulWidget {
@@ -126,7 +127,7 @@ class _CanteenHotDishesScreenState extends State<CanteenHotDishesScreen> {
     }
     if (_dishes.isEmpty) {
       return const CanteenEmptyState(
-        icon: Icons.photo_camera_outlined,
+        icon: AppIcons.camera,
         title: '还没有菜品实拍',
         subtitle: '在食堂评价中关联菜品并上传实拍',
       );

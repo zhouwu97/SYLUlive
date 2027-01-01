@@ -6,6 +6,7 @@ import '../../../theme/app_theme_tokens.dart';
 import '../agent_surface.dart' show AgentPanel, agentButton;
 import 'figure_view.dart'
     show figureDashedPath, figureDisplay, figureSeriesColor;
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 教材中的物理模型由本机计算。参数只属于当前图解，不触发提问或网络请求。
 class LessonLab extends StatefulWidget {
@@ -420,7 +421,7 @@ class _LessonLabState extends State<LessonLab> {
                                 foregroundColor: tokens.textPrimary,
                                 backgroundColor: tokens.surfaceMuted),
                             onPressed: () => setState(_reset),
-                            icon: const Icon(Icons.restart_alt_rounded))
+                            icon: const Icon(AppIcons.restore))
                       else
                         FilledButton(
                             style: agentButton(context, muted: true),

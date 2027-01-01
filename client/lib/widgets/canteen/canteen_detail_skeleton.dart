@@ -4,6 +4,7 @@ import '../../config/api_constants.dart';
 import 'canteen_theme.dart';
 import 'canteen_status_image.dart';
 import 'package:shenliyuan/widgets/motion/loading_motion.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 商家详情首屏骨架。保持与实际布局相同的高度，避免请求返回时页面结构跳变。
 class CanteenDetailSkeleton extends StatelessWidget {
@@ -126,7 +127,7 @@ class CanteenDetailSkeleton extends StatelessWidget {
       color: CanteenTheme.surfaceMutedBg(isDark),
       alignment: Alignment.center,
       child: Icon(
-        Icons.restaurant_rounded,
+        AppIcons.bowl,
         size: 44,
         color: CanteenTheme.textTertiaryColor(isDark),
       ),

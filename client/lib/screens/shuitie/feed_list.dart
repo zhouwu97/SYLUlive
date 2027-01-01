@@ -442,7 +442,7 @@ extension _FeedList on _ShuitieScreenState {
             ThemeStateArt(
                 error: error,
                 fallback: Icon(
-                  Icons.chat_bubble_outline,
+                  AppIcons.comment,
                   size: 64,
                   color: AppThemeTokens.of(context).textTertiary,
                 )),
@@ -467,7 +467,7 @@ extension _FeedList on _ShuitieScreenState {
               const SizedBox(height: 16),
               OutlinedButton.icon(
                 onPressed: onRetry,
-                icon: const Icon(Icons.refresh, size: 18),
+                icon: const Icon(AppIcons.refresh, size: 18),
                 label: const Text('刷新试试'),
                 style: OutlinedButton.styleFrom(),
               ),

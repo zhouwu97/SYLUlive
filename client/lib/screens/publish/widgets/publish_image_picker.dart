@@ -10,6 +10,7 @@ import '../../../providers/auth_provider.dart';
 import '../../../services/publish_session_scope.dart';
 import '../../../utils/app_feedback.dart';
 import '../../../utils/public_image_upload_policy.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 发帖沿用原文件和上传策略，不能用相册网格的缩略图替代正文图片。
 Future<List<XFile>> selectPostPhotos(BuildContext context, int limit) async {
@@ -132,7 +133,7 @@ mixin PublishImagePickerMixin<T extends StatefulWidget> on State<T> {
         child: Wrap(
           children: [
             ListTile(
-              leading: const Icon(Icons.photo_library),
+              leading: const Icon(AppIcons.images),
               title: const Text('从相册选择'),
               onTap: () {
                 Navigator.pop(context);
@@ -140,7 +141,7 @@ mixin PublishImagePickerMixin<T extends StatefulWidget> on State<T> {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.camera_alt),
+              leading: const Icon(AppIcons.camera),
               title: const Text('拍照'),
               onTap: () {
                 Navigator.pop(context);

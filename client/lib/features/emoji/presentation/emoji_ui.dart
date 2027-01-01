@@ -10,6 +10,7 @@ import '../../../widgets/app_card.dart';
 import '../../../widgets/campus/campus_theme.dart';
 import '../../../widgets/responsive_content.dart';
 import '../../../utils/responsive_util.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 Color emojiSurface(BuildContext context) => AppThemeTokens.of(context).card;
 
@@ -165,12 +166,12 @@ class EmojiCover extends StatelessWidget {
             border: Border.all(color: emojiBorder(context)),
           ),
           child: image == null
-              ? Icon(Icons.collections_outlined, color: emojiMuted(context))
+              ? Icon(AppIcons.images, color: emojiMuted(context))
               : Image(
                   image: image!,
                   fit: BoxFit.contain,
                   errorBuilder: (_, __, ___) => Icon(
-                      Icons.broken_image_outlined,
+                      AppIcons.imageOff,
                       color: emojiMuted(context))),
         ),
       );
@@ -262,7 +263,7 @@ class EmojiStateView extends StatelessWidget {
       {super.key,
       required this.title,
       this.detail,
-      this.icon = Icons.sentiment_satisfied_alt_outlined,
+      this.icon = AppIcons.smile,
       this.action});
   final String title;
   final String? detail;
@@ -306,7 +307,7 @@ class EmojiInlineError extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
         child: Row(children: [
-          Icon(Icons.info_outline,
+          Icon(AppIcons.info,
               size: 20, color: Theme.of(context).colorScheme.error),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
@@ -381,7 +382,7 @@ class EmojiPreviewGrid extends StatelessWidget {
                 child: Column(children: [
                   Expanded(
                       child: item.needsPlayAction
-                          ? Icon(Icons.gif_box_outlined,
+                          ? Icon(AppIcons.gif,
                               color: emojiMuted(context), size: 38)
                           : Image(
                           image: item.image,
@@ -393,7 +394,7 @@ class EmojiPreviewGrid extends StatelessWidget {
                                       child: CircularProgressIndicator(
                                           strokeWidth: 2)),
                           errorBuilder: (_, __, ___) => Icon(
-                              Icons.broken_image_outlined,
+                              AppIcons.imageOff,
                               color: emojiMuted(context)))),
                   const SizedBox(height: AppSpacing.sm),
                   Text(item.name,
@@ -430,7 +431,7 @@ Future<void> showEmojiPreview(BuildContext context, EmojiPreviewItem item,
           width: 320,
           height: MediaQuery.sizeOf(context).height * .36,
           child: !playing && item.needsPlayAction
-              ? const Center(child: Icon(Icons.gif_box_outlined, size: 52))
+              ? const Center(child: Icon(AppIcons.gif, size: 52))
               : Image(
                   key: ValueKey((attempt, playing)),
                   image: playing ? item.previewImage ?? item.image : item.image,
@@ -440,7 +441,7 @@ Future<void> showEmojiPreview(BuildContext context, EmojiPreviewItem item,
                       : const Center(child: CircularProgressIndicator()),
                   errorBuilder: (_, __, ___) => EmojiStateView(
                       title: '图片读取失败',
-                      icon: Icons.broken_image_outlined,
+                      icon: AppIcons.imageOff,
                       action: TextButton(
                           onPressed: () async {
                             await (playing

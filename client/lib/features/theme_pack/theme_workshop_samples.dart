@@ -37,6 +37,7 @@ import 'theme_navigation_images.dart';
 import 'theme_presentation.dart';
 import 'theme_widget_palette.dart';
 import 'themed_wallpaper_layer.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 enum WorkshopSamplePage {
   home('首页'),
@@ -453,7 +454,7 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
                             shape: const CircleBorder(),
                             backgroundColor: tokens.primaryFill,
                             foregroundColor: tokens.onPrimaryFill,
-                            child: const Icon(Icons.add_rounded),
+                            child: const Icon(AppIcons.plus),
                           ),
                           ),
                         ),
@@ -569,30 +570,30 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
   ) {
     final (icon, title, subtitle, buttonLabel) = switch (widget.sampleState) {
       WorkshopSampleState.loading => (
-          Icons.hourglass_top_rounded,
+          AppIcons.hourglass,
           '正在加载${widget.page.label}内容…',
           '正在获取最新内容',
           null,
         ),
       WorkshopSampleState.empty => (
-          Icons.inbox_outlined,
+          AppIcons.inbox,
           '暂无${widget.page.label}数据',
           '这里还没有内容，稍后再来看看',
           '刷新看看',
         ),
       WorkshopSampleState.error => (
-          Icons.cloud_off_rounded,
+          AppIcons.offline,
           '网络连接失败',
           '无法读取当前页面内容，请检查网络后重试',
           '重试',
         ),
       WorkshopSampleState.permission => (
-          Icons.lock_outline_rounded,
+          AppIcons.lock,
           '请先完成教务认证',
           '完成认证后即可查看该页面',
           '前往授权',
         ),
-      WorkshopSampleState.normal => (Icons.check, '', '', null),
+      WorkshopSampleState.normal => (AppIcons.check, '', '', null),
     };
 
     return _wrapPreviewCard(
@@ -868,7 +869,7 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
                       colors: [Color(0xff496c83), Color(0xff7899ae)]),
                 ),
                 child: const CircleAvatar(
-                    child: Icon(Icons.person_outline_rounded)),
+                    child: Icon(AppIcons.me)),
               ),
               const SizedBox(height: 12),
               _buildMeCard(tokens, shape, compact: true),
@@ -1004,7 +1005,7 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
           CircleAvatar(
             radius: compact ? 18 : 24,
             backgroundColor: tokens.primaryContainer,
-            child: Icon(Icons.person, color: tokens.onPrimaryContainer),
+            child: Icon(AppIcons.me, color: tokens.onPrimaryContainer),
           ),
           const SizedBox(width: 10),
           Expanded(

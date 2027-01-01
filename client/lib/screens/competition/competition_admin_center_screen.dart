@@ -28,6 +28,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_theme_tokens.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 enum _AdminSelectionScope { none, page, allMatching }
 
@@ -283,7 +284,7 @@ class _CompetitionAdminCenterScreenState
                   ),
                 ),
               ),
-              icon: const Icon(Icons.fact_check_outlined),
+              icon: const Icon(AppIcons.task),
             ),
         ])],
       )),
@@ -323,12 +324,12 @@ class _CompetitionAdminCenterScreenState
               const SizedBox(height: 16),
               const Text('正在读取竞赛目录…'),
             ] else ...[
-              const Icon(Icons.cloud_off_outlined, size: 40),
+              const Icon(AppIcons.offline, size: 40),
               const SizedBox(height: 16),
               Text(_loadError!, textAlign: TextAlign.center),
               const SizedBox(height: 16),
               OutlinedButton.icon(onPressed: _load,
-                  icon: const Icon(Icons.refresh), label: const Text('重试')),
+                  icon: const Icon(AppIcons.refresh), label: const Text('重试')),
             ],
           ]),
         ),
@@ -497,7 +498,7 @@ class _CompetitionAdminCenterScreenState
         child: Row(
           children: [
             Icon(
-              Icons.search_rounded,
+              AppIcons.search,
               color: CompetitionUiTokens.subColor(isDark),
               size: 21,
             ),
@@ -543,7 +544,7 @@ class _CompetitionAdminCenterScreenState
                   _loadEvents();
                 },
                 icon: Icon(
-                  Icons.close_rounded,
+                  AppIcons.close,
                   size: 18,
                   color: CompetitionUiTokens.subColor(isDark),
                 ),
@@ -585,19 +586,19 @@ class _CompetitionAdminCenterScreenState
         child: _adminActionLayout([
           OutlinedButton.icon(
             onPressed: _openCatalogPackages,
-            icon: const Icon(Icons.inventory_2_outlined, size: 18),
+            icon: const Icon(AppIcons.box, size: 18),
             label: const Text('目录包'),
             style: outline,
           ),
           FilledButton.icon(
             onPressed: _load,
-            icon: const Icon(Icons.list_alt_rounded, size: 18),
+            icon: const Icon(AppIcons.list, size: 18),
             label: const Text('当前赛事'),
             style: primary,
           ),
           OutlinedButton.icon(
             onPressed: _openLegacyResolutions,
-            icon: const Icon(Icons.history_rounded, size: 18),
+            icon: const Icon(AppIcons.history, size: 18),
             label: const Text('历史归并'),
             style: outline,
           ),
@@ -614,13 +615,13 @@ class _CompetitionAdminCenterScreenState
       child: _adminActionLayout([
         FilledButton.icon(
           onPressed: _openAdminImport,
-          icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+          icon: const Icon(AppIcons.spark, size: 18),
           label: const Text('AI导入'),
           style: primary,
         ),
         OutlinedButton.icon(
           onPressed: _openAdminManualCreate,
-          icon: const Icon(Icons.add_rounded, size: 18),
+          icon: const Icon(AppIcons.plus, size: 18),
           label: const Text('新建'),
           style: outline,
         ),
@@ -639,7 +640,7 @@ class _CompetitionAdminCenterScreenState
             });
           },
           icon: Icon(
-            _selectionMode ? Icons.close_rounded : Icons.checklist_rounded,
+            _selectionMode ? AppIcons.close : AppIcons.task,
             size: 18,
           ),
           label: Text(_selectionMode ? '退出批量' : '批量管理'),
@@ -703,7 +704,7 @@ class _CompetitionAdminCenterScreenState
           Row(
             children: [
               _softButton(
-                icon: Icons.filter_list_rounded,
+                icon: AppIcons.filter,
                 label: _activeFilterCount > 0 ? '筛选 $_activeFilterCount' : '筛选',
                 isDark: isDark,
                 highlight: _activeFilterCount > 0,
@@ -847,7 +848,7 @@ class _CompetitionAdminCenterScreenState
                     _loadEvents();
                   }
                 : null,
-            icon: const Icon(Icons.chevron_left_rounded),
+            icon: const Icon(AppIcons.back),
             color: CompetitionUiTokens.titleColor(isDark),
           ),
           const SizedBox(width: 16),
@@ -867,7 +868,7 @@ class _CompetitionAdminCenterScreenState
                     _loadEvents();
                   }
                 : null,
-            icon: const Icon(Icons.chevron_right_rounded),
+            icon: const Icon(AppIcons.right),
             color: CompetitionUiTokens.titleColor(isDark),
           ),
         ],
@@ -1085,18 +1086,18 @@ class _CompetitionAdminCenterScreenState
   List<CompetitionBatchAction> _adminBatchActions() {
     return [
       const CompetitionBatchAction(
-          value: 'publish', label: '发布', icon: Icons.public),
+          value: 'publish', label: '发布', icon: AppIcons.globe),
       const CompetitionBatchAction(
-          value: 'archive', label: '归档', icon: Icons.inventory_2_outlined),
+          value: 'archive', label: '归档', icon: AppIcons.box),
       if (_adminStatusFilter == 'archived' || _adminStatusFilter == 'all')
         const CompetitionBatchAction(
             value: 'restore_to_draft',
             label: '恢复为草稿',
-            icon: Icons.restore_page_outlined),
+            icon: AppIcons.restore),
       const CompetitionBatchAction(
           value: 'delete',
           label: '删除',
-          icon: Icons.delete_outline_rounded,
+          icon: AppIcons.trash,
           danger: true),
     ];
   }

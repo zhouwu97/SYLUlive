@@ -12,6 +12,7 @@ import '../feedback/feedback_detail_screen.dart';
 import '../../widgets/app_card.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class AdminFeedbackScreen extends StatefulWidget {
   const AdminFeedbackScreen({super.key});
@@ -362,7 +363,7 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
                         ),
                       ),
                     ] else if (isWaiting) ...[
-                      const Icon(Icons.warning_amber_rounded,
+                      const Icon(AppIcons.warn,
                           size: 14, color: Color(0xFFEA580C)),
                       const SizedBox(width: 4),
                       const Text(
@@ -428,7 +429,7 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
 
                 Row(
                   children: [
-                    Icon(Icons.person_outline,
+                    Icon(AppIcons.me,
                         size: 14, color: colors.textSecondary),
                     const SizedBox(width: 4),
                     Text(
@@ -509,7 +510,7 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
         ),
         actions: [GlassCapsuleActions(children: [
           IconButton(
-            icon: Icon(_showSearch ? Icons.close : Icons.search),
+            icon: Icon(_showSearch ? AppIcons.close : AppIcons.search),
             onPressed: () {
               setState(() {
                 if (_showSearch) {

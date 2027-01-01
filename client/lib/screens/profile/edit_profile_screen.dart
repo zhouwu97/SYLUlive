@@ -24,6 +24,7 @@ import '../../widgets/settings/settings_tile.dart';
 import '../competition/competition_award_screen.dart';
 import 'avatar_options.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 编辑资料：头像、昵称、性别、主页背景图和竞赛经历。
 class EditProfileScreen extends StatefulWidget {
@@ -406,7 +407,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   child: const Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.add_photo_alternate_rounded,
+                      Icon(AppIcons.imageAdd,
                           size: 20, color: Colors.white),
                       SizedBox(width: 6),
                       Text(

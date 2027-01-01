@@ -4,6 +4,7 @@ import '../../theme/app_theme_tokens.dart';
 import 'agent_surface.dart';
 import 'trace_diagram.dart';
 import 'trace_lesson.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 推演仅使用这条回答提供的有限状态，选项和进度均留在当前组件。
 class TraceView extends StatefulWidget {
@@ -99,7 +100,7 @@ class _TraceViewState extends State<TraceView> {
                       key: const ValueKey('trace-restart'),
                       tooltip: '从头推演',
                       onPressed: () => _show(player.restart),
-                      icon: Icon(Icons.replay_rounded,
+                      icon: Icon(AppIcons.restore,
                           color: t.textPrimary, size: 21)),
               ])),
           LinearProgressIndicator(

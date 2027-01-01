@@ -12,6 +12,7 @@ import 'cat_api.dart';
 import 'cat_layout.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import 'package:shenliyuan/theme/app_haptics.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CatBallots extends StatefulWidget {
   const CatBallots({
@@ -211,13 +212,13 @@ class _CatBallotsState extends State<CatBallots> {
   @override
   Widget build(BuildContext context) {
     if (!_account.active) {
-      return const CatStateView(title: '登录状态已变化', icon: Icons.lock_outline);
+      return const CatStateView(title: '登录状态已变化', icon: AppIcons.lock);
     }
     if (_loading) return const Center(child: CircularProgressIndicator());
     if (_error != null) {
       return CatStateView(
           title: _error!,
-          icon: Icons.cloud_off_outlined,
+          icon: AppIcons.offline,
           action: '重试',
           onAction: _load);
     }
@@ -225,7 +226,7 @@ class _CatBallotsState extends State<CatBallots> {
     if (current == null) {
       return CatStateView(
           title: '暂时没有待辨认照片',
-          icon: Icons.pets_rounded,
+          icon: AppIcons.paw,
           action: '刷新',
           onAction: _load);
     }
@@ -265,14 +266,14 @@ class _CatBallotsState extends State<CatBallots> {
                   runSpacing: 6,
                   children: [
                     Chip(
-                      avatar: const Icon(Icons.schedule_rounded, size: 17),
+                      avatar: const Icon(AppIcons.clock, size: 17),
                       label: Text(closed
                           ? '投票已截止'
                           : '${catTime(current.deadline, clock: true)} 截止'),
                     ),
                     if (current.isOwn)
                       const Chip(
-                        avatar: Icon(Icons.info_outline, size: 17),
+                        avatar: Icon(AppIcons.info, size: 17),
                         label: Text('本人投稿不可自投'),
                       ),
                   ],
@@ -292,7 +293,7 @@ class _CatBallotsState extends State<CatBallots> {
                                 _photo =
                                     _account.ballotPhoto(current.id, _cancel);
                               }),
-                              icon: const Icon(Icons.refresh),
+                              icon: const Icon(AppIcons.refresh),
                               label: const Text('重试加载'),
                             );
                           }
@@ -381,7 +382,7 @@ class _CatBallotsState extends State<CatBallots> {
                     child: TextButton.icon(
                       onPressed:
                           _voting ? null : () => _pickCatalogCat(current),
-                      icon: const Icon(Icons.search_rounded, size: 18),
+                      icon: const Icon(AppIcons.search, size: 18),
                       label: const Text('都不是？从图鉴选其他猫'),
                     ),
                   ),
@@ -528,7 +529,7 @@ class _CatalogCatPickerDialogState extends State<_CatalogCatPickerDialog> {
               onSubmitted: (_) => _load(),
               decoration: const InputDecoration(
                 hintText: '搜索名称、别名、花色、片区或编号',
-                prefixIcon: Icon(Icons.search_rounded),
+                prefixIcon: Icon(AppIcons.search),
                 isDense: true,
               ),
             ),
@@ -752,7 +753,7 @@ class _CatReceiptsState extends State<CatReceipts> {
   Widget build(BuildContext context) => CatScaffold(
         title: '我的投稿',
         body: !_account.active
-            ? const CatStateView(title: '登录状态已变化', icon: Icons.lock_outline)
+            ? const CatStateView(title: '登录状态已变化', icon: AppIcons.lock)
             : Column(
                 children: [
                   Padding(
@@ -812,11 +813,11 @@ class _CatReceiptsState extends State<CatReceipts> {
       if (_error != null) {
         return CatStateView(
             title: _error!,
-            icon: Icons.cloud_off_outlined,
+            icon: AppIcons.offline,
             action: '重试',
             onAction: _load);
       }
-      return const CatStateView(title: '暂无投稿记录', icon: Icons.article_outlined);
+      return const CatStateView(title: '暂无投稿记录', icon: AppIcons.file);
     }
     return AppRefreshIndicator(
       onRefresh: _load,
@@ -844,13 +845,13 @@ class _CatReceiptsState extends State<CatReceipts> {
       if (_error != null) {
         return CatStateView(
             title: _error!,
-            icon: Icons.cloud_off_outlined,
+            icon: AppIcons.offline,
             action: '重试',
             onAction: _load);
       }
       return const CatStateView(
         title: '暂无资料建议',
-        icon: Icons.edit_note_rounded,
+        icon: AppIcons.edit,
         description: '在猫咪档案页点「提供名字 / 补充资料」即可提交审核。',
       );
     }
@@ -958,7 +959,7 @@ class _CatReceiptsState extends State<CatReceipts> {
                   color: AppThemeTokens.of(context).surfaceMuted,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(Icons.pets_rounded, size: 20),
+                child: const Icon(AppIcons.paw, size: 20),
               ),
       ),
     );
@@ -967,11 +968,11 @@ class _CatReceiptsState extends State<CatReceipts> {
   Widget _receipt(CatReceipt item) {
     final tokens = AppThemeTokens.of(context);
     final (title, icon) = switch (item.status) {
-      'review' => ('待审核', Icons.hourglass_top_rounded),
-      'rejected' => ('未通过', Icons.info_outline),
-      'pending' => ('待辨认', Icons.schedule_rounded),
-      'confirmed' => ('已归档', Icons.check_rounded),
-      _ => ('未归档', Icons.info_outline),
+      'review' => ('待审核', AppIcons.hourglass),
+      'rejected' => ('未通过', AppIcons.info),
+      'pending' => ('待辨认', AppIcons.clock),
+      'confirmed' => ('已归档', AppIcons.check),
+      _ => ('未归档', AppIcons.info),
     };
     final onlyRecord = item.status == 'rejected' || item.status == 'unresolved';
     final deadline = item.deadline;

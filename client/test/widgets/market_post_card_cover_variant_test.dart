@@ -6,6 +6,7 @@ import 'package:shenliyuan/models/post.dart';
 import 'package:shenliyuan/models/user.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/widgets/market_post_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class _FakeAuthProvider extends Fake
     with ChangeNotifier
@@ -109,6 +110,6 @@ void main() {
     );
 
     expect(find.byType(CachedNetworkImage), findsNothing);
-    expect(find.byIcon(Icons.image_outlined), findsOneWidget);
+    expect(find.byIcon(AppIcons.image), findsOneWidget);
   });
 }

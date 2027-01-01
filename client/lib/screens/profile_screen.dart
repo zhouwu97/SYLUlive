@@ -57,6 +57,7 @@ import 'social_list_screen.dart';
 import 'browsing_history_screen.dart';
 import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
 import '../widgets/app_art_icon.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class ProfileScreen extends StatefulWidget {
   final bool isActive;
@@ -415,7 +416,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.wifi_off, size: 12, color: AppThemeTokens.of(context).warning),
+              Icon(AppIcons.wifiOff, size: 12, color: AppThemeTokens.of(context).warning),
               const SizedBox(width: 4),
               Flexible(
                 child: Text(
@@ -475,7 +476,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             if (hasSession && editable) ...[
               const SizedBox(width: 6),
               Icon(
-                Icons.edit,
+                AppIcons.edit,
                 size: 16,
                 color: tokens.textSecondary,
               ),
@@ -534,7 +535,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     if (hasSession)
                       Padding(
                         padding: const EdgeInsets.only(left: 8),
-                        child: Icon(Icons.chevron_right_rounded,
+                        child: Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
                       ),
@@ -627,7 +628,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               Padding(
                                 padding: const EdgeInsets.only(right: 8),
                                 child: Icon(
-                                  Icons.arrow_back_ios_new,
+                                  AppIcons.back,
                                   size: 13,
                                   color: tokens.textSecondary,
                                 ),
@@ -655,7 +656,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             if (hasSession)
                               Padding(
                                 padding: const EdgeInsets.only(left: 8),
-                                child: Icon(Icons.chevron_right_rounded,
+                                child: Icon(AppIcons.right,
                     size: 18,
                     color: AppThemeTokens.of(context).chevron),
                               ),
@@ -715,7 +716,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 if (hasSession)
                   Padding(
                     padding: const EdgeInsets.only(left: 6),
-                    child: Icon(Icons.chevron_right_rounded,
+                    child: Icon(AppIcons.right,
                     size: 18,
                     color: AppThemeTokens.of(context).chevron),
                   ),
@@ -772,7 +773,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           child: GlassCapsule(
             child: GlassCapsuleButton(
               tooltip: '打开设置',
-              icon: const Icon(Icons.settings_rounded, size: 22),
+              icon: const Icon(AppIcons.gear, size: 22),
               onPressed: _openSettings,
             ),
           ),
@@ -1207,7 +1208,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     style: TextStyle(
                         fontSize: 12, color: colors.onSurfaceVariant)),
                 trailing: selected
-                    ? Icon(Icons.check_rounded,
+                    ? Icon(AppIcons.check,
                         color: AppThemeTokens.of(context).primary, size: 20)
                     : null,
                 onTap: () async {
@@ -1270,19 +1271,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       StartupDestinationMode.home,
                       '首页',
                       '每次启动进入校园首页',
-                      Icons.home_rounded,
+                      AppIcons.homeFill,
                     ),
                     buildOption(
                       StartupDestinationMode.timetable,
                       '课表',
                       '每次启动直接进入当前课表',
-                      Icons.calendar_today,
+                      AppIcons.cal,
                     ),
                     buildOption(
                       StartupDestinationMode.lastPage,
                       '上次退出页面',
                       '重新打开 App 时恢复退出前所在页面',
-                      Icons.restore,
+                      AppIcons.restore,
                     ),
                     const SizedBox(height: 8),
                   ],
@@ -1373,7 +1374,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               ...list.map(
                 (inv) => ListTile(
-                  leading: const Icon(Icons.person_add, color: Colors.blue),
+                  leading: const Icon(AppIcons.userAdd, color: Colors.blue),
                   title: Text('${inv['inviter']?['nickname'] ?? ''} 邀请你成为管理员'),
                   subtitle: Text(
                     '理由：${inv['reason'] ?? '未填写'}\n${(inv['inviter']?['role'] == 'super_admin') ? '同意后将直接成为管理员' : '同意后会进入管理员待办，满 3 票后生效'}',
@@ -1383,7 +1384,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     children: [
                       IconButton(
                         icon: Icon(
-                          Icons.check_circle,
+                          AppIcons.okFill,
                           color: AppThemeTokens.of(context).success,
                         ),
                         onPressed: () async {
@@ -1413,7 +1414,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         },
                       ),
                       IconButton(
-                        icon: Icon(Icons.cancel, color: AppThemeTokens.of(context).error),
+                        icon: Icon(AppIcons.closeCircle, color: AppThemeTokens.of(context).error),
                         onPressed: () async {
                           await auth.dio.post(
                             '/user/invitations/${inv['id']}/reject',

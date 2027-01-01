@@ -33,6 +33,7 @@ import '../providers/theme_provider.dart';
 import '../widgets/motion/segment_switch.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class ErkeScoreScreen extends StatefulWidget {
   const ErkeScoreScreen(
@@ -641,7 +642,7 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
             ),
             child: Row(
               children: [
-                const Icon(Icons.info_outline,
+                const Icon(AppIcons.info,
                     color: Color(0xFF2A6FEB), size: 20),
                 const SizedBox(width: 12),
                 Expanded(
@@ -691,13 +692,13 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
                     style: const TextStyle(fontSize: 14),
                     decoration: InputDecoration(
                       hintText: '输入统一身份认证密码',
-                      prefixIcon: const Icon(Icons.lock_outline, size: 18),
+                      prefixIcon: const Icon(AppIcons.lock, size: 18),
                       suffixIcon: IconButton(
                         tooltip: _obscureCas ? '显示统一认证密码' : '隐藏统一认证密码',
                         icon: Icon(
                             _obscureCas
-                                ? Icons.visibility_off
-                                : Icons.visibility,
+                                ? AppIcons.eyeOff
+                                : AppIcons.eye,
                             size: 18),
                         onPressed: () =>
                             setState(() => _obscureCas = !_obscureCas),
@@ -730,13 +731,13 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
                     style: const TextStyle(fontSize: 14),
                     decoration: InputDecoration(
                       hintText: '输入二课平台登录密码',
-                      prefixIcon: const Icon(Icons.vpn_key_outlined, size: 18),
+                      prefixIcon: const Icon(AppIcons.key, size: 18),
                       suffixIcon: IconButton(
                         tooltip: _obscureErke ? '显示二课密码' : '隐藏二课密码',
                         icon: Icon(
                             _obscureErke
-                                ? Icons.visibility_off
-                                : Icons.visibility,
+                                ? AppIcons.eyeOff
+                                : AppIcons.eye,
                             size: 18),
                         onPressed: () =>
                             setState(() => _obscureErke = !_obscureErke),
@@ -1143,7 +1144,7 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
       ),
       child: Row(
         children: [
-          Icon(Icons.info_outline, size: 16, color: color),
+          Icon(AppIcons.info, size: 16, color: color),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -1226,7 +1227,7 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
               child: DropdownButton<String>(
                 value: yr.availableYears.contains(yr.year) ? yr.year : null,
                 isExpanded: true,
-                icon: const Icon(Icons.chevron_right_rounded, size: 18),
+                icon: const Icon(AppIcons.right, size: 18),
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
@@ -1508,7 +1509,7 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
                         ),
                       ),
                       const SizedBox(width: 4),
-                      Icon(Icons.filter_list, size: 16, color: _accent(isDark)),
+                      Icon(AppIcons.filter, size: 16, color: _accent(isDark)),
                     ],
                   ),
                 ),
@@ -1556,7 +1557,7 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
               ListTile(
                 title: const Text('全部'),
                 trailing: _filterCategory == null
-                    ? Icon(Icons.check,
+                    ? Icon(AppIcons.check,
                         color: Theme.of(context).colorScheme.primary)
                     : null,
                 onTap: () {
@@ -1567,7 +1568,7 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
               ...categories.map((c) => ListTile(
                     title: Text(c),
                     trailing: _filterCategory == c
-                        ? Icon(Icons.check,
+                        ? Icon(AppIcons.check,
                             color: Theme.of(context).colorScheme.primary)
                         : null,
                     onTap: () {
@@ -1691,7 +1692,7 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              Icons.cloud_download_outlined,
+              AppIcons.download,
               size: 48,
               color: _mutedText(isDark),
             ),

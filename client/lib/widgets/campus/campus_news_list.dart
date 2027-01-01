@@ -4,6 +4,7 @@ import '../../models/campus_article.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 校园首页的资讯列表，每条一行标题加来源和日期。
 class CampusNewsList extends StatelessWidget {
@@ -90,7 +91,7 @@ class CampusNewsRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 6),
-            Icon(Icons.chevron_right_rounded,
+            Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
           ],

@@ -10,6 +10,7 @@ import '../providers/water_section_provider.dart';
 import '../config/api_constants.dart';
 import '../widgets/app_card.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class AdminWaterIconReviewScreen extends StatefulWidget {
   const AdminWaterIconReviewScreen({super.key});
@@ -136,7 +137,7 @@ class _AdminWaterIconReviewScreenState
               PopupMenuItem(value: 'rejected', child: Text('已拒绝')),
               PopupMenuItem(value: 'cancelled', child: Text('已撤回')),
             ],
-            icon: const Icon(Icons.filter_list),
+            icon: const Icon(AppIcons.filter),
           ),
         ],
       )),
@@ -194,7 +195,7 @@ class _AdminWaterIconReviewScreenState
                                     _buildAvatar(review.oldAvatarUrl),
                                   ],
                                 ),
-                                const Icon(Icons.arrow_forward,
+                                const Icon(AppIcons.arrowRight,
                                     color: Colors.grey),
                                 Column(
                                   children: [
@@ -260,7 +261,7 @@ class _AdminWaterIconReviewScreenState
           color: Colors.grey[200],
           shape: BoxShape.circle,
         ),
-        child: const Icon(Icons.image_not_supported, color: Colors.grey),
+        child: const Icon(AppIcons.imageOff, color: Colors.grey),
       );
     }
     return Container(

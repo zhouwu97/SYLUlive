@@ -21,6 +21,7 @@ import 'emoji/app_emoji_panel.dart';
 import 'emoji/favorite_image_composer_preview.dart';
 import 'emoji/local_image_composer_preview.dart';
 import 'emoji/sticker_composer_preview.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 typedef PostReplySubmitCallback = Future<bool> Function(PostReplyDraft draft);
 typedef PostReplyImagePicker = Future<XFile?> Function();
@@ -182,7 +183,7 @@ class _PostReplyComposerState extends State<PostReplyComposer>
                           const BoxConstraints(minWidth: 44, minHeight: 44),
                       onPressed:
                           widget.sending ? null : controller.clearReplyTarget,
-                      icon: const Icon(Icons.close, size: 18),
+                      icon: const Icon(AppIcons.close, size: 18),
                     ),
                 ],
               ),
@@ -237,7 +238,7 @@ class _PostReplyComposerState extends State<PostReplyComposer>
             readOnly: widget.sending || !widget.enabled,
             sending: widget.sending,
             capsule: true,
-            leadingIcon: Icons.image_outlined,
+            leadingIcon: AppIcons.image,
             inputFillColor:
                 colors.textPrimary.withValues(alpha: colors.isDark ? .09 : .05),
             inputTextColor:

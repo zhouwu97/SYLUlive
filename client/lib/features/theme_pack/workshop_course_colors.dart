@@ -100,7 +100,7 @@ extension _CourseEditor on _ThemeWorkshopScreenState {
 
     return [
       _settingRow(
-        leading: _rowIcon(Icons.auto_awesome_outlined),
+        leading: _rowIcon(AppIcons.spark),
         title: '从种子色生成',
         subtitle: '按主题色生成 6 种课程色，配白色课程文字',
         trailing: _rowValue('生成'),
@@ -112,7 +112,7 @@ extension _CourseEditor on _ThemeWorkshopScreenState {
         },
       ),
       _settingRow(
-        leading: _rowIcon(Icons.restart_alt_rounded),
+        leading: _rowIcon(AppIcons.restore),
         title: '恢复原版课程色',
         subtitle: '蓝、绿、紫、红、橙五色',
         trailing: _rowValue('恢复'),
@@ -155,7 +155,7 @@ extension _CourseEditor on _ThemeWorkshopScreenState {
                       swatch: SizedBox(
                         width: 40,
                         height: 40,
-                        child: Icon(Icons.add_rounded,
+                        child: Icon(AppIcons.plus,
                             color: appTokens.textPrimary),
                       ),
                       label: '新增',

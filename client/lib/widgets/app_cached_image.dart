@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
 import '../utils/post_image_cache.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 公开网络图片的统一入口：持久化缓存、占位和错误状态。
 ///
@@ -134,14 +135,14 @@ class AppCachedImage extends StatelessWidget {
   Widget _defaultPlaceholder(BuildContext context) {
     return const ColoredBox(
       color: Color(0x0F000000),
-      child: Center(child: Icon(Icons.image_not_supported_outlined)),
+      child: Center(child: Icon(AppIcons.imageOff)),
     );
   }
 
   Widget _defaultError(BuildContext context) {
     return const ColoredBox(
       color: Color(0x14000000),
-      child: Center(child: Icon(Icons.broken_image_outlined)),
+      child: Center(child: Icon(AppIcons.imageOff)),
     );
   }
 }

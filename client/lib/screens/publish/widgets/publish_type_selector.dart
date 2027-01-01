@@ -2,6 +2,7 @@ import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 集市发布类型选择器。
 class PublishTypeSelector extends StatelessWidget {
@@ -141,7 +142,7 @@ class PublishTypeSelector extends StatelessWidget {
               ),
               const SizedBox(width: 4),
               Icon(
-                Icons.unfold_more_rounded,
+                AppIcons.unfold,
                 size: 18,
                 color: colorScheme.onSurfaceVariant,
               ),

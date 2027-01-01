@@ -19,6 +19,7 @@ import '../domain/emoji_pack_manifest.dart';
 import 'emoji_ui.dart';
 import 'official_emoji_previews.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 ImageProvider _catalogThumbnail(EmojiPackCatalogRepository catalog,
     EmojiCatalogEntry entry, EmojiManifestAsset asset) {
@@ -286,7 +287,7 @@ class _EmojiDownloadScreenState extends State<EmojiDownloadScreen> {
             child: EmojiStateView(
           title: '当前连接不支持表情商城',
           detail: '下载需要 HTTPS 连接，返回表情管理仍可使用已有表情或导入本机图片。',
-          icon: Icons.cloud_off_outlined,
+          icon: AppIcons.offline,
         )),
       );
     }
@@ -499,7 +500,7 @@ class _EmojiDownloadScreenState extends State<EmojiDownloadScreen> {
                                         semanticLabel:
                                             '${entry.name}，预览第 ${index + 1} 张',
                                         errorBuilder: (_, __, ___) => Icon(
-                                            Icons.broken_image_outlined,
+                                            AppIcons.imageOff,
                                             color: tokens.textSecondary))),
                           ),
                         )),
@@ -523,7 +524,7 @@ class _EmojiDownloadScreenState extends State<EmojiDownloadScreen> {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                                 fontSize: 12.5, color: tokens.textSecondary))),
-                    Icon(Icons.chevron_right_rounded,
+                    Icon(AppIcons.right,
                         size: 18, color: tokens.chevron),
                   ]),
                 )),
@@ -709,7 +710,7 @@ class _EmojiPackPreviewScreenState extends State<EmojiPackPreviewScreen> {
                     EmojiStateView(
                         title: '预览加载失败',
                         detail: '请检查网络后重试。',
-                        icon: Icons.cloud_off_outlined,
+                        icon: AppIcons.offline,
                         action: OutlinedButton(
                             onPressed: _loadManifest, child: const Text('重试')))
                   else if (_manifest == null)

@@ -12,6 +12,7 @@ import '../../theme/app_spacing.dart';
 import '../../utils/image_decode_size.dart';
 import '../../utils/post_image_cache.dart';
 import '../../utils/campus_article_image.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 清洗后校园资讯 HTML 的轻量原生渲染器。
 ///
@@ -791,7 +792,7 @@ class _CampusArticleNetworkImageState
       height: 96,
       color: AppThemeTokens.of(context).surfaceMuted,
       alignment: Alignment.center,
-      child: const Icon(Icons.broken_image_outlined),
+      child: const Icon(AppIcons.imageOff),
     );
   }
 }

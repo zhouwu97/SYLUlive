@@ -6,6 +6,7 @@ import '../../utils/canteen_review_date.dart';
 import '../app_popup_menu.dart';
 import 'canteen_theme.dart';
 import 'dish_review_report.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 菜品页的一条同学评价：头像、昵称与时间、评价正文、菜品三维分。
 ///
@@ -79,7 +80,7 @@ class DishReviewTile extends StatelessWidget {
                   tooltip: '举报评价',
                   padding: EdgeInsets.zero,
                   icon: Icon(
-                    Icons.more_horiz_rounded,
+                    AppIcons.more,
                     size: 20,
                     color: CanteenTheme.textSecondaryColor(isDark),
                   ),

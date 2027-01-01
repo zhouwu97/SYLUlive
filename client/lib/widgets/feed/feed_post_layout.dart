@@ -10,6 +10,7 @@ import '../app_card.dart';
 import '../cached_avatar.dart';
 import '../post_content_link_text.dart';
 import '../motion/like_button.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 外层已经铺好同色的实色底，里面的帖子不再各画一层，页头图的渐隐才能露出来。
 class FeedSharedSurface extends InheritedWidget {
@@ -317,7 +318,7 @@ class FeedPostActions extends StatelessWidget {
         children: [
           _slot(_action(
             key: const ValueKey('post-card-comment'),
-            icon: Icons.chat_bubble_outline_rounded,
+            icon: AppIcons.comment,
             semantics: '评论',
             label: replyCount > 0 ? '$replyCount' : null,
             color: color,
@@ -335,7 +336,7 @@ class FeedPostActions extends StatelessWidget {
           )),
           if (viewCount != null)
             _slot(_action(
-              icon: Icons.bar_chart_rounded,
+              icon: AppIcons.views,
               semantics: '浏览',
               label: '$viewCount',
               color: color,
@@ -345,7 +346,7 @@ class FeedPostActions extends StatelessWidget {
             offset: Offset(large ? 12 : 0, 0),
             child: _action(
               key: const ValueKey('post-card-share'),
-              icon: Icons.ios_share_rounded,
+              icon: AppIcons.share,
               semantics: '分享帖子',
               color: color,
               onTap: onShare,

@@ -15,6 +15,7 @@ import '../theme/app_colors.dart';
 import '../widgets/app_card.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class AdminReportsScreen extends StatefulWidget {
   const AdminReportsScreen({super.key});
@@ -262,7 +263,7 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
         padding: const EdgeInsets.all(12),
         children: [
           if (pending.isNotEmpty) ...[
-            _buildSectionHeader('待处理 (${pending.length})', Icons.warning_amber,
+            _buildSectionHeader('待处理 (${pending.length})', AppIcons.warn,
                 Colors.orange, isDark),
             ...pending.map((r) => _buildReportCard(r, isDark)),
           ],
@@ -273,7 +274,7 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
           if (handled.isNotEmpty) ...[
             const SizedBox(height: 16),
             _buildSectionHeader(
-                '已处理 (${handled.length})', Icons.history, Colors.grey, isDark),
+                '已处理 (${handled.length})', AppIcons.history, Colors.grey, isDark),
             ...handled.map((r) => _buildHandledReportCard(r, isDark)),
           ],
         ],
@@ -338,7 +339,7 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                       ),
                       if (canOpenTarget) ...[
                         const SizedBox(width: 4),
-                        Icon(Icons.chevron_right_rounded,
+                        Icon(AppIcons.right,
                     size: 18,
                     color: AppThemeTokens.of(context).chevron),
                       ],
@@ -379,14 +380,14 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                       }
                     } catch (_) {}
                   },
-                  icon: const Icon(Icons.close, size: 16, color: Colors.grey),
+                  icon: const Icon(AppIcons.close, size: 16, color: Colors.grey),
                   label: const Text('忽略',
                       style: TextStyle(color: Colors.grey, fontSize: 13)),
                 ),
                 const SizedBox(width: 8),
                 ElevatedButton.icon(
                   onPressed: () => _handleReport(report),
-                  icon: const Icon(Icons.delete_outline,
+                  icon: const Icon(AppIcons.trash,
                       size: 16, color: Colors.white),
                   label: const Text('处理',
                       style: TextStyle(color: Colors.white, fontSize: 13)),
@@ -427,7 +428,7 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
               Row(
                 children: [
                   Icon(
-                    isHandled ? Icons.check_circle : Icons.remove_circle,
+                    isHandled ? AppIcons.okFill : AppIcons.minusCircle,
                     size: 14,
                     color: isHandled ? Colors.green : Colors.grey,
                   ),
@@ -466,7 +467,7 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                   _buildTargetBadge(targetType, report['target_id'], isDark),
                   if (canOpenTarget) ...[
                     const SizedBox(width: 2),
-                    Icon(Icons.chevron_right_rounded,
+                    Icon(AppIcons.right,
                     size: 18,
                     color: AppThemeTokens.of(context).chevron),
                   ],

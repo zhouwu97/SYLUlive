@@ -6,6 +6,7 @@ import '../../../services/publish_session_scope.dart';
 import '../../../widgets/security_session_guard.dart';
 import '../data/emoji_submission_repository.dart';
 import 'emoji_ui.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 页面只能使用打开时的账号会话；切号、重新登录或管理员撤权后不重新认领旧数据。
 abstract class EmojiSessionState<T extends StatefulWidget> extends State<T> {
@@ -65,7 +66,7 @@ abstract class EmojiSessionState<T extends StatefulWidget> extends State<T> {
   }
 
   Widget get permissionState => EmojiStateView(
-      icon: Icons.lock_outline,
+      icon: AppIcons.lock,
       title: invalidated
           ? '账号或权限已变化，请返回重新打开'
           : requireAdmin

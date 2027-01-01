@@ -259,7 +259,7 @@ class _DuplicatesTabState extends State<_DuplicatesTab>
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.info_outline,
+                    const Icon(AppIcons.info,
                         size: 16, color: Colors.amber),
                     const SizedBox(width: 8),
                     Expanded(
@@ -297,7 +297,7 @@ class _DuplicatesTabState extends State<_DuplicatesTab>
                         initialKeeperId: group.suggestedKeeperId,
                       );
                     },
-                    icon: const Icon(Icons.merge_type_rounded, size: 16),
+                    icon: const Icon(AppIcons.merge, size: 16),
                     label: const Text('处理合并'),
                   ),
                 ],

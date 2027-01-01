@@ -5,6 +5,7 @@ import '../theme/app_motion.dart';
 import '../theme/app_theme_style.dart';
 import '../theme/app_theme_tokens.dart';
 import 'motion/pressable_scale.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 首页和集市右下角的发布按钮，往下看时收起。
 class PublishFab extends StatelessWidget {
@@ -65,7 +66,7 @@ class PublishFab extends StatelessWidget {
             elevation: 2,
             shape: const CircleBorder(),
             child:
-                Icon(Icons.add_rounded, color: tokens.onPrimaryFill, size: 28),
+                Icon(AppIcons.plus, color: tokens.onPrimaryFill, size: 28),
           ),
           ),
         ),

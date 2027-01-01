@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_theme_tokens.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 学分要求模块的状态。只有需要处理的「待补足」带底色：
 /// - completed   → 绿勾加「已满足」
@@ -38,7 +39,7 @@ class AcademicRequirementState extends StatelessWidget {
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.check_rounded, size: 15, color: tokens.success),
+          Icon(AppIcons.check, size: 15, color: tokens.success),
           const SizedBox(width: 3),
           _text(tokens.success),
         ],

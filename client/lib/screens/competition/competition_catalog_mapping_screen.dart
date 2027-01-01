@@ -9,6 +9,7 @@ import '../../utils/app_feedback.dart';
 import '../../widgets/competition/competition_ui_tokens.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CompetitionCatalogMappingScreen extends StatefulWidget {
   const CompetitionCatalogMappingScreen({
@@ -87,7 +88,7 @@ class _CompetitionCatalogMappingScreenState
             IconButton(
               tooltip: '继承活动包映射',
               onPressed: _inherit,
-              icon: const Icon(Icons.move_down_rounded),
+              icon: const Icon(AppIcons.arrowDown),
             ),
         ])],
       )),
@@ -133,12 +134,12 @@ class _CompetitionCatalogMappingScreenState
 
   Widget _statusIcon(String status) {
     if (status == 'confirmed') {
-      return const Icon(Icons.check_circle_rounded, color: Colors.green);
+      return const Icon(AppIcons.okFill, color: Colors.green);
     }
     if (status == 'conflict') {
-      return const Icon(Icons.error_outline_rounded, color: Colors.red);
+      return const Icon(AppIcons.warn, color: Colors.red);
     }
-    return const Icon(Icons.help_outline_rounded);
+    return const Icon(AppIcons.help);
   }
 
   Future<void> _inherit() async {

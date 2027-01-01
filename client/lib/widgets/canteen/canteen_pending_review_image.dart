@@ -9,6 +9,7 @@ import '../../theme/app_colors.dart';
 import '../../utils/canteen_pending_image_cache.dart';
 import '../app_cached_image.dart';
 import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 管理员审核食堂门面图专用的私有图片加载组件。
 ///
@@ -173,7 +174,7 @@ class _CanteenPendingReviewImageState extends State<CanteenPendingReviewImage> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
-                    Icons.fullscreen_rounded,
+                    AppIcons.expand,
                     color: Colors.white,
                     size: 14,
                   ),
@@ -225,7 +226,7 @@ class _CanteenPendingReviewImageState extends State<CanteenPendingReviewImage> {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
-            Icons.storefront_outlined,
+            AppIcons.market,
             size: 36,
             color: isDark ? Colors.white38 : const Color(0xFF9AA6A0),
           ),
@@ -261,7 +262,7 @@ class _CanteenPendingReviewImageState extends State<CanteenPendingReviewImage> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
-              Icons.broken_image_outlined,
+              AppIcons.imageOff,
               size: 32,
               color: isDark ? const Color(0xFFE57373) : const Color(0xFFD32F2F),
             ),
@@ -298,7 +299,7 @@ class _CanteenPendingReviewImageState extends State<CanteenPendingReviewImage> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      Icons.refresh_rounded,
+                      AppIcons.refresh,
                       size: 14,
                       color: isDark ? Colors.white70 : const Color(0xFF555555),
                     ),

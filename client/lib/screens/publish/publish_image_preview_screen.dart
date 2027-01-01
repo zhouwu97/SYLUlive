@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../config/api_constants.dart';
 import '../../models/post.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class PublishImagePreviewScreen extends StatefulWidget {
   final List<PostImage> existingImages;
@@ -52,7 +53,7 @@ class _PublishImagePreviewScreenState extends State<PublishImagePreviewScreen> {
         fit: BoxFit.contain,
         placeholder: (_, __) =>
             const Center(child: CircularProgressIndicator()),
-        errorWidget: (_, __, ___) => const Icon(Icons.broken_image_rounded,
+        errorWidget: (_, __, ___) => const Icon(AppIcons.imageOff,
             color: Colors.white, size: 48),
       );
     }
@@ -62,7 +63,7 @@ class _PublishImagePreviewScreenState extends State<PublishImagePreviewScreen> {
       File(file.path),
       fit: BoxFit.contain,
       errorBuilder: (_, __, ___) =>
-          const Icon(Icons.broken_image_rounded, color: Colors.white, size: 48),
+          const Icon(AppIcons.imageOff, color: Colors.white, size: 48),
     );
   }
 

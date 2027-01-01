@@ -11,6 +11,7 @@ import '../widgets/canteen/canteen_empty_state.dart';
 import '../widgets/canteen/canteen_theme.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 管理员菜品管理：改名、隐藏/恢复、合并重复菜品。
 ///
@@ -111,7 +112,7 @@ class _AdminCanteenDishesScreenState extends State<AdminCanteenDishesScreen> {
               onChanged: (value) => setState(() => _query = value.trim()),
               decoration: InputDecoration(
                 hintText: '搜索菜名',
-                prefixIcon: const Icon(Icons.search_rounded),
+                prefixIcon: const Icon(AppIcons.search),
                 isDense: true,
                 filled: true,
                 fillColor: CanteenTheme.surfaceMutedBg(isDark),
@@ -148,7 +149,7 @@ class _AdminCanteenDishesScreenState extends State<AdminCanteenDishesScreen> {
         .toList(growable: false);
     if (visible.isEmpty) {
       return CanteenEmptyState(
-        icon: Icons.restaurant_menu_rounded,
+        icon: AppIcons.bowl,
         title: dishes.isEmpty ? '这家店还没有菜品' : '没有找到「$_query」',
         subtitle: dishes.isEmpty ? '同学在评价里关联菜品后会出现在这里' : null,
       );
@@ -260,7 +261,7 @@ class _AdminCanteenDishesScreenState extends State<AdminCanteenDishesScreen> {
           AppPopupMenuButton<_DishAction>(
             tooltip: '管理「${dish.name}」',
             icon: Icon(
-              Icons.more_horiz_rounded,
+              AppIcons.more,
               color: CanteenTheme.textSecondaryColor(isDark),
             ),
             onSelected: (action) => _run(action, dish),

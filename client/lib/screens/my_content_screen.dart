@@ -30,6 +30,7 @@ import 'my_canteen_reviews_screen.dart';
 import 'my_canteen_contributions_screen.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import 'package:shenliyuan/widgets/motion/collapse_removal.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 我的内容管理页面
 /// 查看并管理自己的帖子、集市物品、学科评价与食堂评价。
@@ -481,7 +482,7 @@ class _MyContentScreenState extends State<MyContentScreen>
         elevation: 0,
         leading: _isSelectionMode
             ? IconButton(
-                icon: const Icon(Icons.close),
+                icon: const Icon(AppIcons.close),
                 onPressed: _toggleSelectionMode,
               )
             : const BackButton(),
@@ -494,12 +495,12 @@ class _MyContentScreenState extends State<MyContentScreen>
               authProvider.isLoggedIn)
             IconButton(
                 tooltip: '我的食堂贡献',
-                icon: const Icon(Icons.inventory_2_outlined),
+                icon: const Icon(AppIcons.box),
                 onPressed: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => const MyCanteenContributionsScreen()))),
           if (_isSelectionMode && _selectedIds.isNotEmpty)
             IconButton(
-              icon: Icon(Icons.delete_outline, color: AppThemeTokens.of(context).error),
+              icon: Icon(AppIcons.trash, color: AppThemeTokens.of(context).error),
               onPressed: _deleteSelected,
             ),
         ])],
@@ -561,7 +562,7 @@ class _MyContentScreenState extends State<MyContentScreen>
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              Icons.cloud_off,
+              AppIcons.offline,
               size: 48,
               color: isDark ? Colors.white30 : Colors.grey[400],
             ),
@@ -577,7 +578,7 @@ class _MyContentScreenState extends State<MyContentScreen>
             const SizedBox(height: 18),
             OutlinedButton.icon(
               onPressed: _loadData,
-              icon: const Icon(Icons.refresh, size: 18),
+              icon: const Icon(AppIcons.refresh, size: 18),
               label: const Text('重试'),
               style: OutlinedButton.styleFrom(
               ),
@@ -603,7 +604,7 @@ class _MyContentScreenState extends State<MyContentScreen>
       return _buildEmptyState(
         '暂无帖子',
         '发布你的第一条帖子吧',
-        Icons.article_outlined,
+        AppIcons.file,
         isDark,
       );
     }
@@ -641,7 +642,7 @@ class _MyContentScreenState extends State<MyContentScreen>
               alignment: Alignment.centerRight,
               child: TextButton.icon(
                   onPressed: () => _editPost(post),
-                  icon: const Icon(Icons.edit_outlined),
+                  icon: const Icon(AppIcons.edit),
                   label: const Text('编辑'))),
         ],
       );
@@ -684,7 +685,7 @@ class _MyContentScreenState extends State<MyContentScreen>
                 Row(
                   children: [
                     Icon(
-                      Icons.access_time,
+                      AppIcons.clock,
                       size: 14,
                       color: AppThemeTokens.of(context).textSecondary,
                     ),
@@ -699,7 +700,7 @@ class _MyContentScreenState extends State<MyContentScreen>
                     const SizedBox(width: 12),
                     if (post.images.isNotEmpty) ...[
                       Icon(
-                        Icons.image,
+                        AppIcons.image,
                         size: 14,
                         color: AppThemeTokens.of(context).textSecondary,
                       ),
@@ -724,12 +725,12 @@ class _MyContentScreenState extends State<MyContentScreen>
                 IconButton(
                   tooltip: '编辑帖子',
                   icon: Icon(
-                    Icons.edit_outlined,
+                    AppIcons.edit,
                     color: isDark ? Colors.white54 : Colors.grey[600],
                   ),
                   onPressed: () => _editPost(post),
                 ),
-                Icon(Icons.chevron_right_rounded,
+                Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
               ],
@@ -771,7 +772,7 @@ class _MyContentScreenState extends State<MyContentScreen>
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.visibility_off_outlined, size: 11, color: color),
+          Icon(AppIcons.eyeOff, size: 11, color: color),
           const SizedBox(width: 4),
           Flexible(
             child: Text(
@@ -792,7 +793,7 @@ class _MyContentScreenState extends State<MyContentScreen>
 
   Widget _buildMarketList(List<Post> posts, bool isDark) {
     if (posts.isEmpty) {
-      return _buildEmptyState('暂无商品', '发布你的商品吧', Icons.store_outlined, isDark);
+      return _buildEmptyState('暂无商品', '发布你的商品吧', AppIcons.market, isDark);
     }
 
     return AppRefreshIndicator(
@@ -833,7 +834,7 @@ class _MyContentScreenState extends State<MyContentScreen>
           height: 60,
           color: isDark ? Colors.white12 : Colors.grey[200],
           child: Icon(
-            Icons.image,
+            AppIcons.image,
             color: isDark ? Colors.white30 : Colors.grey[400],
           ),
         );
@@ -967,7 +968,7 @@ class _MyContentScreenState extends State<MyContentScreen>
                 Row(
                   children: [
                     Icon(
-                      Icons.access_time,
+                      AppIcons.clock,
                       size: 14,
                       color: AppThemeTokens.of(context).textSecondary,
                     ),
@@ -991,12 +992,12 @@ class _MyContentScreenState extends State<MyContentScreen>
                 IconButton(
                   tooltip: '编辑帖子',
                   icon: Icon(
-                    Icons.edit_outlined,
+                    AppIcons.edit,
                     color: isDark ? Colors.white54 : Colors.grey[600],
                   ),
                   onPressed: () => _editPost(post),
                 ),
-                Icon(Icons.chevron_right_rounded,
+                Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
               ],
@@ -1030,7 +1031,7 @@ class _MyContentScreenState extends State<MyContentScreen>
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
                   onPressed: () => provider.loadMine(refresh: true),
-                  icon: const Icon(Icons.refresh, size: 18),
+                  icon: const Icon(AppIcons.refresh, size: 18),
                   label: const Text('重试'),
                 ),
               ],
@@ -1041,7 +1042,7 @@ class _MyContentScreenState extends State<MyContentScreen>
           return _buildEmptyState(
             '暂无学科评价',
             '从课表课程详情提交你的第一条课程评价',
-            Icons.rate_review_outlined,
+            AppIcons.review,
             isDark,
           );
         }
@@ -1066,7 +1067,7 @@ class _MyContentScreenState extends State<MyContentScreen>
                           )
                         : TextButton.icon(
                             onPressed: provider.loadMoreMine,
-                            icon: const Icon(Icons.expand_more, size: 18),
+                            icon: const Icon(AppIcons.down, size: 18),
                             label: const Text('加载更多'),
                           ),
                   ),
@@ -1155,7 +1156,7 @@ class _MyContentScreenState extends State<MyContentScreen>
             children: [
               ...List.generate(5, (index) {
                 return Icon(
-                  index < submission.star ? Icons.star : Icons.star_border,
+                  index < submission.star ? AppIcons.starFill : AppIcons.star,
                   size: 14,
                   color: Colors.amber,
                 );
@@ -1210,7 +1211,7 @@ class _MyContentScreenState extends State<MyContentScreen>
             alignment: Alignment.centerRight,
             child: TextButton.icon(
               onPressed: () => _editCourseEvaluation(submission),
-              icon: const Icon(Icons.edit_outlined, size: 14),
+              icon: const Icon(AppIcons.edit, size: 14),
               label: Text(
                 submission.status == CourseEvaluationStatus.needsEdit
                     ? '修改并重新提交'

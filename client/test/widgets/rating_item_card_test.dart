@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shenliyuan/widgets/cached_avatar.dart';
 import 'package:shenliyuan/widgets/rating_detail/rating_item_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 void main() {
   testWidgets('评价卡在用户没有头像时显示默认用户图标', (tester) async {
@@ -18,7 +19,7 @@ void main() {
     );
 
     expect(find.byType(CachedAvatar), findsOneWidget);
-    expect(find.byIcon(Icons.person_rounded), findsOneWidget);
+    expect(find.byIcon(AppIcons.meFill), findsOneWidget);
     expect(find.text('K'), findsNothing);
   });
 

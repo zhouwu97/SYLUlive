@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/edu_academic_situation.dart';
 import 'grade_progress_strip.dart';
 import '../app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class GradeGpaHeroCard extends StatelessWidget {
   final EduAcademicSituation? situation;
@@ -88,7 +89,7 @@ class GradeGpaHeroCard extends StatelessWidget {
         IconButton(
           tooltip: '重试',
           onPressed: onRetry,
-          icon: const Icon(Icons.refresh_rounded),
+          icon: const Icon(AppIcons.refresh),
         ),
       ],
     );

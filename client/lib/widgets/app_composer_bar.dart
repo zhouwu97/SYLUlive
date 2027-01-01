@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../theme/app_colors.dart';
 import 'app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 typedef AppComposerCanSend = bool Function(TextEditingValue value);
 
@@ -45,7 +46,7 @@ class AppComposerBar extends StatelessWidget {
     this.disabledSendIconColor,
     this.dividerColor,
     this.capsule = false,
-    this.leadingIcon = Icons.add_rounded,
+    this.leadingIcon = AppIcons.plus,
   });
 
   final TextEditingController textController;
@@ -159,8 +160,8 @@ class AppComposerBar extends StatelessWidget {
         constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
         icon: Icon(
           emojiPanelVisible
-              ? Icons.keyboard_alt_outlined
-              : Icons.sentiment_satisfied_alt_outlined,
+              ? AppIcons.keyboard
+              : AppIcons.smile,
           size: capsule ? 22 : 21,
           color: effectiveIconColor,
         ),
@@ -260,7 +261,7 @@ class AppComposerBar extends StatelessWidget {
                           color: effectiveEnabledSendIconColor,
                         ),
                       )
-                    : Icon(Icons.send_rounded, size: capsule ? 17 : 20),
+                    : Icon(AppIcons.send, size: capsule ? 17 : 20),
               ),
             ),
           ),

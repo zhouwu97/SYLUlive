@@ -35,7 +35,7 @@ class _CourseSelection extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.info_outline,
+                const Icon(AppIcons.info,
                     size: 18, color: AppColors.brandPrimary),
                 const SizedBox(width: 8),
                 Expanded(
@@ -79,7 +79,7 @@ class _CourseSelection extends StatelessWidget {
                           horizontal: 16, vertical: 8),
                     )),
                 onPressed: (source != null && target != null) ? swap : null,
-                icon: const Icon(Icons.swap_vert_rounded, size: 18),
+                icon: const Icon(AppIcons.sort, size: 18),
                 label: const Text('交换合并方向'),
               ),
             ),
@@ -204,7 +204,7 @@ class _CourseSelection extends StatelessWidget {
                     radius: 18,
                     backgroundColor: badgeColor.withValues(alpha: 0.15),
                     child:
-                        Icon(Icons.school_rounded, size: 20, color: badgeColor),
+                        Icon(AppIcons.campus, size: 20, color: badgeColor),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -231,12 +231,12 @@ class _CourseSelection extends StatelessWidget {
                   ),
                   IconButton(
                     tooltip: '更换课程',
-                    icon: const Icon(Icons.swap_horiz, size: 20),
+                    icon: const Icon(AppIcons.swap, size: 20),
                     onPressed: onPick,
                   ),
                   IconButton(
                     tooltip: '清除',
-                    icon: const Icon(Icons.close, size: 20),
+                    icon: const Icon(AppIcons.close, size: 20),
                     onPressed: onClear,
                   ),
                 ],
@@ -249,7 +249,7 @@ class _CourseSelection extends StatelessWidget {
                       minimumSize: const Size(double.infinity, 48),
                     )),
                 onPressed: onPick,
-                icon: const Icon(Icons.search, size: 18),
+                icon: const Icon(AppIcons.search, size: 18),
                 label: const Text('点击搜索并选择课程'),
               ),
             ],

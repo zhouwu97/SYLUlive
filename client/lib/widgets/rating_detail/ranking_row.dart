@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../grouped_list_row.dart';
 import 'ranking_tokens.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 榜单的一行：名次、名称、说明和平均分。同一榜的各行连成一张卡。
 class RankingRow extends StatelessWidget {
@@ -77,7 +78,7 @@ class RankingRow extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               if (average > 0) ...[
-                const Icon(Icons.star_rounded,
+                const Icon(AppIcons.starFill,
                     size: 18, color: RankingTokens.star),
                 const SizedBox(width: 3),
                 Text(
@@ -97,7 +98,7 @@ class RankingRow extends StatelessWidget {
                   ),
                 ),
               const SizedBox(width: 2),
-              Icon(Icons.chevron_right_rounded,
+              Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
             ],

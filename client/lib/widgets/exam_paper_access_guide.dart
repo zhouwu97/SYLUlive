@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 enum ExamPaperAccessGuideType { login, eduVerification }
 
@@ -50,8 +51,8 @@ class ExamPaperAccessGuide extends StatelessWidget {
                   ),
                   child: Icon(
                     isLogin
-                        ? Icons.login_rounded
-                        : Icons.verified_user_outlined,
+                        ? AppIcons.login
+                        : AppIcons.shield,
                     size: 34,
                     color: Theme.of(context).colorScheme.primary,
                   ),
@@ -79,7 +80,7 @@ class ExamPaperAccessGuide extends StatelessWidget {
                 const SizedBox(height: 22),
                 FilledButton.icon(
                   onPressed: onAction,
-                  icon: Icon(isLogin ? Icons.login : Icons.school_outlined),
+                  icon: Icon(isLogin ? AppIcons.login : AppIcons.campus),
                   label: Text(isLogin ? '去登录' : '去配置教务'),
                 ),
                 if (onRetry != null)

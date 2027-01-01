@@ -8,6 +8,7 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../../utils/campus_today.dart';
 import '../app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 校园首页的「今天」：正在上或下一节课一张卡，最近考试一行。
 ///
@@ -255,7 +256,7 @@ class CampusTodayCard extends StatelessWidget {
             '${entry.count} 场',
             style: TextStyle(fontSize: 15, color: tokens.primary),
           ),
-          Icon(Icons.chevron_right_rounded,
+          Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
         ],
@@ -281,7 +282,7 @@ class CampusScheduleHint extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.calendar_view_week_rounded, color: tokens.textSecondary),
+          Icon(AppIcons.table, color: tokens.textSecondary),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

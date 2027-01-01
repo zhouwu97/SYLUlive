@@ -10,6 +10,7 @@ import 'package:shenliyuan/screens/team/my_team_recruitments_screen.dart';
 import 'package:shenliyuan/screens/team/team_recruitment_center_screen.dart';
 import 'package:shenliyuan/services/team_recruitment_service.dart';
 import 'package:shenliyuan/widgets/team/team_application_sheet.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 void main() {
   testWidgets('申请说明不足五个字时显示校验原因', (tester) async {
@@ -211,7 +212,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('可删除的组队'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.more_vert_rounded));
+    await tester.tap(find.byIcon(AppIcons.more));
     await tester.pumpAndSettle();
     await tester.tap(find.text('删除组队'));
     await tester.pumpAndSettle();

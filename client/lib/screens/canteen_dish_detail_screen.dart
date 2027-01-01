@@ -28,6 +28,7 @@ import 'canteen_review_editor_screen.dart';
 import 'package:shenliyuan/widgets/motion/loading_motion.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 菜品详情页：三维评分（味道 / 性价比 / 分量）+ 同学评价 + 最新实拍 + 评价入口。
 ///
@@ -313,7 +314,7 @@ class _CanteenDishDetailScreenState extends State<CanteenDishDetailScreen> {
                   const SizedBox(height: 20),
                   OutlinedButton.icon(
                     onPressed: () => Navigator.pop(sheetCtx, 'cover'),
-                    icon: const Icon(Icons.push_pin_outlined, size: 18),
+                    icon: const Icon(AppIcons.pin, size: 18),
                     label: const Text('设为封面'),
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size.fromHeight(46),
@@ -322,7 +323,7 @@ class _CanteenDishDetailScreenState extends State<CanteenDishDetailScreen> {
                   const SizedBox(height: 10),
                   FilledButton.icon(
                     onPressed: () => Navigator.pop(sheetCtx, 'archive'),
-                    icon: const Icon(Icons.archive_outlined, size: 18),
+                    icon: const Icon(AppIcons.box, size: 18),
                     label: const Text('下架此实拍'),
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.dangerFill,
@@ -389,7 +390,7 @@ class _CanteenDishDetailScreenState extends State<CanteenDishDetailScreen> {
           if (hasData)
             IconButton(
               tooltip: '分享菜品',
-              icon: const Icon(Icons.ios_share_rounded),
+              icon: const Icon(AppIcons.share),
               onPressed: _share,
             ),
           if (isAdmin && hasData)
@@ -410,7 +411,7 @@ class _CanteenDishDetailScreenState extends State<CanteenDishDetailScreen> {
           ? const _DishDetailSkeleton()
           : !hasData
               ? CanteenEmptyState(
-                  icon: Icons.cloud_off_rounded,
+                  icon: AppIcons.offline,
                   title: '菜品加载失败',
                   subtitle: _loadError,
                   actionLabel: '重新加载',
@@ -496,7 +497,7 @@ class _CanteenDishDetailScreenState extends State<CanteenDishDetailScreen> {
       return Row(
         children: [
           Icon(
-            Icons.star_outline_rounded,
+            AppIcons.star,
             size: 18,
             color: CanteenTheme.textTertiaryColor(isDark),
           ),
@@ -732,8 +733,8 @@ class _CanteenDishDetailScreenState extends State<CanteenDishDetailScreen> {
         children: [
           Icon(
             _isOffline
-                ? Icons.storefront_outlined
-                : Icons.photo_camera_outlined,
+                ? AppIcons.market
+                : AppIcons.camera,
             size: 18,
             color: CanteenTheme.textSecondaryColor(isDark),
           ),

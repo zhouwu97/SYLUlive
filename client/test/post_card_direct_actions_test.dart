@@ -14,6 +14,7 @@ import 'package:shenliyuan/providers/water_section_provider.dart';
 import 'package:shenliyuan/screens/post_detail_screen.dart';
 import 'package:shenliyuan/widgets/post_card.dart';
 import 'package:shenliyuan/widgets/water_section/section_post_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class _CardAuthProvider extends ChangeNotifier implements AuthProvider {
   _CardAuthProvider({required this.client, required this.loggedIn});
@@ -101,14 +102,14 @@ void main() {
         ),
       ),
     ));
-    final homeShare = find.byIcon(Icons.ios_share_rounded).first;
+    final homeShare = find.byIcon(AppIcons.share).first;
     await tester.tap(homeShare);
     await tester.pumpAndSettle();
     expect(find.text('分享失败，请稍后重试'), findsOneWidget);
 
     failShare = false;
     await tester.tap(homeShare);
-    final sectionShare = find.byIcon(Icons.ios_share_rounded).last;
+    final sectionShare = find.byIcon(AppIcons.share).last;
     await tester.ensureVisible(sectionShare);
     await tester.tap(sectionShare);
     await tester.pumpAndSettle();

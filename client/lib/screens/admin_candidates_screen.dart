@@ -18,6 +18,7 @@ import '../config/api_constants.dart';
 import '../widgets/app_card.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class AdminCandidatesScreen extends StatefulWidget {
   const AdminCandidatesScreen({super.key});
@@ -456,7 +457,7 @@ class _AdminCandidatesScreenState extends State<AdminCandidatesScreen> {
           decoration: InputDecoration(
             filled: false,
             prefixIcon: Icon(
-              Icons.search_rounded,
+              AppIcons.search,
               color: isDark
                   ? Colors.white.withValues(alpha: 0.55)
                   : AppColors.textSecondaryLight,
@@ -476,7 +477,7 @@ class _AdminCandidatesScreenState extends State<AdminCandidatesScreen> {
             suffixIcon: IconButton(
               tooltip: hasKeyword ? '清除搜索' : '搜索候选人',
               icon: Icon(
-                hasKeyword ? Icons.close_rounded : Icons.arrow_forward_rounded,
+                hasKeyword ? AppIcons.close : AppIcons.arrowRight,
                 color: hasKeyword
                     ? (isDark
                         ? Colors.white.withValues(alpha: 0.58)
@@ -550,7 +551,7 @@ class _AdminCandidatesScreenState extends State<AdminCandidatesScreen> {
                   foregroundColor:
                       isDark ? const Color(0xFF9CC3FF) : AppColors.brandPrimary,
                 ),
-                icon: const Icon(Icons.refresh_rounded, size: 18),
+                icon: const Icon(AppIcons.refresh, size: 18),
                 label: const Text('重新加载'),
               ),
             ],
@@ -709,7 +710,7 @@ class _AdminCandidatesScreenState extends State<AdminCandidatesScreen> {
         bottomPadding: bottomPadding,
         child: _buildStateCard(
           isDark: isDark,
-          icon: Icons.cloud_off_rounded,
+          icon: AppIcons.offline,
           title: '候选人加载失败',
           message: '网络或服务暂时不可用，可以下拉刷新重试。',
           onPressed: _refreshCandidates,
@@ -724,7 +725,7 @@ class _AdminCandidatesScreenState extends State<AdminCandidatesScreen> {
         child: _buildStateCard(
           isDark: isDark,
           icon:
-              _hasSearched ? Icons.person_search_rounded : Icons.group_outlined,
+              _hasSearched ? AppIcons.userSearch : AppIcons.group,
           title: _hasSearched ? '没有找到候选人' : '暂无候选人',
           message: _hasSearched ? '换一个用户 ID、学号或昵称试试。' : '符合条件的普通用户会显示在这里。',
         ),
@@ -780,7 +781,7 @@ class _AdminCandidatesScreenState extends State<AdminCandidatesScreen> {
         child: Center(
           child: TextButton.icon(
             onPressed: _loadMore,
-            icon: const Icon(Icons.refresh_rounded, size: 18),
+            icon: const Icon(AppIcons.refresh, size: 18),
             label: Text(_loadMoreError!),
           ),
         ),

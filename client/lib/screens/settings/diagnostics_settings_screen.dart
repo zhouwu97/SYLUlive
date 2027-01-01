@@ -19,6 +19,7 @@ import '../diagnostic_log_screen.dart';
 import '../feedback/feedback_center_screen.dart';
 import '../login_screen.dart';
 import 'notification_background_settings_screen.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class _PushDiagnosticInfo {
   final bool supportsJPush;
@@ -466,7 +467,7 @@ class _DiagnosticsSettingsScreenState extends State<DiagnosticsSettingsScreen> {
                     const SizedBox(height: 10),
                     OutlinedButton.icon(
                       onPressed: () => _copyPushDiagnostics(info),
-                      icon: const Icon(Icons.copy_rounded, size: 18),
+                      icon: const Icon(AppIcons.copy, size: 18),
                       label: const Text('复制推送诊断文本'),
                     ),
                     const SizedBox(height: 8),

@@ -15,6 +15,7 @@ import 'laundry_widgets.dart';
 import 'penguin_api.dart';
 import 'ujing_api.dart';
 import 'water_service.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 final ujingSupport = Uri.https('www.ujing.com.cn', '/12');
 
@@ -235,8 +236,8 @@ class _ConnectAccountState extends State<ConnectAccount> {
                 child: Row(children: [
                   Icon(
                       _error == null
-                          ? Icons.check_rounded
-                          : Icons.error_outline_rounded,
+                          ? AppIcons.check
+                          : AppIcons.warn,
                       size: 18,
                       color: _error == null
                           ? AppColors.successText(t.isDark)

@@ -19,6 +19,7 @@ import 'theme_store_repository.dart';
 import 'theme_store_screen.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class InstalledThemesScreen extends StatefulWidget {
   const InstalledThemesScreen({super.key, this.repository});
@@ -273,7 +274,7 @@ class _InstalledThemesScreenState extends State<InstalledThemesScreen> {
                         Card(
                           child: ListTile(
                             key: const ValueKey('installed-original-default'),
-                            leading: const Icon(Icons.palette_outlined),
+                            leading: const Icon(AppIcons.palette),
                             title: const Text('默认主题（经典）'),
                             subtitle: const Text('主题商城上线前的原始外观 · 内置'),
                             enabled: !_busy,
@@ -283,7 +284,7 @@ class _InstalledThemesScreenState extends State<InstalledThemesScreen> {
                         if (_busy) const LinearProgressIndicator(),
                         OutlinedButton.icon(
                             onPressed: _busy ? null : () => _open(),
-                            icon: const Icon(Icons.file_open_outlined),
+                            icon: const Icon(AppIcons.folder),
                             label: const Text('导入主题')),
                         const SizedBox(height: 12),
                         if (Platform.isAndroid)
@@ -302,9 +303,9 @@ class _InstalledThemesScreenState extends State<InstalledThemesScreen> {
                           const Text('无法读取主题文件夹，请刷新或重新授权。'),
                         for (final file in _downloads)
                           ListTile(
-                            leading: const Icon(Icons.folder_zip_outlined),
+                            leading: const Icon(AppIcons.file),
                             title: Text(file.name),
-                            trailing: Icon(Icons.chevron_right_rounded,
+                            trailing: Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
                             onTap: _busy ? null : () => _open(null, file),
@@ -319,7 +320,7 @@ class _InstalledThemesScreenState extends State<InstalledThemesScreen> {
                           const Padding(
                               padding: EdgeInsets.symmetric(vertical: 48),
                               child: Column(children: [
-                                Icon(Icons.palette_outlined, size: 48),
+                                Icon(AppIcons.palette, size: 48),
                                 SizedBox(height: 16),
                                 Text('还没有本机主题'),
                                 SizedBox(height: 8),
@@ -348,8 +349,7 @@ class _InstalledThemesScreenState extends State<InstalledThemesScreen> {
                                                       fit: BoxFit.cover,
                                                       errorBuilder: (_, __,
                                                               ___) =>
-                                                          const Icon(Icons
-                                                              .broken_image_outlined))),
+                                                          const Icon(AppIcons.imageOff))),
                                               title: Row(
                                                 children: [
                                                   Flexible(

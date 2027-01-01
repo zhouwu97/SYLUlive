@@ -3,6 +3,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../app_art_icon.dart';
 import '../app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 分组列表的一行：图标、标题、说明、右侧的值和箭头。
 ///
@@ -136,7 +137,7 @@ class SettingsTile extends StatelessWidget {
           if (trailing == null && onTap != null && showChevron) ...[
             const SizedBox(width: 3),
             Icon(
-              Icons.chevron_right_rounded,
+              AppIcons.right,
               size: 21,
               color: tokens.chevron,
             ),

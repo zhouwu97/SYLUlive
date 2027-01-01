@@ -23,6 +23,7 @@ import 'package:shenliyuan/widgets/motion/loading_motion.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import 'package:shenliyuan/widgets/motion/collapse_removal.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class MyCanteenReviewsScreen extends StatefulWidget {
   final bool embedded;
@@ -282,7 +283,7 @@ class _MyCanteenReviewsScreenState extends State<MyCanteenReviewsScreen>
         actions: [
           IconButton(
             tooltip: '我的食堂贡献',
-            icon: const Icon(Icons.inventory_2_outlined),
+            icon: const Icon(AppIcons.box),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(
                 builder: (_) => const MyCanteenContributionsScreen(),
@@ -365,7 +366,7 @@ class _MyCanteenReviewsScreenState extends State<MyCanteenReviewsScreen>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.rate_review_outlined,
+                    Icon(AppIcons.review,
                         size: 42,
                         color: CanteenTheme.textTertiaryColor(isDark)),
                     const SizedBox(height: 16),
@@ -506,7 +507,7 @@ class _MyCanteenReviewsScreenState extends State<MyCanteenReviewsScreen>
                         offline: canteen.isOffline,
                         errorWidget: (_, __, ___) => ColoredBox(
                           color: CanteenTheme.surfaceMutedBg(isDark),
-                          child: Icon(Icons.storefront_outlined,
+                          child: Icon(AppIcons.market,
                               color: CanteenTheme.textTertiaryColor(isDark)),
                         ),
                       ),
@@ -539,7 +540,7 @@ class _MyCanteenReviewsScreenState extends State<MyCanteenReviewsScreen>
                   ),
                 ),
                 if (canteen != null)
-                  Icon(Icons.chevron_right_rounded,
+                  Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
               ],
@@ -548,7 +549,7 @@ class _MyCanteenReviewsScreenState extends State<MyCanteenReviewsScreen>
           const SizedBox(height: 14),
           Row(
             children: [
-              const Icon(Icons.star_rounded,
+              const Icon(AppIcons.starFill,
                   size: 17, color: CanteenTheme.star),
               const SizedBox(width: 4),
               Text(item.overallScore.toStringAsFixed(1),

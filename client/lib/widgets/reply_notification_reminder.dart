@@ -9,6 +9,7 @@ import '../theme/app_spacing.dart';
 import '../services/publish_session_scope.dart';
 import 'cached_avatar.dart';
 import 'app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 首页信息流中的未读回复摘要；展示本身不触发已读消费。
 class ReplyNotificationReminder extends StatelessWidget {
@@ -63,7 +64,7 @@ class ReplyNotificationReminder extends StatelessWidget {
                   ),
                   const SizedBox(width: AppSpacing.xs),
                   Icon(
-                    Icons.forum_outlined,
+                    AppIcons.chats,
                     size: 18,
                     color: Theme.of(context).colorScheme.primary,
                   ),
@@ -90,7 +91,7 @@ class ReplyNotificationReminder extends StatelessWidget {
                         ),
                   ),
                   const SizedBox(width: AppSpacing.xs),
-                  Icon(Icons.chevron_right_rounded,
+                  Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
                 ],
@@ -290,7 +291,7 @@ class _ReplyNotificationSheetContentState
                     ),
                   ),
                   const SizedBox(width: AppSpacing.xs),
-                  Icon(Icons.chevron_right_rounded,
+                  Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
                 ],

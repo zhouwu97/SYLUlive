@@ -11,6 +11,7 @@ import '../../services/exam_paper_service.dart';
 import '../../widgets/glass_container.dart';
 import 'exam_paper_preview_screen.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class ExamPaperAdminEditorScreen extends StatefulWidget {
   final ExamPaper paper;
@@ -182,7 +183,7 @@ class _ExamPaperAdminEditorScreenState
               IconButton(
                 tooltip: '预览 PDF',
                 onPressed: _preview,
-                icon: const Icon(Icons.visibility_outlined),
+                icon: const Icon(AppIcons.eye),
               ),
             ])
           ],
@@ -302,7 +303,7 @@ class _ExamPaperAdminEditorScreenState
                         style:
                             appGlassButtonStyle(context, const ButtonStyle()),
                         onPressed: _reject,
-                        icon: const Icon(Icons.close, color: Colors.redAccent),
+                        icon: const Icon(AppIcons.close, color: Colors.redAccent),
                         label: const Text('拒绝'),
                       ),
                     ),
@@ -313,7 +314,7 @@ class _ExamPaperAdminEditorScreenState
                             fallbackBackground:
                                 Theme.of(context).colorScheme.primary),
                         onPressed: _approve,
-                        icon: const Icon(Icons.check),
+                        icon: const Icon(AppIcons.check),
                         label: const Text('通过并奖励'),
                       ),
                     ),
@@ -329,7 +330,7 @@ class _ExamPaperAdminEditorScreenState
                             fallbackBackground:
                                 Theme.of(context).colorScheme.primary),
                         onPressed: _savePublished,
-                        icon: const Icon(Icons.save_outlined),
+                        icon: const Icon(AppIcons.download),
                         label: const Text('保存元数据'),
                       ),
                     ),
@@ -340,7 +341,7 @@ class _ExamPaperAdminEditorScreenState
                         style:
                             appGlassButtonStyle(context, const ButtonStyle()),
                         onPressed: _unpublish,
-                        icon: const Icon(Icons.archive_outlined,
+                        icon: const Icon(AppIcons.box,
                             color: Colors.redAccent),
                         label: const Text('填写理由后下架'),
                       ),

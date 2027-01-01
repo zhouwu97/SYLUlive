@@ -10,6 +10,7 @@ import 'canteen_empty_state.dart';
 import 'canteen_theme.dart';
 import 'canteen_status_image.dart';
 import 'package:shenliyuan/widgets/motion/loading_motion.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 商家详情页菜品图鉴区。
 /// 图片作为主体（148x104 圆角 14），卡片本身不描边；空态提供补充说明。
@@ -51,7 +52,7 @@ class _DishGallerySectionState extends State<DishGallerySection> {
   bool _isLoading = true;
   bool _loadFailed = false;
   String? _errorSubtitle;
-  IconData _errorIcon = Icons.cloud_off_rounded;
+  IconData _errorIcon = AppIcons.offline;
   final Set<String> _failedImageUrls = <String>{};
 
   List<CanteenDish> get _visibleDishes => _dishes
@@ -94,8 +95,8 @@ class _DishGallerySectionState extends State<DishGallerySection> {
         _loadFailed = true;
         _errorSubtitle = errorMsg;
         _errorIcon = errorMsg.contains('网络')
-            ? Icons.wifi_off_rounded
-            : Icons.cloud_off_rounded;
+            ? AppIcons.wifiOff
+            : AppIcons.offline;
       });
       return;
     }
@@ -336,7 +337,7 @@ class _DishCard extends StatelessWidget {
                             return const SizedBox.shrink();
                           }
                           // 瞬时故障：卡片保留，占位等待下次重试。
-                          return _placeholder(icon: Icons.cloud_off_rounded);
+                          return _placeholder(icon: AppIcons.offline);
                         },
                         placeholder: (_, __) => _placeholder(),
                       )
@@ -376,7 +377,7 @@ class _DishCard extends StatelessWidget {
     );
   }
 
-  Widget _placeholder({IconData icon = Icons.restaurant_rounded}) {
+  Widget _placeholder({IconData icon = AppIcons.bowl}) {
     return Container(
       color: CanteenTheme.surfaceMutedBg(isDark),
       alignment: Alignment.center,

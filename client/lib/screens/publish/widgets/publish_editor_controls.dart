@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../theme/app_theme_tokens.dart';
 import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/emoji/emoji_catalog.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 Color publishEditorSurface(AppThemeTokens tokens) =>
     tokens.isDark ? tokens.card.withAlpha(255) : Colors.white;
@@ -53,8 +54,8 @@ class PublishModeTitle extends StatelessWidget {
               children: [
                 Icon(
                     mode
-                        ? Icons.article_outlined
-                        : Icons.chat_bubble_outline_rounded,
+                        ? AppIcons.file
+                        : AppIcons.comment,
                     size: 21,
                     color: mode == article
                         ? tokens.primary
@@ -75,7 +76,7 @@ class PublishModeTitle extends StatelessWidget {
                   ),
                 ),
                 if (mode == article)
-                  Icon(Icons.check_rounded, size: 18, color: tokens.primary),
+                  Icon(AppIcons.check, size: 18, color: tokens.primary),
               ],
             ),
           ),
@@ -89,7 +90,7 @@ class PublishModeTitle extends StatelessWidget {
               children: [
                 const SizedBox(width: 12),
                 title,
-                Icon(Icons.arrow_drop_down_rounded, color: tokens.textPrimary),
+                Icon(AppIcons.down, color: tokens.textPrimary),
               ],
             )),
       ),

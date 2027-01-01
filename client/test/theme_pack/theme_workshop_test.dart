@@ -32,6 +32,7 @@ import '../helpers/emoji_flow_qa.dart'
     show settleEmojiQAImages, waitForEmojiWork;
 import '../helpers/load_test_fonts.dart';
 import 'theme_pack_test.dart' show themeFixture, themeImage;
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class _WorkshopPreferences extends MemoryPreferencesStore {
   bool failAppearanceWrite = false;
@@ -122,7 +123,7 @@ void main() {
         expect(find.byType(CircularProgressIndicator), findsOneWidget);
       }
       if (state == WorkshopSampleState.permission) {
-        expect(find.byIcon(Icons.lock_outline_rounded), findsOneWidget);
+        expect(find.byIcon(AppIcons.lock), findsOneWidget);
       }
       expect(tester.takeException(), isNull);
     }

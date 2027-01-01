@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/canteen_image_url.dart';
 import '../app_cached_image.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 商家状态图片：下架只改变客户端渲染，不修改服务端原图或文件记录。
 class CanteenStatusImage extends StatelessWidget {
@@ -154,7 +155,7 @@ class CanteenStatusImage extends StatelessWidget {
     return placeholder?.call(context, imageUrl) ??
         const ColoredBox(
           color: Color(0x14000000),
-          child: Center(child: Icon(Icons.restaurant_rounded)),
+          child: Center(child: Icon(AppIcons.bowl)),
         );
   }
 

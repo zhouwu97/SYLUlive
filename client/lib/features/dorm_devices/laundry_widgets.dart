@@ -13,6 +13,7 @@ import '../../widgets/settings/settings_section.dart';
 import '../../widgets/state_placeholder.dart';
 import 'device_art.dart';
 import 'dorm_platform.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 bool compactLaundry(BuildContext c) =>
     MediaQuery.sizeOf(c).width < MediaQuery.textScalerOf(c).scale(350);
@@ -98,7 +99,7 @@ class LaundryFloorStepper extends StatelessWidget {
             minimumSize: const Size.square(40)),
         icon: Icon(icon, size: 20));
     return Row(mainAxisSize: MainAxisSize.min, children: [
-      step(Icons.remove_rounded, '低一层', floor - 1),
+      step(AppIcons.minus, '低一层', floor - 1),
       ConstrainedBox(
           constraints: const BoxConstraints(minWidth: 58),
           child: Text('$floor 层',
@@ -107,7 +108,7 @@ class LaundryFloorStepper extends StatelessWidget {
                   fontSize: 16,
                   fontWeight: FontWeight.w600,
                   color: t.textPrimary))),
-      step(Icons.add_rounded, '高一层', floor + 1),
+      step(AppIcons.plus, '高一层', floor + 1),
     ]);
   }
 }
@@ -593,7 +594,7 @@ class LaundrySwipe extends StatelessWidget {
                   color: AppColors.dangerFill,
                   alignment: Alignment.centerRight,
                   padding: const EdgeInsets.only(right: 24),
-                  child: const Icon(Icons.delete_outline_rounded,
+                  child: const Icon(AppIcons.trash,
                       size: 22, color: Colors.white)),
               confirmDismiss: (_) => _delete(),
               child: child));

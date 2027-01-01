@@ -43,6 +43,7 @@ import 'theme_submission_screen.dart';
 import 'theme_workshop_samples.dart';
 import '../../widgets/fading_app_bar.dart';
 import '../../widgets/settings/settings_switch.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 part 'workshop_draft.dart';
 part 'workshop_export.dart';
@@ -465,8 +466,8 @@ class _ThemeWorkshopScreenState extends State<ThemeWorkshopScreen> {
             selected: _editor._brightness,
             label: (mode) => mode == Brightness.light ? '浅色' : '深色',
             icon: (mode) => mode == Brightness.light
-                ? Icons.light_mode_outlined
-                : Icons.dark_mode_outlined,
+                ? AppIcons.sun
+                : AppIcons.moon,
             keyOf: (mode) => ValueKey('workshop-brightness-${mode.name}'),
             onSelected: _selectBrightness,
             radius: middle,
@@ -525,7 +526,7 @@ class _ThemeWorkshopScreenState extends State<ThemeWorkshopScreen> {
         return [
           _settingRow(
             key: const ValueKey('workshop-export-button'),
-            leading: _rowIcon(Icons.ios_share_outlined),
+            leading: _rowIcon(AppIcons.share),
             title: '导出编辑中的主题',
             subtitle: '保存为可分享、可导入的主题包',
             trailing: _rowValue(_editor._exporting ? '导出中' : '导出'),
@@ -600,7 +601,7 @@ class _ThemeWorkshopScreenState extends State<ThemeWorkshopScreen> {
                               .withValues(alpha: .7),
                         ),
                         onPressed: () => Navigator.of(context).maybePop(),
-                        icon: const Icon(Icons.arrow_back_rounded, size: 21),
+                        icon: const Icon(AppIcons.back, size: 21),
                       ),
                     ),
                   )

@@ -5,6 +5,7 @@ import 'evaluation_automation_models.dart';
 import '../../../theme/app_theme_tokens.dart';
 import '../../../theme/app_colors.dart';
 import 'evaluation_automation_controller.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class EvaluationAutomationBar extends StatelessWidget {
   final EvaluationAutomationController controller;
@@ -197,7 +198,7 @@ class EvaluationAutomationBar extends StatelessWidget {
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: () => controller.resumeBatch(),
-                      icon: const Icon(Icons.play_arrow),
+                      icon: const Icon(AppIcons.play),
                       label: const Text('继续'),
                     ),
                   )
@@ -207,7 +208,7 @@ class EvaluationAutomationBar extends StatelessWidget {
                       onPressed: isPauseRequested
                           ? null
                           : () => controller.pauseBatch(),
-                      icon: const Icon(Icons.pause),
+                      icon: const Icon(AppIcons.pause),
                       label: Text(isPauseRequested ? '暂停中...' : '暂停'),
                     ),
                   ),
@@ -215,7 +216,7 @@ class EvaluationAutomationBar extends StatelessWidget {
                 Expanded(
                   child: ElevatedButton.icon(
                     onPressed: () => controller.stopBatch(),
-                    icon: const Icon(Icons.stop),
+                    icon: const Icon(AppIcons.stop),
                     label: const Text('停止'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.dangerFill,

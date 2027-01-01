@@ -108,7 +108,7 @@ extension _MarketDetail on _PostDetailScreenState {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(
-                              Icons.image_not_supported_outlined,
+                              AppIcons.imageOff,
                               size: 64,
                               color: isDark ? Colors.white24 : Colors.grey[300],
                             ),

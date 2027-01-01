@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../models/edu_grade.dart';
 import '../../providers/edu_provider.dart';
 import '../../theme/app_colors.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// Bottom sheet showing course grade details.
 /// Shows local summary data immediately, then lazily loads grade components.
@@ -207,7 +208,7 @@ class _GradeDetailSheetState extends State<GradeDetailSheet> {
         ),
         child: Row(
           children: [
-            Icon(Icons.info_outline, size: 16, color: AppThemeTokens.of(context).textSecondary),
+            Icon(AppIcons.info, size: 16, color: AppThemeTokens.of(context).textSecondary),
             const SizedBox(width: 8),
             Expanded(
               child: Text(

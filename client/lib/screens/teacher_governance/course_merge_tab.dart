@@ -371,7 +371,7 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
                       textAlign: TextAlign.center,
                     ),
                   ),
-                  const Icon(Icons.arrow_forward_rounded,
+                  const Icon(AppIcons.arrowRight,
                       size: 20, color: Colors.grey),
                   Expanded(
                     child: Text(
@@ -414,7 +414,7 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(AppRadius.md),
               ),
-              prefixIcon: const Icon(Icons.edit_note, size: 20),
+              prefixIcon: const Icon(AppIcons.edit, size: 20),
             ),
           ),
           const SizedBox(height: 6),
@@ -454,7 +454,7 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
             child: Row(
               children: [
                 const Icon(
-                  Icons.info_outline_rounded,
+                  AppIcons.info,
                   size: 18,
                   color: AppColors.brandPrimary,
                 ),

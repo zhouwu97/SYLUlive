@@ -37,7 +37,7 @@ class _CourseImpact extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.rule_folder_rounded,
+                    const Icon(AppIcons.task,
                         color: AppColors.brandPrimary),
                     const SizedBox(width: 8),
                     Expanded(
@@ -181,7 +181,7 @@ class _CourseImpact extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.warning_amber_rounded,
+                  const Icon(AppIcons.warn,
                       color: Colors.amber, size: 20),
                   const SizedBox(width: 8),
                   Expanded(
@@ -210,7 +210,7 @@ class _CourseImpact extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 2),
                   child: Row(
                     children: [
-                      const Icon(Icons.arrow_right,
+                      const Icon(AppIcons.right,
                           size: 16, color: Colors.grey),
                       Text('${mt.teacherName} (原 #${mt.teacherId})'),
                       const SizedBox(width: 6),
@@ -248,7 +248,7 @@ class _CourseImpact extends StatelessWidget {
                               color: Colors.grey),
                         ),
                         const SizedBox(width: 6),
-                        const Icon(Icons.arrow_forward,
+                        const Icon(AppIcons.arrowRight,
                             size: 12, color: Colors.grey),
                         const SizedBox(width: 6),
                         Text(
@@ -282,7 +282,7 @@ class _CourseImpact extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.block_rounded, color: Colors.red, size: 20),
+                  const Icon(AppIcons.block, color: Colors.red, size: 20),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shenliyuan/widgets/exam_papers/exam_paper_empty_state.dart';
 import 'package:shenliyuan/widgets/exam_papers/exam_paper_list_skeleton.dart';
 import 'package:shenliyuan/widgets/exam_papers/exam_paper_status_badge.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 void main() {
   testWidgets('空状态展示说明并触发主操作', (tester) async {
@@ -11,7 +12,7 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: ExamPaperEmptyState(
-            icon: Icons.library_books_outlined,
+            icon: AppIcons.book,
             title: '暂时没有试卷',
             message: '可以投稿第一份试卷。',
             primaryActionLabel: '去投稿',

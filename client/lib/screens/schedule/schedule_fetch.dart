@@ -253,7 +253,7 @@ extension _ScheduleFetch on _CourseScheduleScreenState {
                                 shape: BoxShape.circle,
                               ),
                               child: const Icon(
-                                Icons.check_circle,
+                                AppIcons.okFill,
                                 color: Colors.green,
                                 size: 48,
                               ),

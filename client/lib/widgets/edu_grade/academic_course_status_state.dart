@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../theme/app_colors.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class AcademicCourseStatusState extends StatelessWidget {
   final String status;
@@ -43,24 +44,24 @@ class AcademicCourseStatusState extends StatelessWidget {
     return switch (value) {
       'empty' => const _AcademicCourseStatusPresentation(
           text: '教务系统当前未返回课程明细',
-          icon: Icons.inbox_outlined,
+          icon: AppIcons.inbox,
         ),
       'not_present' => const _AcademicCourseStatusPresentation(
           text: '当前学业页面不提供课程明细',
-          icon: Icons.info_outline,
+          icon: AppIcons.info,
         ),
       'dynamic_source_unresolved' => const _AcademicCourseStatusPresentation(
           text: '课程明细可能通过其他接口加载，暂未完成识别',
-          icon: Icons.manage_search_outlined,
+          icon: AppIcons.search,
         ),
       'parse_failed' => const _AcademicCourseStatusPresentation(
           text: '课程明细结构发生变化，暂时无法展示',
-          icon: Icons.warning_amber_rounded,
+          icon: AppIcons.warn,
           isWarning: true,
         ),
       _ => const _AcademicCourseStatusPresentation(
           text: '暂无可展示的课程明细',
-          icon: Icons.info_outline,
+          icon: AppIcons.info,
         ),
     };
   }

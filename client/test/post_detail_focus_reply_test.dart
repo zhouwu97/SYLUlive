@@ -20,6 +20,7 @@ import 'package:shenliyuan/widgets/glass_capsule.dart';
 import 'package:shenliyuan/widgets/post_reply/post_reply_thread_frame.dart';
 
 import 'helpers/golden_viewport.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class _AuthProvider extends ChangeNotifier implements AuthProvider {
   _AuthProvider({required this.client});
@@ -686,7 +687,7 @@ void main() {
     await tester.pumpWidget(_app(initial, focusReplyComposer: true));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+    await tester.tap(find.byIcon(AppIcons.more));
     await tester.pumpAndSettle();
 
     expect(find.text('编辑帖子'), findsOneWidget);
@@ -709,7 +710,7 @@ void main() {
 
     expect(find.text('12'), findsWidgets);
     // 底部评论栏不再重复展示统计，使用帖子内容区的点赞入口。
-    await tester.tap(find.byIcon(Icons.favorite_border_rounded).first);
+    await tester.tap(find.byIcon(AppIcons.heart).first);
     await tester.pumpAndSettle();
 
     expect(find.text('13'), findsWidgets);

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../providers/theme_provider.dart';
 import 'campus_map_image.dart';
 import 'glass_container.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CampusMapCard extends StatelessWidget {
   const CampusMapCard({super.key});
@@ -66,7 +67,7 @@ class CampusMapCard extends StatelessWidget {
                       child: const Row(
                         children: [
                           Icon(
-                            Icons.map_outlined,
+                            AppIcons.mapFold,
                             color: Colors.white,
                             size: 14,
                           ),
@@ -104,7 +105,7 @@ class CampusMapCard extends StatelessWidget {
                       ),
                       const Spacer(),
                       Icon(
-                        Icons.touch_app_outlined,
+                        AppIcons.touch,
                         size: 18,
                         color: Theme.of(
                           context,
@@ -131,7 +132,7 @@ class CampusMapCard extends StatelessWidget {
                         foregroundColor: Colors.white,
                         elevation: 0,
                       ),
-                      icon: const Icon(Icons.zoom_in_map_rounded, size: 20),
+                      icon: const Icon(AppIcons.shrink, size: 20),
                       label: const Text(
                         '开启操控模式 (Precision Scale)',
                         style: TextStyle(
@@ -238,7 +239,7 @@ class _MapControlFullscreenOverlayState
                   blur: 10,
                   opacity: 0.2,
                   child: Icon(
-                    Icons.arrow_back_ios_new_rounded,
+                    AppIcons.back,
                     color: Colors.white,
                     size: 20,
                   ),
@@ -302,17 +303,17 @@ class _MapControlFullscreenOverlayState
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   _buildGlassButton(
-                    icon: Icons.add_rounded,
+                    icon: AppIcons.plus,
                     onTap: () => _zoom(1.4),
                   ),
                   const SizedBox(height: 12),
                   _buildGlassButton(
-                    icon: Icons.remove_rounded,
+                    icon: AppIcons.minus,
                     onTap: () => _zoom(1 / 1.4),
                   ),
                   const SizedBox(height: 12),
                   _buildGlassButton(
-                    icon: Icons.restart_alt_rounded,
+                    icon: AppIcons.restore,
                     onTap: _reset,
                   ),
                 ],

@@ -10,6 +10,7 @@ import '../../platform/app_platform.dart';
 import '../../platform/contracts/external_navigator.dart';
 import 'cat_api.dart';
 import 'cat_layout.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CatSightingMapScreen extends StatefulWidget {
   const CatSightingMapScreen(
@@ -124,7 +125,7 @@ class _CatSightingMapScreenState extends State<CatSightingMapScreen> {
                               ? const Center(child: CircularProgressIndicator())
                               : CatStateView(
                                   title: _error!,
-                                  icon: Icons.cloud_off_outlined,
+                                  icon: AppIcons.offline,
                                   action: '重试',
                                   onAction: () => _load(_index)))
                           : ListView(padding: catPadding, children: [
@@ -140,7 +141,7 @@ class _CatSightingMapScreenState extends State<CatSightingMapScreen> {
                                     FilledButton.icon(
                                         onPressed: () =>
                                             setState(() => _consent = true),
-                                        icon: const Icon(Icons.map_outlined),
+                                        icon: const Icon(AppIcons.mapFold),
                                         label: const Text('同意并显示高德地图')),
                                     TextButton(
                                         onPressed: () async {
@@ -281,12 +282,12 @@ class _NativeMapState extends State<_NativeMap> {
         return const CatStateView(
             title: '此设备需要 ARM 版高德底图',
             description: '请安装 ARM64 版应用；下方目击列表仍可使用。',
-            icon: Icons.map_outlined);
+            icon: AppIcons.mapFold);
       }
       return CatStateView(
           title: '高德底图未能加载',
           description: '下方目击列表仍可使用。',
-          icon: Icons.map_outlined,
+          icon: AppIcons.mapFold,
           action: '重试底图',
           onAction: () {
             _channel.setMethodCallHandler(null);

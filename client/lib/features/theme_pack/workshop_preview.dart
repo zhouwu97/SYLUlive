@@ -44,7 +44,7 @@ extension _LivePreview on _ThemeWorkshopScreenState {
                   alignment: Alignment.centerLeft,
                   padding: const EdgeInsets.symmetric(horizontal: 4)),
               onPressed: () => _showFullscreenPreview(appearance),
-              icon: const Icon(Icons.fullscreen_rounded),
+              icon: const Icon(AppIcons.expand),
               label: Semantics(
                   liveRegion: _editor._justApplied,
                   child: Text(
@@ -62,7 +62,7 @@ extension _LivePreview on _ThemeWorkshopScreenState {
                     _seedHexController.text = _editor._currentVariant.seedColor;
                     _ensureFontLoadedIfAny();
                   },
-            icon: const Icon(Icons.undo_rounded, size: 20),
+            icon: const Icon(AppIcons.undo, size: 20),
           ),
           if (_editor._state.effects.isNotEmpty)
             _playButton(() => _redraw(() {
@@ -73,7 +73,7 @@ extension _LivePreview on _ThemeWorkshopScreenState {
             IconButton(
               tooltip: compact ? '展开预览' : '收起预览',
               onPressed: () => _redraw(() => _previewCollapsed = !compact),
-              icon: Icon(compact ? Icons.expand_more : Icons.expand_less),
+              icon: Icon(compact ? AppIcons.down : AppIcons.up),
             ),
         ]);
         final preview = Padding(
@@ -148,7 +148,7 @@ extension _LivePreview on _ThemeWorkshopScreenState {
                 : '暂停预览',
         onPressed: MediaQuery.disableAnimationsOf(context) ? null : toggle,
         icon: Icon(
-            _previewPaused ? Icons.play_arrow_rounded : Icons.pause_rounded),
+            _previewPaused ? AppIcons.play : AppIcons.pause),
       );
 
   Widget _sample(

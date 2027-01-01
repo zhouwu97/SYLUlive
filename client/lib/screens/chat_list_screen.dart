@@ -22,6 +22,7 @@ import '../theme/app_theme_tokens.dart';
 import 'chat_detail_screen.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class ChatListScreen extends StatefulWidget {
   const ChatListScreen({super.key});
@@ -248,7 +249,7 @@ class _ChatListScreenState extends State<ChatListScreen>
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                Icons.lock_outline,
+                AppIcons.lock,
                 size: 64,
                 color: colors.onSurfaceVariant,
               ),
@@ -271,7 +272,7 @@ class _ChatListScreenState extends State<ChatListScreen>
                     _maybeStartPolling();
                   }
                 },
-                icon: const Icon(Icons.login),
+                icon: const Icon(AppIcons.login),
                 label: const Text('去登录'),
               ),
             ],
@@ -351,7 +352,7 @@ class _ChatListScreenState extends State<ChatListScreen>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.forum_outlined, size: 72, color: mutedTextColor),
+            Icon(AppIcons.chats, size: 72, color: mutedTextColor),
             const SizedBox(height: 16),
             Text('选择左侧会话开始聊天', style: TextStyle(color: mutedTextColor)),
           ],
@@ -446,7 +447,7 @@ class _ChatListScreenState extends State<ChatListScreen>
                   isDark ? AppColors.iconMutedDark : AppColors.iconMutedLight,
             ),
             prefixIcon: Icon(
-              Icons.search_rounded,
+              AppIcons.search,
               size: 20,
               color: isDark
                   ? AppColors.iconNeutralDark
@@ -461,7 +462,7 @@ class _ChatListScreenState extends State<ChatListScreen>
                       setState(() => _searchQuery = '');
                     },
                     icon: Icon(
-                      Icons.close_rounded,
+                      AppIcons.close,
                       size: 18,
                       color: isDark
                           ? AppColors.iconNeutralDark
@@ -554,7 +555,7 @@ class _ChatListScreenState extends State<ChatListScreen>
       return _buildScrollableState(
         StatePlaceholder(
           key: const ValueKey('chat-list-error'),
-          icon: Icons.cloud_off_outlined,
+          icon: AppIcons.offline,
           title: '会话加载失败',
           subtitle: provider.conversationError,
           actionLabel: '重新加载',
@@ -568,7 +569,7 @@ class _ChatListScreenState extends State<ChatListScreen>
       return _buildScrollableState(
         StatePlaceholder(
           key: const ValueKey('chat-list-empty'),
-          icon: hasQuery ? Icons.search_off_rounded : Icons.forum_outlined,
+          icon: hasQuery ? AppIcons.search : AppIcons.chats,
           title: hasQuery ? '没有匹配的会话' : '暂无私信',
           subtitle: hasQuery ? '换个关键词试试' : '可以从其他用户主页发起聊天',
         ),
@@ -591,7 +592,7 @@ class _ChatListScreenState extends State<ChatListScreen>
               horizontal: 16,
               vertical: 7,
             ),
-            leading: Icon(Icons.error_outline,
+            leading: Icon(AppIcons.warn,
                 color: AppThemeTokens.of(context).error),
             title: const Text('会话数据异常'),
             subtitle: Text('会话 ${conversation.id} 无法匹配当前用户'),

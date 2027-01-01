@@ -36,6 +36,7 @@ import '../user_home_screen.dart';
 import 'poll_composer_screen.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import 'package:shenliyuan/theme/app_haptics.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class PollDetailScreen extends StatefulWidget {
   final int pollId;
@@ -512,7 +513,7 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
   List<LongPressMenuItem> _replyMenu(Reply reply) => [
         LongPressMenuItem(
           label: '复制',
-          icon: Icons.copy_outlined,
+          icon: AppIcons.copy,
           onTap: () {
             Clipboard.setData(ClipboardData(text: reply.content));
             AppFeedback.showSnackBar(context, '已复制');
@@ -520,7 +521,7 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
         ),
         LongPressMenuItem(
           label: '举报',
-          icon: Icons.flag_outlined,
+          icon: AppIcons.flag,
           onTap: () =>
               showReportSheet(context, targetId: reply.id, targetType: 'reply'),
         ),
@@ -615,49 +616,49 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
           value: 'pin',
           label: post.isActivePinned ? '取消首页置顶' : '置顶到首页',
           icon: post.isActivePinned
-              ? Icons.vertical_align_top_outlined
-              : Icons.push_pin_outlined,
+              ? AppIcons.toTop
+              : AppIcons.pin,
         ),
       if (isAdmin && post.isFeatured)
         const AppPopupAction(
           value: 'unfeature',
           label: '取消首页精华',
-          icon: Icons.star_border_rounded,
+          icon: AppIcons.star,
         ),
       if (poll.isOwner && !post.isFeatured)
         const AppPopupAction(
           value: 'apply_featured',
           label: '申请精华',
-          icon: Icons.star_outline_rounded,
+          icon: AppIcons.star,
         ),
       if (poll.isOwner)
         const AppPopupAction(
           value: 'edit',
           label: '编辑投票',
-          icon: Icons.edit_outlined,
+          icon: AppIcons.edit,
         ),
       if (poll.isOwner && poll.isActive)
         const AppPopupAction(
           value: 'close',
           label: '提前结束',
-          icon: Icons.stop_circle_outlined,
+          icon: AppIcons.stopCircle,
         ),
       if (poll.isOwner || isAdmin)
         const AppPopupAction(
           value: 'delete',
           label: '删除投票',
-          icon: Icons.delete_outline_rounded,
+          icon: AppIcons.trash,
           danger: true,
         ),
       if (!poll.isOwner && !isAdmin)
         const AppPopupAction(
           value: 'report',
           label: '举报投票',
-          icon: Icons.flag_outlined,
+          icon: AppIcons.flag,
         ),
     ];
     return AppActionPopupMenu(
-      icon: const Icon(Icons.more_horiz_rounded),
+      icon: const Icon(AppIcons.more),
       entries: entries,
       onSelected: (value) {
         switch (value) {
@@ -912,7 +913,7 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
                       dimension: 16,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.expand_more, size: 18),
+                  : const Icon(AppIcons.down, size: 18),
               label: Text(_repliesLoadMoreError ?? '加载更多回复'),
             ),
           ),

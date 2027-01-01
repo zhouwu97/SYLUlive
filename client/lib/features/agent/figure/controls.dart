@@ -108,7 +108,7 @@ Widget _component(BuildContext context, FigureNode n, List<Widget> children,
           tooltip: '上一步',
           onPressed:
               change == null || index == 0 ? null : () => select(index - 1),
-          icon: const Icon(Icons.remove));
+          icon: const Icon(AppIcons.minus));
       final current = Text(
           [if (label.isNotEmpty) label, reading(value)].join(' '),
           textAlign: TextAlign.center,
@@ -117,7 +117,7 @@ Widget _component(BuildContext context, FigureNode n, List<Widget> children,
           tooltip: '下一步',
           onPressed:
               change == null || index == count ? null : () => select(index + 1),
-          icon: const Icon(Icons.add));
+          icon: const Icon(AppIcons.plus));
       return LayoutBuilder(builder: (context, box) {
         if (box.maxWidth < 96 + MediaQuery.textScalerOf(context).scale(56)) {
           return stack([
@@ -375,7 +375,7 @@ class _FigureTableState extends State<_FigureTable> {
               tooltip: '上一页',
               onPressed:
                   first == 0 ? null : () => setState(() => first -= _pageSize),
-              icon: const Icon(Icons.chevron_left_rounded)),
+              icon: const Icon(AppIcons.back)),
           Expanded(
               child: Text('${first + 1}–$end / ${rows.length}',
                   textAlign: TextAlign.center,
@@ -385,7 +385,7 @@ class _FigureTableState extends State<_FigureTable> {
               onPressed: end == rows.length
                   ? null
                   : () => setState(() => first += _pageSize),
-              icon: const Icon(Icons.chevron_right_rounded)),
+              icon: const Icon(AppIcons.right)),
         ])
     ]);
   }

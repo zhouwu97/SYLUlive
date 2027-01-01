@@ -11,6 +11,7 @@ import 'laundry_controller.dart';
 import 'laundry_locations.dart';
 import 'laundry_repository.dart';
 import 'laundry_widgets.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 void showLaundryAdmin(BuildContext context, LaundryController model) =>
     _push(context, _BuildingsPage(model));
@@ -129,7 +130,7 @@ class _BuildingsPageState extends State<_BuildingsPage>
         final t = AppThemeTokens.of(context);
         final waiting = model.waiting;
         return LaundryPage(title: '管理楼栋和设备', actions: [
-          LaundryAction('新增楼栋', Icons.add_rounded, busy ? null : _add)
+          LaundryAction('新增楼栋', AppIcons.plus, busy ? null : _add)
         ], children: [
           if (error != null)
             SettingsSection(children: [
@@ -272,7 +273,7 @@ class _BuildingPageState extends State<_BuildingPage>
           (floors[(w.device, w.floor)] ??= []).add(w);
         }
         return LaundryPage(title: building.name, actions: [
-          LaundryAction('改名', Icons.edit_outlined,
+          LaundryAction('改名', AppIcons.edit,
               busy ? null : () => _rename(building.name))
         ], children: [
           if (error != null)
@@ -294,10 +295,10 @@ class _BuildingPageState extends State<_BuildingPage>
           if (_washers == null)
             LaundryState(
                 loading: busy,
-                icon: Icons.cloud_off_outlined,
+                icon: AppIcons.offline,
                 title: busy ? '正在读取设备' : '没有读到设备')
           else if (floors.isEmpty)
-            const LaundryState(icon: Icons.inbox_outlined, title: '这栋楼还没有登记设备')
+            const LaundryState(icon: AppIcons.inbox, title: '这栋楼还没有登记设备')
           else
             SettingsSection(
                 title: '这栋楼的设备',

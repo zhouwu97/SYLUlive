@@ -21,6 +21,7 @@ import 'laundry_scan.dart';
 import 'laundry_widgets.dart';
 import 'ujing_api.dart';
 import 'washer_watch.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 String floorName(int floor) {
   const numbers = '零一二三四五六七八九';
@@ -91,7 +92,7 @@ class LaundryDirectory extends StatelessWidget {
     if (error != null || home == null || !model.directoryCurrent) {
       return LaundryState(
           loading: error == null,
-          icon: Icons.cloud_off_outlined,
+          icon: AppIcons.offline,
           title: error ?? '正在读取宿舍楼',
           actionLabel: error == null ? null : '重试',
           onAction: model.reloadBuilding);
@@ -112,7 +113,7 @@ class LaundryDirectory extends StatelessWidget {
       if (floors.isEmpty)
         closed
             ? LaundryState(
-                icon: Icons.domain_disabled_outlined,
+                icon: AppIcons.wifiOff,
                 title: '${building!.name}已停用',
                 subtitle: '点上方楼号换一栋')
             : EmptyDevices(
@@ -283,8 +284,8 @@ class _Tile extends StatelessWidget {
                         backgroundColor: t.primaryFill,
                         child: Icon(
                             booked
-                                ? Icons.notifications_rounded
-                                : Icons.star_rounded,
+                                ? AppIcons.bell
+                                : AppIcons.starFill,
                             size: 12,
                             color: t.onPrimaryFill)))),
         ]));
@@ -498,8 +499,8 @@ class _WasherPanel extends StatelessWidget {
             (
               icon: Icon(
                   saved == null
-                      ? Icons.star_outline_rounded
-                      : Icons.star_rounded,
+                      ? AppIcons.star
+                      : AppIcons.starFill,
                   size: 25,
                   color: saved == null ? t.textPrimary : t.primary),
               label: saved == null ? '设为常用' : '取消常用',
@@ -513,7 +514,7 @@ class _WasherPanel extends StatelessWidget {
                 model.directoryError == null &&
                 place?.pending != true)
               (
-                icon: Icon(Icons.edit_location_alt_outlined,
+                icon: Icon(AppIcons.edit,
                     size: 25, color: t.textPrimary),
                 label: place == null ? '登记位置' : '改位置',
                 press: () => go('place')
@@ -705,7 +706,7 @@ class _PlacePanelState extends State<_PlacePanel> {
             StatePlaceholder(
                 loading: _busy,
                 compact: true,
-                icon: Icons.cloud_off_outlined,
+                icon: AppIcons.offline,
                 title: _error ?? '正在查找这台机器',
                 actionLabel: _busy ? null : '重试',
                 onAction: _lookup),

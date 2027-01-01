@@ -6,6 +6,7 @@ import '../../theme/app_theme_tokens.dart';
 import 'cat_api.dart';
 import 'cat_layout.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CatDiaryFeed extends StatefulWidget {
   const CatDiaryFeed(
@@ -90,14 +91,14 @@ class _CatDiaryFeedState extends State<CatDiaryFeed> {
       if (_error != null) {
         return CatStateView(
             title: _error!,
-            icon: Icons.cloud_off_outlined,
+            icon: AppIcons.offline,
             action: '重试',
             onAction: _load);
       }
       return const CatStateView(
           title: '还没有公开目击',
           description: '遇见校园里的猫，可以留下第一条记录。',
-          icon: Icons.pets_outlined);
+          icon: AppIcons.paw);
     }
     final colors = AppThemeTokens.of(context);
     // 顺序来自服务端的目击时间游标；同一天同一只猫只占一个照片位，跨天保留。
@@ -134,7 +135,7 @@ class _CatDiaryFeedState extends State<CatDiaryFeed> {
                                         color: colors.onPrimaryContainer)),
                                 subtitle: const Text('翻开它的日记',
                                     style: TextStyle(fontSize: 12)),
-                                trailing: Icon(Icons.chevron_right_rounded,
+                                trailing: Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron))))),
               for (final entry in days.entries) ...[

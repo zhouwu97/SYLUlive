@@ -21,6 +21,7 @@ import '../../widgets/settings/settings_tile.dart';
 import 'package:shenliyuan/theme/app_haptics.dart';
 import '../../widgets/fading_app_bar.dart';
 import '../../widgets/settings/settings_switch.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class FeedbackCreateScreen extends StatefulWidget {
   final String? initialRouteName;
@@ -260,7 +261,7 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
                     style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close),
+                    icon: const Icon(AppIcons.close),
                     onPressed: () => Navigator.pop(ctx),
                   ),
                 ],
@@ -274,7 +275,7 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.shield_outlined,
+                    Icon(AppIcons.shield,
                         size: 16, color: colors.onPrimaryContainer),
                     const SizedBox(width: 8),
                     Expanded(
@@ -502,8 +503,8 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
                           value: _expandRepro ? null : '可选',
                           trailing: Icon(
                             _expandRepro
-                                ? Icons.expand_less_rounded
-                                : Icons.expand_more_rounded,
+                                ? AppIcons.up
+                                : AppIcons.down,
                             color: colors.textTertiary,
                           ),
                           onTap: () =>

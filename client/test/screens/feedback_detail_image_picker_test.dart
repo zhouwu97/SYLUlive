@@ -10,6 +10,7 @@ import 'package:shenliyuan/models/user.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/screens/feedback/feedback_detail_screen.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class _FakeImagePickerPlatform extends ImagePickerPlatform {
   bool throwOnPick = false;
@@ -214,7 +215,7 @@ void main() {
     // 场景 1：图片选择器抛出 PlatformException
     fakePickerPlatform.throwOnPick = true;
 
-    final imageBtn = find.byIcon(Icons.add_photo_alternate_outlined);
+    final imageBtn = find.byIcon(AppIcons.imageAdd);
     expect(imageBtn, findsOneWidget);
 
     await tester.tap(imageBtn);
@@ -344,7 +345,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField), '同一条消息');
-    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.tap(find.byIcon(AppIcons.send));
     await tester.pump(const Duration(milliseconds: 50));
     expect(idempotencyKeys, hasLength(1));
 
@@ -352,7 +353,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(detailAccountIds.last, 20);
 
-    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.tap(find.byIcon(AppIcons.send));
     await tester.pumpAndSettle();
     expect(idempotencyKeys, hasLength(2));
     expect(idempotencyKeys[1], isNot(idempotencyKeys[0]));

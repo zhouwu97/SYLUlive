@@ -82,6 +82,7 @@ import '../features/community/community_repository.dart';
 import '../theme/app_haptics.dart';
 import 'package:shenliyuan/widgets/motion/loading_motion.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 export '../widgets/feed/home_feed_toolbar.dart'
     show FeedModeConfig, kFeedModes, kDefaultFeedModeIndex;

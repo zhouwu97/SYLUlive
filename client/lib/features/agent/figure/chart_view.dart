@@ -159,7 +159,7 @@ class _ChartState extends State<_Chart> {
             tooltip: table ? '看图表' : '看表格',
             onPressed: toggle,
             icon: Icon(
-                table ? Icons.bar_chart_rounded : Icons.table_rows_outlined,
+                table ? AppIcons.views : AppIcons.sheet,
                 size: 20,
                 color: _secondary(context)),
           ),

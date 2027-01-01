@@ -13,6 +13,7 @@ import 'package:shenliyuan/screens/canteen_detail_screen.dart';
 import 'package:shenliyuan/screens/canteen_ranking_screen.dart';
 import 'package:shenliyuan/screens/canteen_screen.dart';
 import 'package:shenliyuan/widgets/canteen/canteen_hero_recommendation.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class _Adapter implements HttpClientAdapter {
   final Future<ResponseBody> Function(RequestOptions options) handler;
@@ -248,7 +249,7 @@ void offlineAndScopeTests() {
 
     await tester.ensureVisible(find.text('别人的评价'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.thumb_up_alt_outlined).last);
+    await tester.tap(find.byIcon(AppIcons.thumbUp).last);
     await tester.pump();
     expect(find.text('该商家已下架，评价和图片仅供查看；食堂资料仅超级管理员可维护'), findsOneWidget);
     expect(requests.where((r) => r.startsWith('PUT')), isEmpty);

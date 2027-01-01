@@ -23,6 +23,7 @@ import 'package:shenliyuan/screens/managed_bot_connections_screen.dart';
 import '../helpers/golden_test_app.dart';
 import '../helpers/golden_viewport.dart';
 import '../helpers/load_test_fonts.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class _Auth extends AuthProvider {
   _Auth(super.dio, {this.role = 'admin'}) : super(loadStoredAuth: false) {
@@ -1813,7 +1814,7 @@ void main() {
       expect(tester.getTopLeft(avatar).dy,
           greaterThanOrEqualTo(tester.getBottomRight(find.byType(AppBar)).dy));
       expect(tester.getBottomRight(avatar).dy, lessThanOrEqualTo(800));
-      expect(find.byIcon(Icons.account_circle_outlined), findsOneWidget);
+      expect(find.byIcon(AppIcons.me), findsOneWidget);
       expect(tester.getBottomRight(pause).dy, lessThanOrEqualTo(800));
       expect(tester.getSize(find.byTooltip('重新读取机器人状态')).height,
           greaterThanOrEqualTo(44));

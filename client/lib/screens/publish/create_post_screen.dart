@@ -11,6 +11,7 @@ import '../../utils/app_feedback.dart';
 import '../../widgets/state_placeholder.dart';
 import 'market_publish_form.dart';
 import 'water_post_composer.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// Entry coordinator for post creation / editing.
 ///
@@ -156,7 +157,7 @@ class _PublishedArticleEditorState extends State<_PublishedArticleEditor> {
           child: StatePlaceholder(
             title: error?.title ?? '正在读取文章…',
             loading: error == null,
-            icon: Icons.info_outline,
+            icon: AppIcons.info,
             subtitle: error == _ArticleError.unsupported
                 ? '文章格式不受支持或正文不完整，请返回阅读原文。'
                 : null,

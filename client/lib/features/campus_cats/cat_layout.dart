@@ -12,6 +12,7 @@ import '../../widgets/app_card.dart';
 import '../../widgets/app_page_background.dart';
 import 'cat_api.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 const catPadding = EdgeInsets.fromLTRB(16, 12, 16, 22);
 
@@ -210,8 +211,8 @@ class CatPhoto extends StatelessWidget {
     Widget fallback(BuildContext context) => Center(
           child: Icon(
             url == null && bytes == null
-                ? Icons.pets_rounded
-                : Icons.broken_image_outlined,
+                ? AppIcons.paw
+                : AppIcons.imageOff,
             color: tokens.textSecondary,
             semanticLabel: url == null && bytes == null ? '没有参考照片' : '照片加载失败',
           ),
@@ -268,7 +269,7 @@ Future<void> viewCatPhoto(
                       right: 8,
                       child: IconButton.filled(
                         tooltip: '关闭照片',
-                        icon: const Icon(Icons.close_rounded),
+                        icon: const Icon(AppIcons.close),
                         onPressed: () => Navigator.pop(context),
                       ),
                     ),

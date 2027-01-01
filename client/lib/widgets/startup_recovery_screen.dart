@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 启动阶段的独立应用根节点。
 ///
@@ -104,8 +105,8 @@ class _StartupRecoveryScreenState extends State<StartupRecoveryScreen> {
                 children: [
                   Icon(
                     isRecovery
-                        ? Icons.cloud_off_rounded
-                        : Icons.hourglass_top_rounded,
+                        ? AppIcons.offline
+                        : AppIcons.hourglass,
                     size: 48,
                     color: isRecovery
                         ? theme.colorScheme.error
@@ -142,7 +143,7 @@ class _StartupRecoveryScreenState extends State<StartupRecoveryScreen> {
                                   widget.onRetry,
                                   successMessage: '已提交重试请求',
                                 ),
-                        icon: const Icon(Icons.refresh_rounded),
+                        icon: const Icon(AppIcons.refresh),
                         label: const Text('重试启动'),
                       ),
                     ),
@@ -156,14 +157,14 @@ class _StartupRecoveryScreenState extends State<StartupRecoveryScreen> {
                                   widget.onClearNonSensitiveCache,
                                   successMessage: '非敏感缓存已清理，请重试启动',
                                 ),
-                        icon: const Icon(Icons.cleaning_services_outlined),
+                        icon: const Icon(AppIcons.broom),
                         label: const Text('清理非敏感缓存后重试'),
                       ),
                     ),
                     const SizedBox(height: 10),
                     TextButton.icon(
                       onPressed: _busy ? null : _copyDiagnostics,
-                      icon: const Icon(Icons.copy_all_outlined),
+                      icon: const Icon(AppIcons.copy),
                       label: const Text('复制诊断信息'),
                     ),
                   ] else ...[

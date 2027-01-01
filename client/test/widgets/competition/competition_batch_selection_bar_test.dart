@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shenliyuan/widgets/competition/competition_batch_selection_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 void main() {
   testWidgets('CompetitionBatchSelectionBar basic interactions',
@@ -31,7 +32,7 @@ void main() {
     await tester.tap(find.text('操作'));
     expect(actionClicked, isTrue);
 
-    await tester.tap(find.byIcon(Icons.close));
+    await tester.tap(find.byIcon(AppIcons.close));
     expect(cancelClicked, isTrue);
   });
 }

@@ -229,7 +229,7 @@ class _FigureDate extends StatelessWidget {
     final value = figureDate(node.props['value']);
     final initial = value ?? DateTime.now();
     return OutlinedButton.icon(
-      icon: const Icon(Icons.calendar_today_outlined, size: 18),
+      icon: const Icon(AppIcons.cal, size: 18),
       onPressed: change == null
           ? null
           : () async {
@@ -333,12 +333,12 @@ class _FigureTimerState extends State<_FigureTimer> {
         FilledButton.icon(
             onPressed: () => setState(_toggle),
             icon:
-                Icon(running ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                Icon(running ? AppIcons.pause : AppIcons.play),
             label: Text(action)),
         IconButton(
             tooltip: '重置计时器',
             onPressed: () => setState(_reset),
-            icon: const Icon(Icons.replay_rounded)),
+            icon: const Icon(AppIcons.restore)),
       ]),
     ]);
   }

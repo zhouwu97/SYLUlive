@@ -14,6 +14,7 @@ import '../../widgets/settings/settings_section.dart';
 import '../../widgets/settings/settings_switch.dart';
 import '../../widgets/settings/settings_tile.dart';
 import 'theme_manifest.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class BuiltinLauncherIconSpec {
   const BuiltinLauncherIconSpec({
@@ -531,7 +532,7 @@ class _IconOptionCard extends StatelessWidget {
                       ),
                       alignment: Alignment.center,
                       child: Icon(
-                        Icons.school_rounded,
+                        AppIcons.campus,
                         size: 20,
                         color: spec.previewForeground,
                       ),
@@ -547,7 +548,7 @@ class _IconOptionCard extends StatelessWidget {
                       ),
                       alignment: Alignment.center,
                       child: Icon(
-                        Icons.school_rounded,
+                        AppIcons.campus,
                         size: 20,
                         color: spec.previewForeground,
                       ),

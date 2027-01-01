@@ -28,6 +28,7 @@ import 'team_recruitment_detail_screen.dart';
 import '../../widgets/app_card.dart';
 import 'package:shenliyuan/theme/app_haptics.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class TeamRecruitmentCreateScreen extends StatefulWidget {
   final TeamRecruitment? initialValue;
@@ -366,7 +367,7 @@ class _TeamRecruitmentCreateScreenState
                   padding: const EdgeInsets.fromLTRB(20, 14, 16, 12),
                   child: Row(
                     children: [
-                      const Icon(Icons.remove_red_eye_rounded,
+                      const Icon(AppIcons.eye,
                           size: 20, color: CampusTheme.primary),
                       const SizedBox(width: 8),
                       Text(
@@ -379,7 +380,7 @@ class _TeamRecruitmentCreateScreenState
                       ),
                       const Spacer(),
                       IconButton(
-                        icon: const Icon(Icons.close_rounded),
+                        icon: const Icon(AppIcons.close),
                         onPressed: () => Navigator.pop(ctx),
                       ),
                     ],
@@ -639,7 +640,7 @@ class _TeamRecruitmentCreateScreenState
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(
-                  Icons.check_circle_rounded,
+                  AppIcons.okFill,
                   color: CampusTheme.primary,
                   size: 38,
                 ),
@@ -703,7 +704,7 @@ class _TeamRecruitmentCreateScreenState
                 height: 48,
                 child: FilledButton.icon(
                   style: TeamUiTokens.primaryButtonStyle(isDark),
-                  icon: const Icon(Icons.share_rounded, size: 18),
+                  icon: const Icon(AppIcons.share, size: 18),
                   label: const Text('分享给同学 (微信 / QQ / 朋友圈)'),
                   onPressed: () async {
                     await Share.share(
@@ -722,7 +723,7 @@ class _TeamRecruitmentCreateScreenState
                 height: 44,
                 child: OutlinedButton.icon(
                   style: TeamUiTokens.secondaryButtonStyle(isDark),
-                  icon: const Icon(Icons.link_rounded, size: 18),
+                  icon: const Icon(AppIcons.link, size: 18),
                   label: const Text('复制组队分享链接'),
                   onPressed: () async {
                     await Clipboard.setData(ClipboardData(text: webUrl));
@@ -800,7 +801,7 @@ class _TeamRecruitmentCreateScreenState
         title: Text(widget.initialValue == null ? '发起组队' : '编辑招募'),
         actions: [
           TextButton.icon(
-            icon: const Icon(Icons.remove_red_eye_outlined, size: 17),
+            icon: const Icon(AppIcons.eye, size: 17),
             label: const Text('预览'),
             onPressed: _showPreview,
           ),
@@ -1009,7 +1010,7 @@ class _TeamRecruitmentCreateScreenState
                         children: [
                           IconButton(
                             tooltip: '减少招募人数',
-                            icon: const Icon(Icons.remove, size: 18),
+                            icon: const Icon(AppIcons.minus, size: 18),
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints.tightFor(
                                 width: 44, height: 44),
@@ -1030,7 +1031,7 @@ class _TeamRecruitmentCreateScreenState
                           ),
                           IconButton(
                             tooltip: '增加招募人数',
-                            icon: const Icon(Icons.add, size: 18),
+                            icon: const Icon(AppIcons.plus, size: 18),
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints.tightFor(
                                 width: 44, height: 44),
@@ -1102,7 +1103,7 @@ class _TeamRecruitmentCreateScreenState
                             fontWeight: FontWeight.w700,
                             fontSize: 12,
                           ),
-                          deleteIcon: const Icon(Icons.close_rounded, size: 15),
+                          deleteIcon: const Icon(AppIcons.close, size: 15),
                           deleteIconColor: TeamUiTokens.accent(isDark),
                           onDeleted: () => _removeRole(role),
                           shape: RoundedRectangleBorder(
@@ -1185,7 +1186,7 @@ class _TeamRecruitmentCreateScreenState
                 if (!_showCustomRoleInput)
                   TextButton.icon(
                     icon:
-                        const Icon(Icons.add_circle_outline_rounded, size: 16),
+                        const Icon(AppIcons.plusCircle, size: 16),
                     label: const Text('自定义其他方向'),
                     style: TextButton.styleFrom(
                       foregroundColor: TeamUiTokens.accent(isDark),
@@ -1423,7 +1424,7 @@ class _TeamRecruitmentCreateScreenState
                       children: [
                         if (_deadline != null)
                           IconButton(
-                            icon: const Icon(Icons.close_rounded, size: 18),
+                            icon: const Icon(AppIcons.close, size: 18),
                             tooltip: '设为长期有效',
                             onPressed: _clearDeadline,
                           ),
@@ -1490,7 +1491,7 @@ class _TeamRecruitmentCreateScreenState
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(Icons.add_photo_alternate_outlined,
+                              Icon(AppIcons.imageAdd,
                                   color: TeamUiTokens.subtitle(isDark)),
                               const SizedBox(height: 4),
                               Text('添加图片',
@@ -1563,7 +1564,7 @@ class _TeamRecruitmentCreateScreenState
                                 shape: BoxShape.circle,
                               ),
                               child: const Icon(
-                                Icons.close_rounded,
+                                AppIcons.close,
                                 size: 12,
                                 color: Colors.white,
                               ),

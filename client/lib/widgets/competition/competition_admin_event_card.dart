@@ -6,6 +6,7 @@ import 'competition_status_helper.dart';
 import 'competition_ui_tokens.dart';
 import '../app_card.dart';
 import '../../theme/app_colors.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CompetitionAdminEventCard extends StatelessWidget {
   final CompetitionEvent event;
@@ -89,18 +90,18 @@ class CompetitionAdminEventCard extends StatelessWidget {
                       runSpacing: 6,
                       children: [
                         _compactInfo(
-                          Icons.category_outlined,
+                          AppIcons.grid,
                           event.primaryCategory?.name ?? '未分类',
                           isDark,
                         ),
                         _compactInfo(
-                          Icons.source_outlined,
+                          AppIcons.fileUp,
                           _sourceText(event),
                           isDark,
                         ),
                         if (event.updatedAt != null)
                           _compactInfo(
-                            Icons.update_rounded,
+                            AppIcons.refresh,
                             _updatedText(event.updatedAt),
                             isDark,
                           ),
@@ -116,7 +117,7 @@ class CompetitionAdminEventCard extends StatelessWidget {
                     if (!event.mutable)
                       OutlinedButton.icon(
                         onPressed: onTap,
-                        icon: const Icon(Icons.lock_outline_rounded, size: 15),
+                        icon: const Icon(AppIcons.lock, size: 15),
                         label: const Text('目录只读'),
                         style: OutlinedButton.styleFrom(
                           visualDensity: VisualDensity.compact,
@@ -164,7 +165,7 @@ class CompetitionAdminEventCard extends StatelessWidget {
                       AppPopupMenuButton<String>(
                         tooltip: '更多操作',
                         icon: Icon(
-                          Icons.more_horiz_rounded,
+                          AppIcons.more,
                           color: CompetitionUiTokens.subColor(isDark),
                         ),
                         onSelected: (value) {

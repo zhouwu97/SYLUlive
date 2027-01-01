@@ -8,6 +8,7 @@ import 'laundry_forms.dart';
 import 'laundry_widgets.dart';
 import 'penguin_api.dart';
 import 'penguin_session.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 Future<void> showDryerCheckout(
         BuildContext context, PenguinApi api, String nqt) =>
@@ -277,7 +278,7 @@ class _DryerCheckoutState extends State<_DryerCheckout> {
           action: IconButton(
               tooltip: '关闭吹风订单',
               onPressed: _submitting ? null : () => Navigator.pop(context),
-              icon: const Icon(Icons.close_rounded)),
+              icon: const Icon(AppIcons.close)),
           footer: api.isCurrent()
               ? _footer(context)
               : LaundryButton('关闭', () => Navigator.pop(context)),

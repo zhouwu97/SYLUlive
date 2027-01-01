@@ -64,7 +64,7 @@ class CheckInSuccessDialog extends StatelessWidget {
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Icon(
-                  Icons.celebration_rounded,
+                  AppIcons.party,
                   size: 24,
                   color: AppThemeTokens.of(context).warning,
                 ),
@@ -124,7 +124,7 @@ class CheckInSuccessDialog extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      Icons.bolt_rounded,
+                      AppIcons.bolt,
                       size: 16,
                       color: AppThemeTokens.of(context).warning,
                     ),

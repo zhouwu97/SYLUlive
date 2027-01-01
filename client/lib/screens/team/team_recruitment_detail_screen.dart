@@ -23,6 +23,7 @@ import '../../widgets/cached_avatar.dart';
 import '../../widgets/app_cached_image.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class TeamRecruitmentDetailScreen extends StatefulWidget {
   final int recruitmentId;
@@ -195,7 +196,7 @@ class _TeamRecruitmentDetailScreenState
           if (item.isOwner)
             IconButton(
               tooltip: '编辑招募',
-              icon: const Icon(Icons.edit_outlined),
+              icon: const Icon(AppIcons.edit),
               onPressed: () async {
                 final changed = await Navigator.push<bool>(
                   context,
@@ -209,7 +210,7 @@ class _TeamRecruitmentDetailScreenState
             ),
           IconButton(
             tooltip: '分享',
-            icon: const Icon(Icons.ios_share_outlined),
+            icon: const Icon(AppIcons.share),
             onPressed: () => _share(item),
           ),
           if (item.isOwner)
@@ -223,7 +224,7 @@ class _TeamRecruitmentDetailScreenState
                       dimension: 20,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.delete_outline_rounded),
+                  : const Icon(AppIcons.trash),
               onPressed: context
                       .watch<TeamRecruitmentProvider>()
                       .deletingIds
@@ -302,11 +303,11 @@ class _TeamRecruitmentDetailScreenState
                     '招募信息',
                     [
                       _infoRow(
-                          Icons.group_outlined,
+                          AppIcons.group,
                           '已加入 ${item.acceptedCount} / 计划招募 ${item.neededCount}，还缺 ${item.remainingCount} 人',
                           isDark),
                       _infoRow(
-                          Icons.event_outlined,
+                          AppIcons.cal,
                           item.deadline == null
                               ? '未设置截止日期'
                               : '截止 ${item.deadline!.year}-${item.deadline!.month.toString().padLeft(2, '0')}-${item.deadline!.day.toString().padLeft(2, '0')}',
@@ -463,7 +464,7 @@ class _TeamRecruitmentDetailScreenState
                       ChatDetailScreen(targetUser: _authorAsUser(item)),
                 ),
               ),
-              icon: const Icon(Icons.mail_outline_rounded),
+              icon: const Icon(AppIcons.mail),
               label: const Text('私信'),
             ),
           ),
@@ -506,7 +507,7 @@ class _TeamRecruitmentDetailScreenState
                     AppFeedback.success(error ?? '已退出队伍', context: context);
                     if (error == null) _load();
                   },
-            icon: const Icon(Icons.logout_rounded),
+            icon: const Icon(AppIcons.logout),
             label: Text(processing ? '处理中…' : '退出'),
           ),
         ),

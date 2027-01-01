@@ -12,6 +12,7 @@ import '../app_cached_image.dart';
 import '../app_card.dart';
 import '../cached_avatar.dart';
 import '../campus/campus_theme.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 抽奖页、超管抽奖管理与发布预览共用的组件。
 /// 颜色全部来自主题 Token；成功、警告、危险等状态色保持语义色，不随主题变化。
@@ -239,7 +240,7 @@ class _LotteryGiftArt extends StatelessWidget {
       child: Center(
         child: AppThemeStyle.of(context)
                 .serviceIcon(context, 'lottery', size: iconSize) ??
-            Icon(Icons.card_giftcard_rounded,
+            Icon(AppIcons.gift,
                 size: iconSize * 0.8, color: tokens.onPrimaryContainer),
       ),
     );
@@ -586,7 +587,7 @@ class _LotteryResultStrip extends StatelessWidget {
               fallbackText: winner.nickname,
             )
           else
-            Icon(Icons.hourglass_disabled_rounded,
+            Icon(AppIcons.hourglass,
                 size: 32, color: tokens.onPrimaryContainer),
           const SizedBox(width: 12),
           Expanded(
@@ -688,8 +689,8 @@ class _LotteryDescriptionCardState extends State<LotteryDescriptionCard> {
                 onPressed: () => setState(() => _expanded = !_expanded),
                 iconAlignment: IconAlignment.end,
                 icon: Icon(_expanded
-                    ? Icons.keyboard_arrow_up_rounded
-                    : Icons.keyboard_arrow_down_rounded),
+                    ? AppIcons.up
+                    : AppIcons.down),
                 label: Text(_expanded
                     ? '收起'
                     : parsed.items.isEmpty

@@ -10,6 +10,7 @@ import '../../providers/auth_provider.dart';
 import '../../widgets/security_session_guard.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../../utils/app_navigator.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 协调来自系统文件关联的 .sltheme 打开事件，阻止迟到的旧请求覆盖新主题并负责回收受管临时副本。
 class ThemeIncomingRequest {
@@ -195,7 +196,7 @@ class _ThemeTrialBannerHostState extends State<ThemeTrialBannerHost> {
               child: Row(
                 children: [
                   Icon(
-                    Icons.visibility_outlined,
+                    AppIcons.eye,
                     size: 18,
                     color: tokens.onPrimaryContainer,
                   ),

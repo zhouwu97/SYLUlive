@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 const marketContactTypeWeChat = 'wechat';
 const marketContactTypeQQ = 'qq';
@@ -21,13 +22,13 @@ String marketContactTypeLabel(String type) {
 IconData marketContactTypeIcon(String type) {
   switch (type) {
     case marketContactTypeWeChat:
-      return Icons.chat_bubble_outline_rounded;
+      return AppIcons.comment;
     case marketContactTypeQQ:
-      return Icons.alternate_email_rounded;
+      return AppIcons.at;
     case marketContactTypePhone:
-      return Icons.phone_outlined;
+      return AppIcons.call;
     default:
-      return Icons.contact_page_outlined;
+      return AppIcons.idCard;
   }
 }
 

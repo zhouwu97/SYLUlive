@@ -7,6 +7,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_motion.dart';
 import 'canteen_theme.dart';
 import '../app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 首页“同学最近在吃”独立评价卡。
 ///
@@ -222,7 +223,7 @@ class _CanteenRecentReviewCardState extends State<CanteenRecentReviewCard> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Icon(Icons.star_rounded,
+        const Icon(AppIcons.starFill,
             size: 16, color: CanteenTheme.star),
         const SizedBox(width: 2),
         Text(

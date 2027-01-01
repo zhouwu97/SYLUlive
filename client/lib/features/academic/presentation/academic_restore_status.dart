@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../widgets/app_card.dart';
 import '../../../theme/app_spacing.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 身份尚未确认不能显示空课表，但等待必须有明确的结束和重试入口。
 class AcademicRestoreStatus extends StatefulWidget {
@@ -70,7 +71,7 @@ class _AcademicRestoreStatusState extends State<AcademicRestoreStatus> {
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(AppSpacing.section),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Icon(failure ? Icons.sync_problem_rounded : Icons.sync_rounded,
+              Icon(failure ? AppIcons.offline : AppIcons.sync,
                   size: 32, color: colors.onSurfaceVariant),
               const SizedBox(height: 14),
               Text(failure ? '课表恢复暂未完成' : '正在恢复本机课表状态',

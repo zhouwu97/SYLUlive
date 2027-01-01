@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../models/publish_image_item.dart';
 import '../../../theme/app_theme_tokens.dart';
 import 'publish_image_grid.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 正文下方的图片：没图时只留一个添加方块，有图后复用网格与上传状态机。
 class PublishMediaSection extends StatelessWidget {
@@ -58,7 +59,7 @@ class PublishMediaSection extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.add_rounded, size: 30, color: tokens.textSecondary),
+                Icon(AppIcons.plus, size: 30, color: tokens.textSecondary),
                 const SizedBox(height: 5),
                 Text('0/9',
                     style:

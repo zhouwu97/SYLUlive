@@ -11,6 +11,7 @@ import '../../widgets/settings/settings_tile.dart';
 import 'agent_icon.dart';
 import 'agent_store.dart';
 import 'agent_surface.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 助手的二级页面延续对话页的底色和留白，分组之间不叠加卡片。
 class AgentSettingsPage extends StatelessWidget {
@@ -153,7 +154,7 @@ class _SwipeDelete extends StatelessWidget {
               color: AppColors.dangerFill,
               alignment: Alignment.centerRight,
               padding: const EdgeInsets.only(right: 24),
-              child: const Icon(Icons.delete_outline_rounded,
+              child: const Icon(AppIcons.trash,
                   size: 22, color: Colors.white)),
           onDismissed: (_) => delete(),
           child: child,

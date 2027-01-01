@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'sticker_catalog.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class StickerComposerPreview extends StatelessWidget {
   const StickerComposerPreview({
@@ -34,7 +35,7 @@ class StickerComposerPreview extends StatelessWidget {
             errorBuilder: (_, __, ___) => const SizedBox(
               width: 46,
               height: 46,
-              child: Icon(Icons.broken_image_outlined, size: 20),
+              child: Icon(AppIcons.imageOff, size: 20),
             ),
           ),
           const SizedBox(width: 10),
@@ -53,7 +54,7 @@ class StickerComposerPreview extends StatelessWidget {
             key: const ValueKey('remove-selected-sticker'),
             tooltip: '移除表情',
             onPressed: enabled ? onRemove : null,
-            icon: const Icon(Icons.close_rounded, size: 20),
+            icon: const Icon(AppIcons.close, size: 20),
           ),
         ],
       ),

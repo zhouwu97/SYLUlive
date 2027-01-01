@@ -1,6 +1,7 @@
 import 'package:shenliyuan/theme/app_theme_tokens.dart';
 import 'package:flutter/material.dart';
 import '../app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class GraduationWarningEmptyState extends StatelessWidget {
   const GraduationWarningEmptyState({super.key});
@@ -26,7 +27,7 @@ class GraduationWarningEmptyState extends StatelessWidget {
               color: accent.withValues(alpha: 0.12),
               shape: BoxShape.circle,
             ),
-            child: Icon(Icons.shield_outlined, size: 36, color: accent),
+            child: Icon(AppIcons.shield, size: 36, color: accent),
           ),
           const SizedBox(height: 20),
           const Text(

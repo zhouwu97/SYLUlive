@@ -219,7 +219,7 @@ class _AliasesTabState
                     ),
                     fallbackBackground: Theme.of(context).colorScheme.primary),
                 onPressed: _showAddAliasDialog,
-                icon: const Icon(Icons.add, size: 16),
+                icon: const Icon(AppIcons.plus, size: 16),
                 label: const Text('添加别名'),
               ),
             ],
@@ -231,7 +231,7 @@ class _AliasesTabState
           child: TextField(
             decoration: InputDecoration(
               hintText: '搜索别名或目标名称...',
-              prefixIcon: const Icon(Icons.search, size: 20),
+              prefixIcon: const Icon(AppIcons.search, size: 20),
               isDense: true,
               contentPadding:
                   const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
@@ -315,7 +315,7 @@ class _AliasesTabState
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             const SizedBox(width: 8),
-            const Icon(Icons.arrow_forward_rounded,
+            const Icon(AppIcons.arrowRight,
                 size: 14, color: Colors.grey),
             const SizedBox(width: 8),
             Expanded(
@@ -339,7 +339,7 @@ class _AliasesTabState
         ),
         trailing: IconButton(
           tooltip: '删除别名',
-          icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
+          icon: const Icon(AppIcons.trash, color: Colors.red, size: 20),
           onPressed: () => _confirmDeleteAlias(item),
         ),
       ),

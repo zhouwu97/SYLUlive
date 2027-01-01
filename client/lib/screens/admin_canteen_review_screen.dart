@@ -12,6 +12,7 @@ import '../widgets/canteen/canteen_pending_card.dart';
 import '../widgets/app_card.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 管理员食堂审核页：待审核食堂提交列表 + 通过/驳回。
 class AdminCanteenReviewScreen extends StatefulWidget {
@@ -227,7 +228,7 @@ class _AdminCanteenReviewScreenState extends State<AdminCanteenReviewScreen> {
               shape: BoxShape.circle,
             ),
             child: const Icon(
-              Icons.storefront,
+              AppIcons.market,
               color: AppColors.brandPrimary,
               size: 36,
             ),

@@ -5,6 +5,7 @@ import '../providers/theme_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
 import 'glass_container.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class AuthExpiredOverlay extends StatefulWidget {
   final VoidCallback onDismiss;
@@ -117,7 +118,7 @@ class _AuthExpiredOverlayState extends State<AuthExpiredOverlay>
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Icon(
-                  Icons.warning_amber_rounded,
+                  AppIcons.warn,
                   color: Colors.white,
                   size: 28,
                 ),
@@ -153,7 +154,7 @@ class _AuthExpiredOverlayState extends State<AuthExpiredOverlay>
               IconButton(
                 onPressed: _handleDismiss,
                 icon: Icon(
-                  Icons.close,
+                  AppIcons.close,
                   color: isDark
                       ? AppColors.iconMutedDark
                       : AppColors.iconMutedLight,

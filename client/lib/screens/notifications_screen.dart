@@ -29,6 +29,7 @@ import '../features/theme_pack/theme_submission_screen.dart';
 import '../features/campus_cats/campus_cats_screen.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 @visibleForTesting
 bool canLoadMoreNotifications({
@@ -583,7 +584,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
         child: TextButton.icon(
           onPressed: () => _loadReplies(loadMore: true),
           icon: Icon(
-            _loadMoreError == null ? Icons.expand_more : Icons.refresh,
+            _loadMoreError == null ? AppIcons.down : AppIcons.refresh,
             size: 18,
           ),
           label: Text(_loadMoreError ?? '加载更多通知'),
@@ -861,14 +862,14 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                     Theme.of(context).primaryColor.withValues(alpha: 0.1),
                 child: Icon(
                   type == 'water_moderation'
-                      ? Icons.admin_panel_settings_outlined
+                      ? AppIcons.gear
                       : type == 'course_evaluation_result'
-                          ? Icons.rate_review_outlined
+                          ? AppIcons.review
                           : type == 'lottery_won'
-                              ? Icons.card_giftcard_rounded
+                              ? AppIcons.gift
                               : type == 'campus_cat_result'
-                                  ? Icons.pets_rounded
-                                  : Icons.notifications,
+                                  ? AppIcons.paw
+                                  : AppIcons.bell,
                   color: Theme.of(context).primaryColor,
                   size: 20,
                 ),
@@ -958,7 +959,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            Icons.forum_outlined,
+            AppIcons.chats,
             size: 64,
             color: isDark ? Colors.white30 : Colors.grey[400],
           ),
@@ -983,7 +984,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              Icons.error_outline,
+              AppIcons.warn,
               size: 64,
               color: isDark ? Colors.white30 : Colors.grey[400],
             ),
@@ -999,7 +1000,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
             const SizedBox(height: 24),
             ElevatedButton.icon(
               onPressed: _loadReplies,
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(AppIcons.refresh),
               label: const Text('重试'),
             ),
           ],
@@ -1016,7 +1017,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              Icons.lock_outline,
+              AppIcons.lock,
               size: 64,
               color: isDark ? Colors.white30 : Colors.grey[400],
             ),
@@ -1038,7 +1039,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                   _loadReplies();
                 }
               },
-              icon: const Icon(Icons.login),
+              icon: const Icon(AppIcons.login),
               label: const Text('去登录'),
             ),
           ],

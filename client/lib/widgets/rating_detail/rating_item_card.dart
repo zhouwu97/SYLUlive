@@ -4,6 +4,7 @@ import '../cached_avatar.dart';
 import 'ranking_tokens.dart';
 import '../../utils/rating_time_formatter.dart';
 import 'rating_action_row.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 教师、专业评价列表里的一条评价，外层分组卡由列表决定。
 class RatingItemCard extends StatelessWidget {
@@ -60,7 +61,7 @@ class RatingItemCard extends StatelessWidget {
                 imageUrl: userAvatar?.trim().isNotEmpty == true
                     ? ApiConstants.fullUrl(userAvatar!.trim())
                     : null,
-                fallbackIcon: Icons.person_rounded,
+                fallbackIcon: AppIcons.meFill,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -89,7 +90,7 @@ class RatingItemCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              const Icon(Icons.star_rounded,
+              const Icon(AppIcons.starFill,
                   size: 17, color: RankingTokens.star),
               const SizedBox(width: 3),
               Text(

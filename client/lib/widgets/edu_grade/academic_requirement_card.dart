@@ -5,6 +5,7 @@ import '../../theme/app_theme_tokens.dart';
 import '../../theme/app_motion.dart';
 import 'academic_requirement_state.dart';
 import '../app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 可折叠的学分要求模块。
 ///
@@ -130,7 +131,7 @@ class _AcademicRequirementCardState extends State<AcademicRequirementCard> {
                     : AppMotion.fast,
                 curve: AppMotion.standard,
                 child: Icon(
-                  Icons.keyboard_arrow_down_rounded,
+                  AppIcons.down,
                   size: 24,
                   color: summaryColor,
                 ),
@@ -212,10 +213,10 @@ class _RequirementCourseRow extends StatelessWidget {
             padding: const EdgeInsets.only(top: 2),
             child: Icon(
               course.completed == true
-                  ? Icons.check_circle_rounded
+                  ? AppIcons.okFill
                   : course.completed == false
-                      ? Icons.remove_circle_outline_rounded
-                      : Icons.schedule_rounded,
+                      ? AppIcons.minusCircle
+                      : AppIcons.clock,
               size: 18,
               color: statusColor,
             ),

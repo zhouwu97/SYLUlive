@@ -24,6 +24,7 @@ import 'package:shenliyuan/services/post_draft_service.dart';
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 
 import '../helpers/load_test_fonts.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class FakeAuthProvider extends Fake
     with ChangeNotifier
@@ -506,7 +507,7 @@ void main() {
     expect(find.text('添加话题'), findsNothing);
     expect(find.text('地点'), findsNothing);
     expect(find.text('发布'), findsOneWidget);
-    expect(find.byIcon(Icons.post_add_outlined), findsNothing);
+    expect(find.byIcon(AppIcons.plusCircle), findsNothing);
   });
 
   testWidgets('首页写帖子进入后，点顶部内容切文章，清空后能原路切回', (tester) async {

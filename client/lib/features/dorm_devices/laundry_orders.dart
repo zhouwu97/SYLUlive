@@ -11,6 +11,7 @@ import 'laundry_controller.dart';
 import 'laundry_forms.dart';
 import 'laundry_widgets.dart';
 import 'ujing_api.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 每秒重绘一次，到点停在 0。
 class LaundryClock extends StatelessWidget {
@@ -44,7 +45,7 @@ class LaundryDeadline extends StatelessWidget {
         mainAxisAlignment:
             center ? MainAxisAlignment.center : MainAxisAlignment.start,
         children: [
-          Icon(Icons.schedule_rounded, size: 17, color: color),
+          Icon(AppIcons.clock, size: 17, color: color),
           const SizedBox(width: 6),
           Flexible(
               child: Text(text,
@@ -112,8 +113,8 @@ class LaundryOrders extends StatelessWidget {
                       ? null
                       : () => togglePickup(context, model, id, !on),
                   icon: Icon(on
-                      ? Icons.notifications_active_rounded
-                      : Icons.notifications_none_rounded)));
+                      ? AppIcons.bellFill
+                      : AppIcons.bell)));
     });
   }
 }

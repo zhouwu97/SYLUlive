@@ -7,6 +7,7 @@ import '../../utils/app_navigation.dart';
 import '../../widgets/app_card.dart';
 import 'agent_surface.dart';
 import 'agent_turn.dart' show weekday;
+import 'package:shenliyuan/theme/app_icons.dart';
 
 typedef _Item = ({
   DateTime start,
@@ -199,7 +200,7 @@ class _ResultState extends State<AgentResultCard> {
                                     duration: motion,
                                     curve: AppMotion.standard,
                                     child: const Icon(
-                                        Icons.keyboard_arrow_down_rounded,
+                                        AppIcons.down,
                                         size: 18)),
                                 label: Text(expanded
                                     ? '收起'
@@ -210,7 +211,7 @@ class _ResultState extends State<AgentResultCard> {
                                     AppNavigation.openTimetable(context),
                                 style: link,
                                 iconAlignment: IconAlignment.end,
-                                icon: const Icon(Icons.chevron_right_rounded,
+                                icon: const Icon(AppIcons.right,
                                     size: 18),
                                 label: const Text('跳到课表'))
                         ])

@@ -24,6 +24,7 @@ import '../features/academic/domain/academic_provider.dart';
 import '../widgets/app_card.dart';
 import '../widgets/app_art_icon.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class EduScreen extends StatefulWidget {
   const EduScreen({super.key});
@@ -203,8 +204,8 @@ class _EduScreenState extends State<EduScreen> {
                 ),
                 child: Icon(
                   context.watch<AcademicSessionController>().hasBoundIdentity
-                      ? Icons.check_circle_rounded
-                      : Icons.warning_rounded,
+                      ? AppIcons.okFill
+                      : AppIcons.warn,
                   color: context
                           .watch<AcademicSessionController>()
                           .hasBoundIdentity
@@ -330,7 +331,7 @@ class _EduScreenState extends State<EduScreen> {
             const SizedBox(height: 20),
             ElevatedButton.icon(
               onPressed: () => _showBindDialog(context, eduProvider),
-              icon: const Icon(Icons.link_rounded, size: 20),
+              icon: const Icon(AppIcons.link, size: 20),
               label: const Text('立即绑定教务',
                   style: TextStyle(fontWeight: FontWeight.w700)),
               style: ElevatedButton.styleFrom(

@@ -12,6 +12,7 @@ import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/screens/post_detail_screen.dart';
 
 import '../helpers/golden_viewport.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 可控 FakeDio：按场景返回回复列表 / 点赞结果 / 失败。
 class LikeScenarioDio extends Fake implements Dio {
@@ -323,18 +324,18 @@ void main() {
     Finder inside(Finder match) => find.descendant(of: sheet, matching: match);
     await tester.ensureVisible(inside(find.text('5')));
     await tester.pumpAndSettle();
-    await tester.tap(inside(find.byIcon(Icons.favorite_border)).last);
+    await tester.tap(inside(find.byIcon(AppIcons.heart)).last);
     await tester.pumpAndSettle();
     expect(inside(find.text('6')), findsOneWidget);
     // 另一条评论冲突会触发主列表强刷，强刷结果中没有第 3 条。
     final reads = dio.pageReads;
     dio.likeConflict = true;
-    await tester.tap(inside(find.byIcon(Icons.favorite_border)).first);
+    await tester.tap(inside(find.byIcon(AppIcons.heart)).first);
     await tester.pumpAndSettle();
     expect(dio.pageReads, greaterThan(reads));
     expect(inside(find.text('6')), findsOneWidget);
     dio.likeConflict = false;
-    await tester.tap(inside(find.byIcon(Icons.favorite)));
+    await tester.tap(inside(find.byIcon(AppIcons.heartFill)));
     await tester.pumpAndSettle();
     expect(inside(find.text('5')), findsOneWidget);
     expect((dio.likeRequests, dio.unlikeRequests), (2, 1));
@@ -343,20 +344,20 @@ void main() {
   testWidgets('成功：♡12 → 点击 → 立即 ♥13 → 2xx → 保持 ♥13', (tester) async {
     final dio = await pumpDetailWithReply(tester);
 
-    // 初始：未点赞，显示 favorite_border
-    expect(find.byIcon(Icons.favorite_border), findsWidgets);
+    // 初始：未点赞，显示空心
+    expect(find.byIcon(AppIcons.heart), findsWidgets);
     expect(find.text('12'), findsWidgets);
 
-    await tester.tap(find.byIcon(Icons.favorite_border).first);
+    await tester.tap(find.byKey(const ValueKey('reply-like-icon-1-false')));
     await tester.pump();
 
-    // 乐观更新：立即变成 favorite
-    expect(find.byIcon(Icons.favorite), findsWidgets);
+    // 乐观更新：立即变成实心
+    expect(find.byIcon(AppIcons.heartFill), findsWidgets);
     expect(find.text('13'), findsWidgets);
 
     // 请求完成
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.favorite), findsWidgets);
+    expect(find.byIcon(AppIcons.heartFill), findsWidgets);
     expect(find.text('13'), findsWidgets);
     expect(dio.likeRequests, 1);
   });
@@ -370,14 +371,14 @@ void main() {
       ),
     );
 
-    await tester.tap(find.byIcon(Icons.favorite_border).first);
+    await tester.tap(find.byKey(const ValueKey('reply-like-icon-1-false')));
     await tester.pump();
-    expect(find.byIcon(Icons.favorite), findsWidgets);
+    expect(find.byIcon(AppIcons.heartFill), findsWidgets);
 
     await tester.pumpAndSettle();
     // 回滚
-    expect(find.byIcon(Icons.favorite_border), findsWidgets);
-    expect(find.byIcon(Icons.favorite), findsNothing);
+    expect(find.byIcon(AppIcons.heart), findsWidgets);
+    expect(find.byIcon(AppIcons.heartFill), findsNothing);
     expect(find.text('12'), findsWidgets);
   });
 
@@ -390,14 +391,14 @@ void main() {
       ),
     );
 
-    await tester.tap(find.byIcon(Icons.favorite).first);
+    await tester.tap(find.byIcon(AppIcons.heartFill).first);
     await tester.pump();
-    expect(find.byIcon(Icons.favorite_border), findsWidgets);
+    expect(find.byIcon(AppIcons.heart), findsWidgets);
     expect(find.text('12'), findsWidgets);
 
     await tester.pumpAndSettle();
     // 回滚到已点赞
-    expect(find.byIcon(Icons.favorite), findsWidgets);
+    expect(find.byIcon(AppIcons.heartFill), findsWidgets);
     expect(find.text('13'), findsWidgets);
     expect(dio.unlikeRequests, 1);
   });
@@ -411,11 +412,11 @@ void main() {
       ),
     );
 
-    await tester.tap(find.byIcon(Icons.favorite_border).first);
+    await tester.tap(find.byKey(const ValueKey('reply-like-icon-1-false')));
     await tester.pump(const Duration(milliseconds: 50));
 
     // 在途期间再点一次：应被 pending 拦截
-    await tester.tap(find.byIcon(Icons.favorite).first, warnIfMissed: false);
+    await tester.tap(find.byIcon(AppIcons.heartFill).first, warnIfMissed: false);
     await tester.pump(const Duration(milliseconds: 50));
     await tester.pumpAndSettle();
 
@@ -431,11 +432,11 @@ void main() {
       ),
     );
 
-    await tester.tap(find.byIcon(Icons.favorite_border).first);
+    await tester.tap(find.byKey(const ValueKey('reply-like-icon-1-false')));
     await tester.pumpAndSettle();
 
     // 回滚到服务端一致的旧状态
-    expect(find.byIcon(Icons.favorite_border), findsWidgets);
+    expect(find.byIcon(AppIcons.heart), findsWidgets);
     expect(find.text('12'), findsWidgets);
   });
 }

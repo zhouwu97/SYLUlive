@@ -15,6 +15,7 @@ import '../domain/academic_provider.dart';
 import '../domain/academic_repository.dart';
 import '../../../theme/app_theme_tokens.dart';
 import '../../../widgets/settings/settings_switch.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 教务登录入口，按实际数据源说明凭据保存方式并取得对应授权。
 final class AcademicLoginDialog extends StatefulWidget {
@@ -588,8 +589,8 @@ class _AcademicLoginDialogState extends State<AcademicLoginDialog> {
                                     setState(() => _obscure = !_obscure),
                                 icon: Icon(
                                   _obscure
-                                      ? Icons.visibility_off_rounded
-                                      : Icons.visibility_rounded,
+                                      ? AppIcons.eyeOff
+                                      : AppIcons.eye,
                                   size: 22,
                                   color: tokens.textTertiary,
                                 ),
@@ -840,7 +841,7 @@ final class _CaptchaPanel extends StatelessWidget {
                       gaplessPlayback: true,
                       semanticLabel: '教务验证码图片',
                       errorBuilder: (_, __, ___) => const Icon(
-                        Icons.broken_image_outlined,
+                        AppIcons.imageOff,
                         semanticLabel: '验证码图片加载失败',
                       ),
                     ),
@@ -849,7 +850,7 @@ final class _CaptchaPanel extends StatelessWidget {
             IconButton(
               tooltip: '换一张验证码',
               onPressed: enabled ? onRefresh : null,
-              icon: const Icon(Icons.refresh_rounded),
+              icon: const Icon(AppIcons.refresh),
             ),
           ],
         ),
@@ -890,7 +891,7 @@ final class _FailureMessage extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            Icons.error_outline,
+            AppIcons.warn,
             size: 20,
             color: AppThemeTokens.of(context).error,
           ),

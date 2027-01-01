@@ -18,6 +18,7 @@ import '../helpers/active_backdrop_filters.dart';
 import '../helpers/golden_viewport.dart';
 import '../helpers/golden_test_app.dart';
 import '../helpers/load_test_fonts.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 Future<void> _frame(WidgetTester tester, GlobalKey capture, String name,
     {Offset? inside, Offset? outside, int surfaceRed = 255}) async {
@@ -96,7 +97,8 @@ void main() {
             press: 0,
             pointer: Offset.zero,
             labels: ['首页'],
-            icons: [Icons.home],
+            icons: [AppIcons.home],
+            selectedIcons: [AppIcons.homeFill],
             badges: {},
             accent: Colors.teal,
             enabled: false,

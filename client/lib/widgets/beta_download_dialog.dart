@@ -7,6 +7,7 @@ import '../services/app_update_coordinator.dart';
 import '../theme/app_theme_tokens.dart';
 import 'app_dialog.dart';
 import 'app_release_dialog.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 Future<void> showBetaDownloadDialog(
     BuildContext context, AppUpdateCoordinator coordinator, AppUpdateInfo info,
@@ -83,7 +84,7 @@ class _BetaDownloadDialogState extends State<BetaDownloadDialog> {
       info: widget.info,
       badge: 'BETA 测试版',
       subtitle: '提前体验新功能',
-      icon: Icons.download_outlined,
+      icon: AppIcons.download,
       title:
           widget.info.title.trim().isEmpty ? '下载 Beta 测试版' : widget.info.title,
       onClose: () => Navigator.of(context).pop(),
@@ -140,7 +141,7 @@ class _BetaDownloadDialogState extends State<BetaDownloadDialog> {
                 foregroundColor: colors.primary,
                 minimumSize: const Size(0, 40)),
             iconAlignment: IconAlignment.end,
-            icon: const Icon(Icons.north_east_rounded, size: 14),
+            icon: const Icon(AppIcons.external, size: 14),
             label: const Text('GitHub 下载', style: TextStyle(fontSize: 12)),
           ),
         ],
@@ -157,7 +158,7 @@ class _BetaDownloadDialogState extends State<BetaDownloadDialog> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.info_outline_rounded, size: 18, color: colors.primary),
+            Icon(AppIcons.info, size: 18, color: colors.primary),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -181,7 +182,7 @@ class _BetaDownloadDialogState extends State<BetaDownloadDialog> {
             minimumSize: const Size.fromHeight(48),
             visualDensity: VisualDensity.standard,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),),
-        icon: const Icon(Icons.download_outlined, size: 18),
+        icon: const Icon(AppIcons.download, size: 18),
         label: Text(_opening ? '正在打开…' : '下载 Beta 版',
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),

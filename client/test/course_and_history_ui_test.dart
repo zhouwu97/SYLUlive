@@ -21,6 +21,7 @@ import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 
 import 'helpers/active_backdrop_filters.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class _TestAuthProvider extends AuthProvider {
   _TestAuthProvider() : super(Dio(), loadStoredAuth: false);
@@ -410,7 +411,7 @@ void main() {
       expect(find.text('校园资讯'), findsWidgets);
       expect(find.text('帖子'), findsOneWidget);
       expect(find.text('2026-2027学年开学通知'), findsOneWidget);
-      expect(find.byIcon(Icons.delete_sweep_outlined), findsOneWidget);
+      expect(find.byIcon(AppIcons.trash), findsOneWidget);
     });
   });
 

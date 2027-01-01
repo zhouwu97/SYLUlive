@@ -14,6 +14,7 @@ import '../../widgets/app_card.dart';
 import '../../widgets/state_placeholder.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class MyPollsScreen extends StatefulWidget {
   const MyPollsScreen({super.key});
@@ -108,8 +109,8 @@ class _MyPollsScreenState extends State<MyPollsScreen>
                         constraints: const BoxConstraints(minHeight: 240),
                         child: StatePlaceholder(
                           icon: state.error == null
-                              ? Icons.poll_outlined
-                              : Icons.cloud_off_outlined,
+                              ? AppIcons.views
+                              : AppIcons.offline,
                           title: state.error ??
                               (_scope == 'created' ? '还没有发起投票' : '还没有参与投票'),
                           actionLabel: state.error == null ? null : '重新加载',
@@ -163,15 +164,15 @@ class _MyPollsScreenState extends State<MyPollsScreen>
                                               .closePoll(post.pollMeta!.id)
                                           : null,
                                       icon: const Icon(
-                                          Icons.stop_circle_outlined),
+                                          AppIcons.stopCircle),
                                       label: const Text('结束')),
                                   TextButton.icon(
                                       onPressed: () => _edit(post),
-                                      icon: const Icon(Icons.edit_outlined),
+                                      icon: const Icon(AppIcons.edit),
                                       label: const Text('编辑')),
                                   TextButton.icon(
                                       onPressed: () => _delete(post),
-                                      icon: const Icon(Icons.delete_outline),
+                                      icon: const Icon(AppIcons.trash),
                                       label: const Text('删除'))
                                 ])),
                         ]);

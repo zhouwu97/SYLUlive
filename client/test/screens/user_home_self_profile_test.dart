@@ -18,6 +18,7 @@ import 'package:shenliyuan/providers/water_section_provider.dart';
 import 'package:shenliyuan/screens/user_home_screen.dart';
 import 'package:shenliyuan/widgets/global_background_wrapper.dart';
 import 'package:shenliyuan/widgets/community_post_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class _ProfileRouteAdapter implements HttpClientAdapter {
   final requestedPaths = <String>[];
@@ -306,8 +307,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.byIcon(Icons.female), findsOneWidget);
-    expect(find.byIcon(Icons.male), findsNothing);
+    expect(find.byIcon(AppIcons.female), findsOneWidget);
+    expect(find.byIcon(AppIcons.male), findsNothing);
     expect(adapter.requestedPaths, contains('/user/profile'));
     expect(adapter.requestedPaths, isNot(contains('/user/2')));
   }, timeout: const Timeout(Duration(seconds: 20)));
@@ -498,8 +499,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.byIcon(Icons.female), findsNothing);
-    expect(find.byIcon(Icons.male), findsNothing);
+    expect(find.byIcon(AppIcons.female), findsNothing);
+    expect(find.byIcon(AppIcons.male), findsNothing);
 
     // 打开编辑页
     await tester.tap(find.text('编辑资料'));

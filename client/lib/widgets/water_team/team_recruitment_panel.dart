@@ -9,6 +9,7 @@ import '../../providers/water_team_provider.dart';
 import '../../screens/water_team/team_recruitment_applications_screen.dart';
 import 'team_application_sheet.dart';
 import '../app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 帖子详情中的招募摘要。审批列表独立跳转，避免详情页承担长列表状态。
 ///
@@ -117,7 +118,7 @@ class TeamRecruitmentPanel extends StatelessWidget {
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          const Icon(Icons.groups_2_outlined, size: 20),
+          const Icon(AppIcons.group, size: 20),
           const SizedBox(width: 7),
           const Expanded(
               child: Text('组队招募',
@@ -166,7 +167,7 @@ class TeamRecruitmentPanel extends StatelessWidget {
                   onChanged?.call(updated);
                 }
               },
-              icon: const Icon(Icons.fact_check_outlined, size: 17),
+              icon: const Icon(AppIcons.task, size: 17),
               label: const Text('管理申请'),
             ),
             const SizedBox(width: 8),
@@ -200,7 +201,7 @@ class TeamRecruitmentPanel extends StatelessWidget {
                     onPressed: processing
                         ? null
                         : () => _apply(context, meta),
-                    icon: const Icon(Icons.person_add_alt_1, size: 17),
+                    icon: const Icon(AppIcons.userAdd, size: 17),
                     label: Text(meta.isRejected || meta.isCancelled
                         ? '重新申请'
                         : '申请加入'));
@@ -211,7 +212,7 @@ class TeamRecruitmentPanel extends StatelessWidget {
               alignment: Alignment.centerRight,
               child: FilledButton.icon(
                   onPressed: () => Navigator.pushNamed(context, '/login'),
-                  icon: const Icon(Icons.login_rounded, size: 17),
+                  icon: const Icon(AppIcons.login, size: 17),
                   label: const Text('登录后申请'))),
         ] else if (meta.isFull) ...[
           _statusRow('当前已满员', isDark),

@@ -13,6 +13,7 @@ import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/providers/canteen_provider.dart';
 import 'package:shenliyuan/screens/canteen_review_editor_screen.dart';
 import 'package:shenliyuan/services/canteen_review_draft_repository.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class FakeAdapter implements HttpClientAdapter {
   final Future<ResponseBody> Function(RequestOptions options) _handler;
@@ -155,7 +156,7 @@ Future<void> _completeDimensions(WidgetTester tester) async {
     final row =
         find.ancestor(of: find.text(label), matching: find.byType(Row)).first;
     final score = find
-        .descendant(of: row, matching: find.byIcon(Icons.star_rounded))
+        .descendant(of: row, matching: find.byIcon(AppIcons.starFill))
         .last;
     await tester.ensureVisible(score);
     await tester.tap(score);
@@ -167,7 +168,7 @@ Future<void> _setTasteDimension(WidgetTester tester, int score) async {
   final row =
       find.ancestor(of: find.text('味道'), matching: find.byType(Row)).first;
   final scoreButton = find
-      .descendant(of: row, matching: find.byIcon(Icons.star_rounded))
+      .descendant(of: row, matching: find.byIcon(AppIcons.starFill))
       .at(score - 1);
   await tester.ensureVisible(scoreButton);
   await tester.tap(scoreButton);
@@ -348,7 +349,7 @@ void main() {
 
     // 4. 逐个删除已选择的菜品后恢复为空
     for (var remaining = 2; remaining > 0; remaining--) {
-      final closeIcons = find.byIcon(Icons.close_rounded);
+      final closeIcons = find.byIcon(AppIcons.close);
       expect(closeIcons, findsNWidgets(remaining));
       await tester.ensureVisible(closeIcons.first);
       await tester.pumpAndSettle();

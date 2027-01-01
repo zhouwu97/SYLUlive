@@ -5,6 +5,7 @@ import 'package:shenliyuan/widgets/canteen/dish_photo_mosaic.dart';
 import 'package:shenliyuan/screens/image_viewer_screen.dart';
 
 import '../../helpers/mock_public_image_http.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 Widget _wrap(List<String> imageUrls, {ValueChanged<String>? onImageError}) {
   return MaterialApp(
@@ -155,6 +156,6 @@ void main() {
           w is CachedNetworkImage && w.imageUrl.contains('ok_v1_medium.jpg')),
       findsOneWidget,
     );
-    expect(find.byIcon(Icons.cloud_off_rounded), findsOneWidget);
+    expect(find.byIcon(AppIcons.offline), findsOneWidget);
   });
 }

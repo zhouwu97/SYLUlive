@@ -14,6 +14,7 @@ import 'laundry_orders.dart';
 import 'laundry_programs.dart';
 import 'laundry_widgets.dart';
 import 'ujing_api.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 typedef WashSelection = ({
   WashTarget target,
@@ -300,7 +301,7 @@ class _CheckoutState extends State<_Checkout> {
                     backgroundColor: AppThemeTokens.of(context).surfaceMuted,
                     minimumSize: const Size.square(36)),
                 onPressed: _busy == null ? close : null,
-                icon: Icon(Icons.close_rounded,
+                icon: Icon(AppIcons.close,
                     size: 20, color: AppThemeTokens.of(context).textSecondary)),
             footer: _busy != null
                 ? null
@@ -480,7 +481,7 @@ class _CheckoutState extends State<_Checkout> {
                   AppFeedback.success('订单号已复制', context: context);
                 },
                 icon:
-                    Icon(Icons.copy_rounded, size: 17, color: t.textSecondary)),
+                    Icon(AppIcons.copy, size: 17, color: t.textSecondary)),
           ]),
       ], padding: const EdgeInsets.fromLTRB(18, 12, 18, 10)),
     ];
@@ -516,7 +517,7 @@ class _Steps extends StatelessWidget {
                       backgroundColor:
                           i <= current ? t.primaryFill : t.surfaceMuted,
                       child: i < current
-                          ? Icon(Icons.check_rounded,
+                          ? Icon(AppIcons.check,
                               size: 15, color: t.onPrimaryFill)
                           : Text('${i + 1}',
                               textScaler: TextScaler.noScaling,
@@ -559,7 +560,7 @@ class _Warning extends StatelessWidget {
                 : AppColors.warningSurfaceLight,
             borderRadius: BorderRadius.circular(18)),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(Icons.warning_amber_rounded, size: 21, color: color),
+          Icon(AppIcons.warn, size: 21, color: color),
           const SizedBox(width: 10),
           Expanded(
               child: Semantics(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 学业总览固定隐私与用途边界，避免统计结果被误解为毕业审核结论。
 class AcademicPrivacyNotice extends StatelessWidget {
@@ -19,7 +20,7 @@ class AcademicPrivacyNotice extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            Icons.privacy_tip_outlined,
+            AppIcons.info,
             size: 18,
             color: colors.onSurfaceVariant,
           ),

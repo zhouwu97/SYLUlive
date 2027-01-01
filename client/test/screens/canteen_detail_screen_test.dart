@@ -10,6 +10,7 @@ import 'package:shenliyuan/providers/canteen_provider.dart';
 import 'package:shenliyuan/screens/canteen_detail_screen.dart';
 import 'package:shenliyuan/widgets/canteen/canteen_detail_skeleton.dart';
 import 'package:shenliyuan/widgets/canteen/canteen_status_image.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class FakeAdapter implements HttpClientAdapter {
   final Future<ResponseBody> Function(RequestOptions options) _handler;
@@ -414,7 +415,7 @@ void main() {
     expect(find.text('小面好吃'), findsOneWidget);
     expect(find.text('夯爆了'), findsOneWidget);
     // 星级简化为单星数字，不出现五个重复星
-    expect(find.byIcon(Icons.star_rounded), findsWidgets);
+    expect(find.byIcon(AppIcons.starFill), findsWidgets);
     // 无独立卡片容器
     expect(find.byType(Card), findsNothing);
   });
@@ -438,7 +439,7 @@ void main() {
 
     // 验证：显示错误提示与重新加载按钮
     expect(find.widgetWithText(FilledButton, '重新加载'), findsOneWidget);
-    expect(find.byIcon(Icons.wifi_off_rounded), findsOneWidget);
+    expect(find.byIcon(AppIcons.wifiOff), findsOneWidget);
 
     // 点击“重新加载”
     await tester.tap(find.widgetWithText(FilledButton, '重新加载'));

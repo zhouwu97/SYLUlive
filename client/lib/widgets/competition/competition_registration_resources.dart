@@ -4,6 +4,7 @@ import '../../models/competition.dart';
 import '../../platform/contracts/external_navigator.dart';
 import '../../utils/app_feedback.dart';
 import 'competition_ui_tokens.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 官网只作为信息来源，不把链接或收藏计划误称为报名成功。
 class CompetitionRegistrationResources extends StatelessWidget {
@@ -84,7 +85,7 @@ class CompetitionRegistrationResources extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Icon(
-                    Icons.open_in_new_rounded,
+                    AppIcons.external,
                     size: 18,
                     color: CompetitionUiTokens.subColor(isDark),
                   ),

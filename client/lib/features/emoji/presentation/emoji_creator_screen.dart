@@ -12,6 +12,7 @@ import 'emoji_session_state.dart';
 import 'emoji_submissions_screen.dart';
 import 'emoji_ui.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class EmojiCreatorScreen extends StatefulWidget {
   const EmojiCreatorScreen({super.key, this.store});
@@ -130,10 +131,10 @@ class _EmojiCreatorScreenState extends EmojiSessionState<EmojiCreatorScreen> {
                         ListTile(
                             contentPadding: EdgeInsets.zero,
                             leading: Icon(creator.active
-                                ? Icons.verified_outlined
+                                ? AppIcons.seal
                                 : creator.status == 'pending'
-                                    ? Icons.hourglass_top
-                                    : Icons.info_outline),
+                                    ? AppIcons.hourglass
+                                    : AppIcons.info),
                             title: Text(emojiCreatorStatus(creator.status)),
                             subtitle: creator.reviewReason.isEmpty
                                 ? null
@@ -142,12 +143,12 @@ class _EmojiCreatorScreenState extends EmojiSessionState<EmojiCreatorScreen> {
                           FilledButton.icon(
                               onPressed: () => _open(true),
                               icon: const Icon(
-                                  Icons.add_photo_alternate_outlined),
+                                  AppIcons.imageAdd),
                               label: const Text('制作表情包')),
                           const SizedBox(height: AppSpacing.sm),
                           OutlinedButton.icon(
                               onPressed: () => _open(false),
-                              icon: const Icon(Icons.collections_outlined),
+                              icon: const Icon(AppIcons.images),
                               label: const Text('我的作品')),
                           const EmojiSectionHeader(
                               title: '准备图片和对应文字',

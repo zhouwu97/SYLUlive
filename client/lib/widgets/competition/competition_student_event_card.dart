@@ -5,6 +5,7 @@ import 'competition_status_helper.dart';
 import 'competition_ui_tokens.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CompetitionStudentEventCard extends StatelessWidget {
   final CompetitionEvent event;
@@ -114,7 +115,7 @@ class CompetitionStudentEventCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Icon(
-                      Icons.rule_rounded,
+                      AppIcons.task,
                       size: 16,
                       color: CompetitionUiTokens.accent(isDark),
                     ),
@@ -196,7 +197,7 @@ class CompetitionStudentEventCard extends StatelessWidget {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : Icon(
-                            joined ? Icons.check_rounded : Icons.add_rounded,
+                            joined ? AppIcons.check : AppIcons.plus,
                             size: 17,
                           ),
                     label: Text(
@@ -237,7 +238,7 @@ Widget _matchPill(String label, String tier, bool isDark) {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.auto_awesome_rounded, size: 12, color: color),
+        Icon(AppIcons.spark, size: 12, color: color),
         const SizedBox(width: 4),
         Text(
           label,

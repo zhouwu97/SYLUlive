@@ -8,6 +8,7 @@ import '../../widgets/glass_capsule.dart';
 import '../../widgets/responsive_content.dart';
 import '../../widgets/motion/busy_label.dart';
 import '../../widgets/motion/pressable_scale.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 登录、注册、找回密码共用的页面骨架：左上角按钮、居中内容、贴底的说明。
 class AuthScaffold extends StatelessWidget {
@@ -94,7 +95,7 @@ class AuthCloseButton extends StatelessWidget {
   Widget build(BuildContext context) => GlassCapsule(
         child: GlassCapsuleButton(
           tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-          icon: const Icon(Icons.close_rounded, size: 22),
+          icon: const Icon(AppIcons.close, size: 22),
           onPressed: () => Navigator.maybePop(context),
         ),
       );
@@ -243,8 +244,8 @@ class AuthField extends StatelessWidget {
                 onPressed: onToggleObscure,
                 icon: Icon(
                   obscure
-                      ? Icons.visibility_off_rounded
-                      : Icons.visibility_rounded,
+                      ? AppIcons.eyeOff
+                      : AppIcons.eye,
                   size: 22,
                   color: tokens.textTertiary,
                 ),
@@ -269,7 +270,7 @@ class AuthErrorText extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Icon(Icons.error_rounded, size: 16, color: color),
+            child: Icon(AppIcons.warn, size: 16, color: color),
           ),
           const SizedBox(width: 5),
           Expanded(

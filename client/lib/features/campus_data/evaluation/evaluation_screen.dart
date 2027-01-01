@@ -23,6 +23,7 @@ import '../../../theme/app_theme_tokens.dart';
 import '../../../theme/app_colors.dart';
 import 'evaluation_automation_bar.dart';
 import '../../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
 //  Main screen
@@ -189,7 +190,7 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : Icon(
-                      Icons.auto_fix_high,
+                      AppIcons.spark,
                       color: canFill ? null : Colors.grey,
                     ),
               tooltip: '一键填写',
@@ -213,7 +214,7 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
                   enabled: !_isRunning,
                   child: const Row(
                     children: [
-                      Icon(Icons.refresh, size: 20),
+                      Icon(AppIcons.refresh, size: 20),
                       SizedBox(width: 8),
                       Text('刷新页面'),
                     ],
@@ -224,7 +225,7 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
                   enabled: !_isRunning,
                   child: const Row(
                     children: [
-                      Icon(Icons.home_outlined, size: 20),
+                      Icon(AppIcons.home, size: 20),
                       SizedBox(width: 8),
                       Text('评价首页'),
                     ],
@@ -234,7 +235,7 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
                   value: 'diagnostics',
                   child: Row(
                     children: [
-                      Icon(Icons.bug_report_outlined, size: 20),
+                      Icon(AppIcons.bug, size: 20),
                       SizedBox(width: 8),
                       Text('页面诊断'),
                     ],
@@ -244,7 +245,7 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
                   value: 'clear_cookies',
                   child: Row(
                     children: [
-                      Icon(Icons.cleaning_services_outlined, size: 20),
+                      Icon(AppIcons.broom, size: 20),
                       SizedBox(width: 8),
                       Text('清除登录状态'),
                     ],
@@ -286,13 +287,13 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.public_off, size: 40),
+                            const Icon(AppIcons.globe, size: 40),
                             const SizedBox(height: 16),
                             Text(error, textAlign: TextAlign.center),
                             const SizedBox(height: 16),
                             FilledButton.icon(
                               onPressed: _evalCtrl.goToIndex,
-                              icon: const Icon(Icons.refresh),
+                              icon: const Icon(AppIcons.refresh),
                               label: const Text('重试'),
                             ),
                           ],
@@ -410,7 +411,7 @@ class EvaluationInfoBanner extends StatelessWidget {
       child: Row(
         children: [
           Icon(
-            Icons.info_outline,
+            AppIcons.info,
             size: 16,
             color: isDark ? Colors.white60 : Colors.blueGrey,
           ),
@@ -531,10 +532,10 @@ class EvaluationResultSheet {
                 children: [
                   Icon(
                     hasError
-                        ? Icons.error_outline
+                        ? AppIcons.warn
                         : result.hasUnresolved
-                            ? Icons.warning_amber_rounded
-                            : Icons.check_circle_outline,
+                            ? AppIcons.warn
+                            : AppIcons.ok,
                     color: hasError
                         ? AppThemeTokens.of(context).error
                         : result.hasUnresolved
@@ -583,7 +584,7 @@ class EvaluationResultSheet {
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      Icon(Icons.edit_note,
+                      Icon(AppIcons.edit,
                           size: 18, color: AppThemeTokens.of(context).warning),
                       const SizedBox(width: 8),
                       Flexible(
@@ -630,7 +631,7 @@ class EvaluationResultSheet {
                   child: Row(
                     children: [
                       const Icon(
-                        Icons.info_outline,
+                        AppIcons.info,
                         size: 18,
                         color: Colors.blue,
                       ),

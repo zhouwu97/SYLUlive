@@ -91,8 +91,8 @@ class _RecordsTabState
                     children: [
                       Icon(
                         isCourseAction
-                            ? Icons.school_rounded
-                            : Icons.history_edu_rounded,
+                            ? AppIcons.campus
+                            : AppIcons.file,
                         size: 18,
                         color: isCourseAction
                             ? Colors.blue
@@ -160,7 +160,7 @@ class _RecordsTabState
                             ),
                           ),
                           const SizedBox(width: 6),
-                          const Icon(Icons.arrow_forward,
+                          const Icon(AppIcons.arrowRight,
                               size: 12, color: Colors.grey),
                           const SizedBox(width: 6),
                           Expanded(

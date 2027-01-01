@@ -27,6 +27,7 @@ import 'agent_tools.dart';
 import 'agent_turn.dart';
 import 'figure/blocks.dart';
 import 'lesson.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class AgentMessages extends StatelessWidget {
   const AgentMessages(this.turn,
@@ -219,7 +220,7 @@ class _Failure extends StatelessWidget {
     final secondary = appContentSecondaryColor(context, t.textSecondary);
     return AgentPanel(
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Icon(stopped ? Icons.stop_circle_outlined : Icons.cloud_off_outlined,
+      Icon(stopped ? AppIcons.stopCircle : AppIcons.offline,
           size: 23, color: stopped ? secondary : t.error),
       const SizedBox(width: 12),
       Expanded(
@@ -294,13 +295,13 @@ class _SyncNotice extends StatelessWidget {
     if (name == '宿舍设备') {
       return TextButton.icon(
           onPressed: () => open(context),
-          icon: const Icon(Icons.open_in_new_rounded, size: 18),
+          icon: const Icon(AppIcons.external, size: 18),
           label: const Text('打开宿舍设备'));
     }
     return AiPressable(
         onTap: () => open(context),
         child: AgentNoteLine(
-            icon: Icons.warning_amber_rounded,
+            icon: AppIcons.warn,
             iconColor: t.warning,
             text: name == '二课分' ? '打开二课分核对学年和活动' : '$name未同步，结果不完整',
             textColor: t.warning,
@@ -310,7 +311,7 @@ class _SyncNotice extends StatelessWidget {
                       fontSize: 13.5,
                       fontWeight: FontWeight.w600,
                       color: t.primary)),
-              Icon(Icons.chevron_right_rounded, size: 18, color: t.primary)
+              Icon(AppIcons.right, size: 18, color: t.primary)
             ])));
   }
 }

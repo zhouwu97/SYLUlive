@@ -24,6 +24,7 @@ import '../theme/app_colors.dart';
 import 'lottery_screen.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class SuperAdminScreen extends StatefulWidget {
   const SuperAdminScreen({super.key});
@@ -262,7 +263,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
           child: TextField(
             decoration: const InputDecoration(
               hintText: '搜索用户 ID、学号/账号或昵称',
-              prefixIcon: Icon(Icons.search),
+              prefixIcon: Icon(AppIcons.search),
             ),
             onChanged: (v) {
               _searchQuery = v;
@@ -399,7 +400,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
                       TextButton.icon(
                         onPressed: () => _approveInvitation(inv, false),
                         icon: const Icon(
-                          Icons.close,
+                          AppIcons.close,
                           size: 16,
                           color: Colors.red,
                         ),
@@ -411,7 +412,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
                       const SizedBox(width: 8),
                       ElevatedButton.icon(
                         onPressed: () => _approveInvitation(inv, true),
-                        icon: const Icon(Icons.check, size: 16),
+                        icon: const Icon(AppIcons.check, size: 16),
                         label: const Text('同意'),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.successFill,
@@ -584,7 +585,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
                 child: TextButton.icon(
                   onPressed: () =>
                       _showRevokeExpDialog(adminId, adminName, adminExp),
-                  icon: const Icon(Icons.undo, size: 16, color: Colors.red),
+                  icon: const Icon(AppIcons.undo, size: 16, color: Colors.red),
                   label: const Text(
                     '追回经验',
                     style: TextStyle(color: Colors.red, fontSize: 12),
@@ -709,7 +710,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
           }
           final error = snapshot.error;
           return StatePlaceholder(
-            icon: Icons.cloud_off_outlined,
+            icon: AppIcons.offline,
             title: error is DioException
                 ? AppFeedback.dioErrorMessage(error, fallback: '抽奖参与者加载失败')
                 : '抽奖参与者加载失败',
@@ -785,7 +786,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
                               ? ongoingTitle
                               : null,
                         ),
-                icon: const Icon(Icons.add_rounded),
+                icon: const Icon(AppIcons.plus),
                 label: const Text('发布抽奖'),
               ),
             ),
@@ -1021,7 +1022,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
                         onPressed: _lotteryActionBusy
                             ? null
                             : () => _openLotteryPublish(editingEvent: eventMap),
-                        icon: const Icon(Icons.edit_outlined, size: 16),
+                        icon: const Icon(AppIcons.edit, size: 16),
                         label: const Text('编辑'),
                         style: _lotteryPillButtonStyle(),
                       ),
@@ -1029,7 +1030,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
                         onPressed: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
                                 builder: (_) => const LotteryScreen())),
-                        icon: const Icon(Icons.visibility_outlined, size: 16),
+                        icon: const Icon(AppIcons.eye, size: 16),
                         label: const Text('用户端预览'),
                         style: _lotteryPillButtonStyle(),
                       ),
@@ -1042,7 +1043,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
                         onPressed: _lotteryActionBusy
                             ? null
                             : () => _manualDrawLotteryEvent(event.id),
-                        icon: const Icon(Icons.flash_on, size: 16),
+                        icon: const Icon(AppIcons.bolt, size: 16),
                         label: const Text('兜底手动补开'),
                         style: _lotteryPillButtonStyle()
                             .merge(tokens.tonalButton),
@@ -1054,7 +1055,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
                 onPressed: _lotteryActionBusy
                     ? null
                     : () => _deleteLotteryEvent(event.id),
-                icon: Icon(Icons.delete_outline, size: 17, color: dangerFg),
+                icon: Icon(AppIcons.trash, size: 17, color: dangerFg),
                 label: Text('删除活动', style: TextStyle(color: dangerFg)),
               ),
             ],
@@ -1207,7 +1208,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
                               ),
                               if (event.isOngoing)
                                 IconButton(
-                                  icon: Icon(Icons.remove_circle_outline,
+                                  icon: Icon(AppIcons.minusCircle,
                                       color: dangerFg),
                                   tooltip: '踢出（可重新参与）',
                                   onPressed: _lotteryActionBusy
@@ -1240,7 +1241,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
         mainAxisSize: MainAxisSize.min,
         children: [
           ThemeStateArt(
-            fallback: Icon(Icons.card_giftcard_rounded,
+            fallback: Icon(AppIcons.gift,
                 size: 64, color: tokens.textTertiary),
           ),
           const SizedBox(height: 12),
@@ -1249,7 +1250,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
           FilledButton.icon(
             onPressed:
                 _lotteryActionBusy ? null : () => _openLotteryPublish(),
-            icon: const Icon(Icons.add),
+            icon: const Icon(AppIcons.plus),
             label: const Text('发布抽奖'),
           ),
         ],

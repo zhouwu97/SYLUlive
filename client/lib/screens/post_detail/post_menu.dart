@@ -88,7 +88,7 @@ extension _PostMenu on _PostDetailScreenState {
     return AppActionPopupMenu(
       width: 188,
       offset: const Offset(0, 8),
-      icon: const Icon(Icons.more_horiz_rounded),
+      icon: const Icon(AppIcons.more),
       dangerColor: const Color(0xFFC93434),
       entries: entries,
       onSelected: _handlePostMenuAction,
@@ -193,8 +193,8 @@ extension _PostMenu on _PostDetailScreenState {
                 : 'section_pin',
             label: _post?.waterSectionPinned == true ? '取消版块置顶' : '设为版块置顶',
             icon: _post?.waterSectionPinned == true
-                ? Icons.push_pin_outlined
-                : Icons.push_pin_rounded,
+                ? AppIcons.pin
+                : AppIcons.pinFill,
           ),
         );
 
@@ -205,7 +205,7 @@ extension _PostMenu on _PostDetailScreenState {
               const AppPopupAction(
                 value: 'section_retry_home_feature',
                 label: '重试首页推荐',
-                icon: Icons.campaign_outlined,
+                icon: AppIcons.horn,
               ),
             );
           }
@@ -213,7 +213,7 @@ extension _PostMenu on _PostDetailScreenState {
             const AppPopupAction(
               value: 'section_unfeature',
               label: '取消版块精华',
-              icon: Icons.star_border_rounded,
+              icon: AppIcons.star,
             ),
           );
         } else {
@@ -221,7 +221,7 @@ extension _PostMenu on _PostDetailScreenState {
             const AppPopupAction(
               value: 'section_feature',
               label: '设为版块精华',
-              icon: Icons.auto_awesome_rounded,
+              icon: AppIcons.spark,
             ),
           );
         }
@@ -232,7 +232,7 @@ extension _PostMenu on _PostDetailScreenState {
           const AppPopupAction(
             value: 'moderate_delete',
             label: '版主删除',
-            icon: Icons.admin_panel_settings_outlined,
+            icon: AppIcons.gear,
             danger: true,
           ),
         );
@@ -245,7 +245,7 @@ extension _PostMenu on _PostDetailScreenState {
             const AppPopupAction(
               value: 'mute_author',
               label: '禁言作者',
-              icon: Icons.volume_off_outlined,
+              icon: AppIcons.mute,
             ),
           );
         }
@@ -260,8 +260,8 @@ extension _PostMenu on _PostDetailScreenState {
           value: _post!.isActivePinned ? 'unpin' : 'pin',
           label: _post!.isActivePinned ? '取消首页置顶' : '置顶到首页',
           icon: _post!.isActivePinned
-              ? Icons.vertical_align_top_outlined
-              : Icons.home_filled,
+              ? AppIcons.toTop
+              : AppIcons.homeFill,
         ),
       );
     }
@@ -275,7 +275,7 @@ extension _PostMenu on _PostDetailScreenState {
             const AppPopupAction(
               value: 'creation_management',
               label: '创作管理',
-              icon: Icons.manage_accounts_outlined,
+              icon: AppIcons.gear,
             ),
           );
         } else {
@@ -283,14 +283,14 @@ extension _PostMenu on _PostDetailScreenState {
             const AppPopupAction(
               value: 'apply_collaboration',
               label: '申请共同创作',
-              icon: Icons.group_add_outlined,
+              icon: AppIcons.userAdd,
             ),
           );
           entries.add(
             const AppPopupAction(
               value: 'submit_revision',
               label: '提交修改版本',
-              icon: Icons.edit_note_rounded,
+              icon: AppIcons.edit,
             ),
           );
         }
@@ -299,7 +299,7 @@ extension _PostMenu on _PostDetailScreenState {
           const AppPopupAction(
             value: 'pending_featured',
             label: '精华申请待审核',
-            icon: Icons.hourglass_top_rounded,
+            icon: AppIcons.hourglass,
             enabled: false,
           ),
         );
@@ -308,7 +308,7 @@ extension _PostMenu on _PostDetailScreenState {
           const AppPopupAction(
             value: 'apply_featured',
             label: '申请精华',
-            icon: Icons.star_outline_rounded,
+            icon: AppIcons.star,
           ),
         );
       }
@@ -322,7 +322,7 @@ extension _PostMenu on _PostDetailScreenState {
         const AppPopupAction(
           value: 'copy_content',
           label: '复制正文',
-          icon: Icons.copy_outlined,
+          icon: AppIcons.copy,
         ),
       );
     }
@@ -335,7 +335,7 @@ extension _PostMenu on _PostDetailScreenState {
           const AppPopupAction(
             value: 'edit',
             label: '编辑帖子',
-            icon: Icons.edit_outlined,
+            icon: AppIcons.edit,
           ),
         );
       }
@@ -345,7 +345,7 @@ extension _PostMenu on _PostDetailScreenState {
           const AppPopupAction(
             value: 'mark_sold',
             label: '标记已售出',
-            icon: Icons.check_circle_outline_rounded,
+            icon: AppIcons.ok,
           ),
         );
       }
@@ -354,7 +354,7 @@ extension _PostMenu on _PostDetailScreenState {
         const AppPopupAction(
           value: 'delete',
           label: '删除帖子',
-          icon: Icons.delete_outline_rounded,
+          icon: AppIcons.trash,
           danger: true,
         ),
       );
@@ -364,7 +364,7 @@ extension _PostMenu on _PostDetailScreenState {
           const AppPopupAction(
             value: 'delete',
             label: '删除帖子',
-            icon: Icons.delete_outline_rounded,
+            icon: AppIcons.trash,
             danger: true,
           ),
         );
@@ -374,7 +374,7 @@ extension _PostMenu on _PostDetailScreenState {
             const AppPopupAction(
               value: 'unfeature',
               label: '取消首页精华',
-              icon: Icons.star_border_rounded,
+              icon: AppIcons.star,
             ),
           );
         }
@@ -384,7 +384,7 @@ extension _PostMenu on _PostDetailScreenState {
         const AppPopupAction(
           value: 'report',
           label: '举报帖子',
-          icon: Icons.flag_outlined,
+          icon: AppIcons.flag,
         ),
       );
     }

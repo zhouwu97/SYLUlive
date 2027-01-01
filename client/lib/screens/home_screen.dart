@@ -54,6 +54,7 @@ import 'image_viewer_screen.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
 import 'package:shenliyuan/theme/app_haptics.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 首页首屏请求结束后再检查更新，避免更新状态覆盖开屏与帖子加载过程。
 Future<void> loadInitialFeedBeforeUpdateCheck({
@@ -823,7 +824,7 @@ class _HomeScreenState extends State<HomeScreen>
               color: isDark ? Colors.white10 : Colors.grey[200],
               alignment: Alignment.center,
               child: Icon(
-                Icons.broken_image_outlined,
+                AppIcons.imageOff,
                 color: isDark ? Colors.white38 : Colors.grey[500],
               ),
             ),
@@ -1005,8 +1006,8 @@ class _HomeScreenState extends State<HomeScreen>
                             ),
                             child: Icon(
                               priority == 'urgent'
-                                  ? Icons.warning_rounded
-                                  : Icons.campaign_rounded,
+                                  ? AppIcons.warn
+                                  : AppIcons.horn,
                               color: priority == 'urgent'
                                   ? const Color(0xFFE53935) // theme: fixed — 公告优先级的状态识别色
                                   : Theme.of(context).primaryColor,
@@ -1041,7 +1042,7 @@ class _HomeScreenState extends State<HomeScreen>
                           IconButton(
                             onPressed: () => Navigator.pop(ctx, 'snooze'),
                             icon: Icon(
-                              Icons.close,
+                              AppIcons.close,
                               color: isDark ? Colors.white60 : Colors.grey[700],
                             ),
                           ),
@@ -1061,7 +1062,7 @@ class _HomeScreenState extends State<HomeScreen>
                         const SizedBox(height: 8),
                         Row(
                           children: [
-                            Icon(Icons.schedule_rounded,
+                            Icon(AppIcons.clock,
                                 size: 14,
                                 color:
                                     isDark ? Colors.white38 : Colors.grey[600]),
@@ -1153,7 +1154,7 @@ class _HomeScreenState extends State<HomeScreen>
                       const SizedBox(width: 8),
                       ElevatedButton.icon(
                         onPressed: () => Navigator.pop(ctx, 'detail'),
-                        icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                        icon: const Icon(AppIcons.external, size: 18),
                         label: const Text('查看详情'),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Theme.of(context).primaryColor,

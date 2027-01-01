@@ -24,6 +24,7 @@ import '../models/integration_permissions.g.dart';
 import '../widgets/ai/ai_permissions_overview.dart';
 import 'managed_bot_connections_screen.dart';
 import '../widgets/settings/settings_switch.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 账号、公开参与策略由服务端管理；私聊记忆仍只在本机 AstrBot 保存。
 class ManagedBotScreen extends StatefulWidget {
@@ -421,7 +422,7 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
                       const BoxConstraints(minWidth: 44, minHeight: 44),
                   onPressed:
                       _loading || _busy || _session == null ? null : _reload,
-                  icon: const Icon(Icons.refresh))
+                  icon: const Icon(AppIcons.refresh))
             ])
           ],
           children: [
@@ -440,7 +441,7 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
                     error: true,
                     action: TextButton.icon(
                         onPressed: _loading || _busy ? null : _reload,
-                        icon: const Icon(Icons.refresh),
+                        icon: const Icon(AppIcons.refresh),
                         label: const Text('重新读取状态'))),
                 const SizedBox(height: AppSpacing.lg),
               ],
@@ -448,7 +449,7 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
                 const _BotSurface(
                     surfaceKey: ValueKey('bot-create-restricted'),
                     child: _BotCondition(
-                        icon: Icons.lock_outline,
+                        icon: AppIcons.lock,
                         text: '仅管理员可创建 AI 机器人。'))
               else
                 _profile(context),
@@ -467,7 +468,7 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const _BotCondition(
-                                icon: Icons.info_outline, text: '当前服务仅支持基础资料'),
+                                icon: AppIcons.info, text: '当前服务仅支持基础资料'),
                             const SizedBox(height: AppSpacing.sm),
                             Text('升级服务端后可编辑资料和权限；已有机器人仍可暂停。',
                                 style: text.bodyMedium),
@@ -498,10 +499,10 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Icon(
               _loading
-                  ? Icons.sync
+                  ? AppIcons.sync
                   : loggedOut
-                      ? Icons.lock_outline
-                      : Icons.cloud_off_outlined,
+                      ? AppIcons.lock
+                      : AppIcons.offline,
               color: _loading || loggedOut
                   ? scheme.onSurfaceVariant
                   : scheme.error,
@@ -552,7 +553,7 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
               child: FilledButton.icon(
                   onPressed: _busy ? null : _reload,
                   style: _primaryStyle(context),
-                  icon: const Icon(Icons.refresh),
+                  icon: const Icon(AppIcons.refresh),
                   label: const Text('重新读取状态'))),
           const SizedBox(height: AppSpacing.sm),
           _BotDisclosure(
@@ -601,7 +602,7 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
                 child: CachedAvatar(
                     imageUrl: _avatar,
                     radius: 26,
-                    fallbackIcon: Icons.account_circle_outlined,
+                    fallbackIcon: AppIcons.me,
                     fallbackBackgroundColor: scheme.primaryContainer,
                     fallbackIconColor: scheme.primary)),
             const SizedBox(width: AppSpacing.md),
@@ -633,8 +634,8 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
                   tooltip: _uploading ? '正在处理头像' : '编辑机器人头像',
                   onPressed: disabled ? null : _pickAvatar,
                   icon: Icon(_uploading
-                      ? Icons.hourglass_top
-                      : Icons.add_photo_alternate_outlined)),
+                      ? AppIcons.hourglass
+                      : AppIcons.imageAdd)),
           ]),
           if (botUser != null) ...[
             const SizedBox(height: AppSpacing.md),
@@ -660,10 +661,10 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
           const SizedBox(height: AppSpacing.md),
           _BotCondition(
               icon: bot == null
-                  ? Icons.add_circle_outline
+                  ? AppIcons.plusCircle
                   : bot['enabled'] == true
-                      ? Icons.check_circle_outline
-                      : Icons.pause_circle_outline,
+                      ? AppIcons.ok
+                      : AppIcons.pauseCircle,
               text: _error != null
                   ? '状态未更新，以下为上次确认的资料'
                   : _loading
@@ -695,7 +696,7 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
                     child: const Text('使用默认头像'))),
           if (_dirty) ...[
             const SizedBox(height: AppSpacing.sm),
-            const _BotCondition(icon: Icons.edit_outlined, text: '有未保存修改'),
+            const _BotCondition(icon: AppIcons.edit, text: '有未保存修改'),
           ],
           const SizedBox(height: AppSpacing.md),
           SizedBox(
@@ -709,10 +710,10 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
                       : () => _save(enabled: bot?['enabled'] == true),
                   style: _primaryStyle(context),
                   icon: Icon(_saving
-                      ? Icons.hourglass_top
+                      ? AppIcons.hourglass
                       : bot == null
-                          ? Icons.add
-                          : Icons.save_outlined),
+                          ? AppIcons.plus
+                          : AppIcons.download),
                   label: Text(_saving
                       ? '正在保存…'
                       : bot == null
@@ -745,8 +746,8 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
                             : _save(enabled: true),
                     style: _secondaryStyle(context),
                     icon: Icon(bot['enabled'] == true
-                        ? Icons.pause
-                        : Icons.play_arrow),
+                        ? AppIcons.pause
+                        : AppIcons.play),
                     label: Text(bot['enabled'] == true ? '暂停机器人' : '启用机器人'))),
           ],
         ]));
@@ -774,10 +775,10 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
     final interval = _policy['min_reply_interval_minutes'] as int;
     // 能力和节奏控件只编辑草稿，保存后仍由服务端核验实际权限。
     final capabilities = [
-      ('reply_enabled', '自动文字评论', '无需逐条确认', Icons.chat_bubble_outline),
-      ('sticker_enabled', '内置表情', '只发平台内置表情', Icons.emoji_emotions_outlined),
-      ('post_enabled', '自动发布帖子', '每24小时最多1帖', Icons.article_outlined),
-      ('image_enabled', '公开配图', '只用已审核公开素材', Icons.image_outlined),
+      ('reply_enabled', '自动文字评论', '无需逐条确认', AppIcons.comment),
+      ('sticker_enabled', '内置表情', '只发平台内置表情', AppIcons.smile),
+      ('post_enabled', '自动发布帖子', '每24小时最多1帖', AppIcons.file),
+      ('image_enabled', '公开配图', '只用已审核公开素材', AppIcons.image),
     ];
     final count =
         capabilities.where((entry) => _policy[entry.$1] == true).length;
@@ -799,7 +800,7 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
                 contentPadding: EdgeInsets.zero,
                 title: Text('公开浏览总闸', style: text.titleSmall),
                 subtitle: const Text('关闭后保留选择，暂停所有浏览和发言。'),
-                secondary: Icon(Icons.public, color: scheme.onSurfaceVariant),
+                secondary: Icon(AppIcons.globe, color: scheme.onSurfaceVariant),
                 value: reading,
                 onChanged: disabled
                     ? null
@@ -902,7 +903,7 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
                   ]),
             if (sections.isNotEmpty && selectedCount == 0) ...[
               const SizedBox(height: AppSpacing.sm),
-              const _BotCondition(icon: Icons.block, text: '未选择板块，机器人不会浏览或发言。'),
+              const _BotCondition(icon: AppIcons.block, text: '未选择板块，机器人不会浏览或发言。'),
             ],
             if (_unavailableSectionSlugs.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.sm),
@@ -918,12 +919,12 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
                               .where((slug) =>
                                   !_unavailableSectionSlugs.contains(slug))
                               .toList()),
-                  icon: const Icon(Icons.remove_circle_outline),
+                  icon: const Icon(AppIcons.minusCircle),
                   label: const Text('移除失效板块')),
             ],
             const SizedBox(height: AppSpacing.md),
             const _BotCondition(
-                icon: Icons.lock_outline, text: '不访问私信、教务资料或管理后台。'),
+                icon: AppIcons.lock, text: '不访问私信、教务资料或管理后台。'),
           ],
           const AppCardDivider(height: AppSpacing.xl),
           _BotDisclosure(
@@ -1035,7 +1036,7 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
           if (_dirty) ...[
             const SizedBox(height: AppSpacing.lg),
             const _BotCondition(
-                icon: Icons.edit_outlined, text: '待保存，当前修改尚未生效'),
+                icon: AppIcons.edit, text: '待保存，当前修改尚未生效'),
             if (_bot != null) ...[
               const SizedBox(height: AppSpacing.md),
               SizedBox(
@@ -1049,7 +1050,7 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
                           ? null
                           : () => _save(),
                       style: _primaryStyle(context),
-                      icon: const Icon(Icons.save_outlined),
+                      icon: const Icon(AppIcons.download),
                       label: const Text('保存社区权限'))),
             ],
           ],
@@ -1066,10 +1067,10 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
           ..._runtimeStatus(context),
           _BotCondition(
               icon: _data == null || _error != null || _loading
-                  ? Icons.help_outline
+                  ? AppIcons.help
                   : _data!['auto_reply_server_enabled'] == true
-                      ? Icons.cloud_done_outlined
-                      : Icons.cloud_off_outlined,
+                      ? AppIcons.cloudOk
+                      : AppIcons.offline,
               text: _loading
                   ? '自动评论服务：正在核验'
                   : _data == null || _error != null
@@ -1078,10 +1079,10 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
           const SizedBox(height: AppSpacing.sm),
           _BotCondition(
               icon: _data == null || _error != null || _loading
-                  ? Icons.help_outline
+                  ? AppIcons.help
                   : _data!['auto_reply_authorized'] == true
-                      ? Icons.verified_user_outlined
-                      : Icons.lock_outline,
+                      ? AppIcons.shield
+                      : AppIcons.lock,
               text: _loading
                   ? '专用评论授权：正在核验'
                   : _data == null || _error != null
@@ -1089,7 +1090,7 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
                       : '专用评论授权：${_data!['auto_reply_authorized'] == true ? '已授权' : '尚未授权'}'),
           const SizedBox(height: AppSpacing.sm),
           _BotCondition(
-              icon: Icons.article_outlined,
+              icon: AppIcons.file,
               text: _loading
                   ? '自动发帖服务：正在核验'
                   : _data == null || _error != null
@@ -1097,7 +1098,7 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
                       : '自动发帖服务：${_data!['auto_post_server_enabled'] == true ? '已开放' : '暂未开放'}'),
           const SizedBox(height: AppSpacing.sm),
           _BotCondition(
-              icon: Icons.verified_user_outlined,
+              icon: AppIcons.shield,
               text: _loading
                   ? '专用发帖授权：正在核验'
                   : _data == null || _error != null
@@ -1109,7 +1110,7 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
               child: OutlinedButton.icon(
                   onPressed: _busy || _loading ? null : _connections,
                   style: _secondaryStyle(context),
-                  icon: const Icon(Icons.link),
+                  icon: const Icon(AppIcons.link),
                   label: const Text('管理 AstrBot 连接与授权'))),
           const SizedBox(height: AppSpacing.sm),
           Text('查看当前连接、按需核对一次性连接码，接入教程也在其中。账号启用与执行端在线分别核实。',
@@ -1163,7 +1164,7 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
     final action = runtime['last_action'];
     return [
       _BotCondition(
-          icon: state == 'loading' ? Icons.sync : Icons.smart_toy_outlined,
+          icon: state == 'loading' ? AppIcons.sync : AppIcons.bot,
           text: '后台运行：$label'),
       if (supported && verified) ...[
         if (state == runtime['state'] && runtime['publication'] is List)
@@ -1210,7 +1211,7 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
             onPressed: _loading || _busy || _runtimeRefreshing
                 ? null
                 : _refreshRuntime,
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(AppIcons.refresh),
             label: Text(_runtimeRefreshing ? '正在核验运行状态…' : '刷新运行状态')),
       const SizedBox(height: AppSpacing.md),
     ];
@@ -1231,22 +1232,22 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
           if (_privacyExpanded) ...[
             const SizedBox(height: AppSpacing.lg),
             const _BotPolicy(
-                icon: Icons.groups_outlined,
+                icon: AppIcons.group,
                 title: '群聊',
                 description: '群聊仅保留短期上下文，不写长期记忆。'),
             const AppCardDivider(height: AppSpacing.xxl),
             const _BotPolicy(
-                icon: Icons.lock_person_outlined,
+                icon: AppIcons.lock,
                 title: '创建者私聊',
                 description: '只在本人私聊中检索，正文在 AstrBot 本机加密保存。'),
             const AppCardDivider(height: AppSpacing.xxl),
             const _BotPolicy(
-                icon: Icons.public,
+                icon: AppIcons.globe,
                 title: '公开社区',
                 description: '阅读内容单独记忆；自动评论不能读取私人记忆、账号资料或登录态。'),
             const AppCardDivider(height: AppSpacing.xxl),
             const _BotPolicy(
-                icon: Icons.shield_outlined,
+                icon: AppIcons.shield,
                 title: '平台规则始终生效',
                 description:
                     '机器人发言仍受社区审核、禁言和举报管理。顶层评论每帖一次；可回复新的真人评论，每个目标一次，所有回复共享每日额度与间隔。用户设置只能收紧平台限制。'),
@@ -1357,8 +1358,8 @@ class _BotCapabilityControl extends StatelessWidget {
                               const Spacer(),
                               Icon(
                                   selected
-                                      ? Icons.check_circle_outline
-                                      : Icons.circle_outlined,
+                                      ? AppIcons.ok
+                                      : AppIcons.radioOff,
                                   size: 20,
                                   color: selected && enabled
                                       ? scheme.primary
@@ -1429,7 +1430,7 @@ class _BotDisclosure extends StatelessWidget {
                             ],
                           ])),
                       const SizedBox(width: AppSpacing.sm),
-                      Icon(expanded ? Icons.expand_less : Icons.expand_more,
+                      Icon(expanded ? AppIcons.up : AppIcons.down,
                           size: 22),
                     ]),
                   )),
@@ -1491,7 +1492,7 @@ class _BotFeedback extends StatelessWidget {
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Icon(error ? Icons.error_outline : Icons.check_circle_outline,
+              Icon(error ? AppIcons.warn : AppIcons.ok,
                   color: error
                       ? Theme.of(context).colorScheme.error
                       : AppThemeTokens.of(context).success,

@@ -4,6 +4,7 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
 import '../config/api_constants.dart';
 import '../screens/image_viewer_screen.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 头像列表展示只取服务端缩略图；查看器再按帖子图片链路逐级加载。
 String avatarImageVariantUrl(String url, String variant) {
@@ -292,6 +293,6 @@ class _CachedAvatarState extends State<CachedAvatar> {
         ),
       );
     }
-    return Icon(Icons.person, size: widget.radius * 0.8, color: iconColor);
+    return Icon(AppIcons.me, size: widget.radius * 0.8, color: iconColor);
   }
 }

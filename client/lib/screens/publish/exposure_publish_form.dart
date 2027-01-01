@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../widgets/glass_container.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// Exposure-specific UI rendered inside [MarketPublishForm] when the post type
 /// is 'exposure'.
@@ -19,7 +20,7 @@ class ExposurePublishForm extends StatelessWidget {
       opacity: 0.1,
       child: Row(
         children: [
-          Icon(Icons.warning, color: Colors.orange[700]),
+          Icon(AppIcons.warn, color: Colors.orange[700]),
           const SizedBox(width: 12),
           const Expanded(
             child: Text(

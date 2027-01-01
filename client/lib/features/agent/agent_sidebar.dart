@@ -10,6 +10,7 @@ import 'agent_motion.dart';
 import 'agent_store.dart';
 import 'agent_surface.dart';
 import 'figure/blocks.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 Future<void> pinChat(BuildContext context, AgentStore store, Data chat) =>
     attemptStore(
@@ -143,7 +144,7 @@ class _AgentSidebarState extends State<AgentSidebar> {
                     child: GlassCapsuleButton(
                         tooltip: searching ? '取消搜索' : '搜索对话',
                         icon: searching
-                            ? Icon(Icons.close_rounded,
+                            ? Icon(AppIcons.close,
                                 size: 21, color: t.textPrimary)
                             : AgentIcon(AgentIcons.search,
                                 color: t.textPrimary),

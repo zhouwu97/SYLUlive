@@ -10,6 +10,7 @@ import '../post_detail_screen.dart';
 import '../../widgets/app_card.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 当前用户提交过的组队申请。
 class MyTeamApplicationsScreen extends StatefulWidget {
@@ -49,7 +50,7 @@ class _MyTeamApplicationsScreenState extends State<MyTeamApplicationsScreen> {
     };
     return Scaffold(
       appBar: FadingAppBar(child: AppBar(title: const Text('我的组队申请'), actions: [GlassCapsuleActions(children: [
-        IconButton(onPressed: _load, icon: const Icon(Icons.refresh_rounded))
+        IconButton(onPressed: _load, icon: const Icon(AppIcons.refresh))
       ])])),
       body: provider.isLoadingMyApplications && apps.isEmpty
           ? const Center(child: CircularProgressIndicator())
@@ -92,7 +93,7 @@ class _MyTeamApplicationsScreenState extends State<MyTeamApplicationsScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.cloud_off, size: 48, color: Colors.grey),
+            const Icon(AppIcons.offline, size: 48, color: Colors.grey),
             const SizedBox(height: 14),
             Text(provider.myApplicationsError ?? '加载失败',
                 textAlign: TextAlign.center,
@@ -100,7 +101,7 @@ class _MyTeamApplicationsScreenState extends State<MyTeamApplicationsScreen> {
             const SizedBox(height: 18),
             OutlinedButton.icon(
               onPressed: _load,
-              icon: const Icon(Icons.refresh, size: 18),
+              icon: const Icon(AppIcons.refresh, size: 18),
               label: const Text('重试'),
             ),
           ],

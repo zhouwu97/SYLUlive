@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/water_post_taxonomy.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 版块列表中返回的当前用户本版等级简要信息
 class WaterSectionMyLevelBrief {
@@ -298,38 +299,38 @@ class WaterSection {
 IconData iconKeyToIconData(String iconKey, {String fallbackSlug = ''}) {
   switch (iconKey) {
     case 'school':
-      return Icons.school_outlined;
+      return AppIcons.campus;
     case 'menu_book':
-      return Icons.menu_book_outlined;
+      return AppIcons.book;
     case 'emoji_events':
-      return Icons.emoji_events_outlined;
+      return AppIcons.trophy;
     case 'local_florist':
-      return Icons.local_florist_outlined;
+      return AppIcons.flower;
     case 'mood':
-      return Icons.chat_bubble_outline;
+      return AppIcons.comment;
     case 'lightbulb':
-      return Icons.lightbulb_outline;
+      return AppIcons.bulb;
     case 'warning':
-      return Icons.report_problem_outlined;
+      return AppIcons.warn;
     default:
       // 无 iconKey 时按 slug 兜底
       switch (fallbackSlug) {
         case 'freshman_help':
-          return Icons.school_outlined;
+          return AppIcons.campus;
         case 'course_study':
-          return Icons.menu_book_outlined;
+          return AppIcons.book;
         case 'competition':
-          return Icons.emoji_events_outlined;
+          return AppIcons.trophy;
         case 'campus_life':
-          return Icons.local_florist_outlined;
+          return AppIcons.flower;
         case 'complaint':
-          return Icons.chat_bubble_outline;
+          return AppIcons.comment;
         case 'experience':
-          return Icons.lightbulb_outline;
+          return AppIcons.bulb;
         case 'campus_news':
-          return Icons.report_problem_outlined;
+          return AppIcons.warn;
         default:
-          return Icons.forum_outlined;
+          return AppIcons.chats;
       }
   }
 }

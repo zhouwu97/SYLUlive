@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 页面构建失败时显示的用户级兜底，不使用 Flutter 默认灰块错误页。
 class AppCrashFallback extends StatelessWidget {
@@ -27,7 +28,7 @@ class AppCrashFallback extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  Icons.warning_amber_rounded,
+                  AppIcons.warn,
                   size: 42,
                   color: theme.colorScheme.error,
                   semanticLabel: '页面加载失败',
@@ -51,7 +52,7 @@ class AppCrashFallback extends StatelessWidget {
                   const SizedBox(height: 16),
                   FilledButton.icon(
                     onPressed: onRetry,
-                    icon: const Icon(Icons.refresh_rounded),
+                    icon: const Icon(AppIcons.refresh),
                     label: const Text('重试'),
                   ),
                 ],

@@ -12,6 +12,7 @@ import 'post_detail_screen.dart';
 import 'user_home_screen.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class LikesReceivedScreen extends StatefulWidget {
   const LikesReceivedScreen({super.key});
@@ -116,7 +117,7 @@ class _LikesReceivedScreenState extends State<LikesReceivedScreen> {
       appBar: FadingAppBar(child: AppBar(title: const Text('收到的赞'))),
       body: !(_auth?.isLoggedIn ?? false)
             ? const StatePlaceholder(
-                icon: Icons.favorite_border_rounded, title: '请先登录后查看收到的赞')
+                icon: AppIcons.heart, title: '请先登录后查看收到的赞')
             : _loading && _items.isEmpty
                 ? const Center(child: CircularProgressIndicator())
                 : AppRefreshIndicator(
@@ -138,7 +139,7 @@ class _LikesReceivedScreenState extends State<LikesReceivedScreen> {
                           const Padding(
                             padding: EdgeInsets.symmetric(vertical: 80),
                             child: StatePlaceholder(
-                              icon: Icons.favorite_border_rounded,
+                              icon: AppIcons.heart,
                               title: '还没有收到赞',
                               subtitle: '发一条帖子，先让大家看到你。',
                             ),

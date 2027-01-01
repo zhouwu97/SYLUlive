@@ -16,6 +16,7 @@ import '../../services/exam_paper_service.dart';
 import '../../widgets/cached_avatar.dart';
 import 'exam_paper_preview_screen.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class ExamPaperDetailScreen extends StatefulWidget {
   final ExamPaper paper;
@@ -121,7 +122,7 @@ class _ExamPaperDetailScreenState extends State<ExamPaperDetailScreen> {
                       minimumSize: const Size(44, 48),
                         visualDensity: VisualDensity.standard,
                     ),
-                    icon: const Icon(Icons.visibility_outlined),
+                    icon: const Icon(AppIcons.eye),
                     label: const Text('应用内预览'),
                   ),
                 ),
@@ -148,7 +149,7 @@ class _ExamPaperDetailScreenState extends State<ExamPaperDetailScreen> {
                               color: theme.colorScheme.onPrimaryContainer,
                             ),
                           )
-                        : const Icon(Icons.download_outlined),
+                        : const Icon(AppIcons.download),
                     label: Text(_downloading ? '下载中…' : '下载 / 分享'),
                   ),
                 ),

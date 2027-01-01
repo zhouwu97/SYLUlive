@@ -17,6 +17,7 @@ import '../../utils/post_media_access.dart';
 import '../../utils/post_share_link.dart';
 import '../post_media/post_media_view.dart';
 import '../feed/feed_post_layout.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 const _ignoredLegacyTopicLabels = {'其他', '其它', '默认', '未分类', '综合'};
 
@@ -149,7 +150,7 @@ class SectionPostCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.groups_2_outlined, size: 16, color: color),
+          Icon(AppIcons.group, size: 16, color: color),
           const SizedBox(width: 6),
           Text(
             status,

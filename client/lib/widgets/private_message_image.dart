@@ -11,6 +11,7 @@ import '../utils/image_header_size_parser.dart';
 import '../utils/image_decode_size.dart';
 import '../utils/message_image_sizing.dart';
 import '../utils/private_message_media_cache.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 私信图片独立渲染组件。
 ///
@@ -420,7 +421,7 @@ class _PrivateMessageImageState extends State<PrivateMessageImage> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
-                Icons.broken_image_outlined,
+                AppIcons.imageOff,
                 color: colors.onSurfaceVariant,
                 size: 22,
               ),

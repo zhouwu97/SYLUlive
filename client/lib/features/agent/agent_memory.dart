@@ -9,6 +9,7 @@ import '../../widgets/motion/loading_motion.dart';
 import 'agent_store.dart';
 import 'agent_surface.dart';
 import 'figure/blocks.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 const recallName = 'recall_memory';
 
@@ -120,8 +121,8 @@ class MemoryConsentCard extends StatelessWidget {
                 children: [
           const AgentAskTitle('让助手记住长期信息？', '比如保研目标、作息习惯、喜欢的回答方式。'),
           const SizedBox(height: 10),
-          const AgentFact(Icons.lock_outline_rounded, '只记你亲口说过的，加密存在本机'),
-          const AgentFact(Icons.bookmark_border_rounded, '提问时只发相关记忆，可随时查看和删除'),
+          const AgentFact(AppIcons.lock, '只记你亲口说过的，加密存在本机'),
+          const AgentFact(AppIcons.bookmark, '提问时只发相关记忆，可随时查看和删除'),
           const SizedBox(height: 16),
           AgentActionPair(
             FilledButton(
@@ -158,7 +159,7 @@ class RememberedLine extends StatelessWidget {
             : '已更新记忆';
     final secondary = appContentSecondaryColor(context, t.textSecondary);
     return AgentNoteLine(
-        icon: Icons.bookmark_border_rounded,
+        icon: AppIcons.bookmark,
         iconColor: change.undone ? secondary : t.primary,
         text: '$label：${change.item.text}',
         textColor: secondary,

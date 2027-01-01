@@ -12,6 +12,7 @@ import '../application/emoji_pack_installer.dart';
 import '../application/emoji_recent_manager.dart';
 import '../data/emoji_pack_local_store.dart';
 import 'emoji_ui.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 enum EmojiImportSource { images, archive }
 
@@ -173,12 +174,12 @@ class _EmojiImportScreenState extends State<EmojiImportScreen> {
               OutlinedButton.icon(
                   onPressed:
                       _busy ? null : () => _pick(EmojiImportSource.images),
-                  icon: const Icon(Icons.add_photo_alternate_outlined),
+                  icon: const Icon(AppIcons.imageAdd),
                   label: const Text('从相册选择')),
               OutlinedButton.icon(
                   onPressed:
                       _busy ? null : () => _pick(EmojiImportSource.archive),
-                  icon: const Icon(Icons.folder_open_outlined),
+                  icon: const Icon(AppIcons.folder),
                   label: const Text('选择 ZIP / sylupack 文件')),
               Text('支持 PNG、JPG、GIF；最多 500 张，单张 15 MB，ZIP 最多 100 MB。',
                   style: Theme.of(context)

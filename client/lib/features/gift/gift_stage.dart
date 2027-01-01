@@ -159,7 +159,7 @@ extension _GiftStageView on _GiftSceneState {
             child: IconButton(
                 tooltip: '关闭礼盒',
                 onPressed: _close,
-                icon: Icon(Icons.close,
+                icon: Icon(AppIcons.close,
                     size: 24,
                     color: white
                         ? const Color(0xc9ffffff)
@@ -338,7 +338,7 @@ extension _GiftStageView on _GiftSceneState {
                     tooltip: '关闭提示',
                     onPressed: _clearError,
                     icon:
-                        const Icon(Icons.close, color: Colors.white, size: 18)),
+                        const Icon(AppIcons.close, color: Colors.white, size: 18)),
               ]))));
 }
 

@@ -38,6 +38,7 @@ import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import 'package:shenliyuan/theme/app_haptics.dart';
 import '../widgets/app_art_icon.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 校园餐饮发现首页：搜索 + 今天吃什么 + 热门菜品 + 同学最近评价。
 /// 首页帮助用户快速做出就餐决定，完整排行榜降级为快捷入口。
@@ -223,7 +224,7 @@ class _CanteenScreenState extends State<CanteenScreen> {
                           setSheetState(() => filter = value.trim()),
                       decoration: InputDecoration(
                         hintText: '搜索商家名称',
-                        prefixIcon: const Icon(Icons.search_rounded),
+                        prefixIcon: const Icon(AppIcons.search),
                         isDense: true,
                         filled: true,
                         fillColor: CanteenTheme.surfaceMutedBg(isDark),
@@ -284,7 +285,7 @@ class _CanteenScreenState extends State<CanteenScreen> {
         .toList(growable: false);
     if (candidates.isEmpty) {
       return CanteenEmptyState(
-        icon: Icons.search_off_rounded,
+        icon: AppIcons.search,
         title: query.isEmpty ? '还没有可评价的商家' : '没有找到「$filter」',
         subtitle: '可以先提交商家，审核通过后再来评价',
         minHeight: 160,
@@ -299,7 +300,7 @@ class _CanteenScreenState extends State<CanteenScreen> {
           contentPadding: const EdgeInsets.symmetric(horizontal: 4),
           leading: CircleAvatar(
             backgroundColor: CanteenTheme.accentSoftColor(isDark),
-            child: Icon(Icons.storefront_rounded,
+            child: Icon(AppIcons.market,
                 color: CanteenTheme.accentStrongColor(isDark)),
           ),
           title: Text(
@@ -322,7 +323,7 @@ class _CanteenScreenState extends State<CanteenScreen> {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(color: CanteenTheme.textSecondaryColor(isDark)),
           ),
-          trailing: Icon(Icons.chevron_right_rounded,
+          trailing: Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
           onTap: () => Navigator.pop(sheetContext, canteen),
@@ -359,12 +360,12 @@ class _CanteenScreenState extends State<CanteenScreen> {
                   MaterialPageRoute(
                       builder: (_) => const CanteenNostalgiaScreen())),
               tooltip: '怀旧',
-              icon: const Icon(Icons.history_rounded),
+              icon: const Icon(AppIcons.history),
             ),
             IconButton(
               onPressed: () => _openSubmitPage(),
               tooltip: '添加商家',
-              icon: const Icon(Icons.add_rounded),
+              icon: const Icon(AppIcons.plus),
             ),
           ]),
         ],
@@ -403,7 +404,7 @@ class _CanteenScreenState extends State<CanteenScreen> {
                 color: CanteenTheme.textTertiaryColor(isDark),
               ),
               prefixIcon: Icon(
-                Icons.search_rounded,
+                AppIcons.search,
                 size: 20,
                 color: CanteenTheme.textSecondaryColor(isDark),
               ),
@@ -486,7 +487,7 @@ class _CanteenScreenState extends State<CanteenScreen> {
 
         if (filtered.isEmpty) {
           return CanteenEmptyState(
-            icon: Icons.search_off_rounded,
+            icon: AppIcons.search,
             title: '没有找到「$query」',
             subtitle: '这家商家还没有被收录',
             actionLabel: '提交商家',
@@ -531,7 +532,7 @@ class _CanteenScreenState extends State<CanteenScreen> {
         <CanteenDish>[];
     if (canteens.isEmpty && dishes.isEmpty) {
       return CanteenEmptyState(
-        icon: Icons.search_off_rounded,
+        icon: AppIcons.search,
         title: '没有找到「$query」',
         subtitle: '换个关键词试试，或提交新的商家',
         actionLabel: '提交商家',
@@ -566,7 +567,7 @@ class _CanteenScreenState extends State<CanteenScreen> {
       contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       leading: CircleAvatar(
         backgroundColor: CanteenTheme.accentSoftColor(isDark),
-        child: Icon(Icons.restaurant_menu_rounded,
+        child: Icon(AppIcons.bowl,
             color: CanteenTheme.accentStrongColor(isDark)),
       ),
       title: Text(dish.name,
@@ -577,7 +578,7 @@ class _CanteenScreenState extends State<CanteenScreen> {
         dish.canteenName.isEmpty ? '菜品' : '菜品 · ${dish.canteenName}',
         style: TextStyle(color: CanteenTheme.textSecondaryColor(isDark)),
       ),
-      trailing: Icon(Icons.chevron_right_rounded,
+      trailing: Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
       onTap: () => Navigator.push(
@@ -625,7 +626,7 @@ class _CanteenScreenState extends State<CanteenScreen> {
                       ? Container(
                           color: CanteenTheme.surfaceMutedBg(isDark),
                           alignment: Alignment.center,
-                          child: Icon(Icons.restaurant_rounded,
+                          child: Icon(AppIcons.bowl,
                               size: 26,
                               color: CanteenTheme.textTertiaryColor(isDark)),
                         )
@@ -637,7 +638,7 @@ class _CanteenScreenState extends State<CanteenScreen> {
                           errorWidget: (_, __, ___) => Container(
                             color: CanteenTheme.surfaceMutedBg(isDark),
                             alignment: Alignment.center,
-                            child: Icon(Icons.restaurant_rounded,
+                            child: Icon(AppIcons.bowl,
                                 size: 26,
                                 color: CanteenTheme.textTertiaryColor(isDark)),
                           ),
@@ -683,7 +684,7 @@ class _CanteenScreenState extends State<CanteenScreen> {
                   const SizedBox(height: 5),
                   Row(
                     children: [
-                      const Icon(Icons.star_rounded,
+                      const Icon(AppIcons.starFill,
                           size: 14, color: CanteenTheme.star),
                       const SizedBox(width: 2),
                       Text(
@@ -778,7 +779,7 @@ class _CanteenScreenState extends State<CanteenScreen> {
                 isDark,
                 '今天吃什么',
                 actionLabel: '换一家',
-                actionIcon: Icons.autorenew_rounded,
+                actionIcon: AppIcons.refresh,
                 onMore: provider.home.heroCandidates.length > 1
                     ? () => setState(() => _heroOffset++)
                     : null,
@@ -815,7 +816,7 @@ class _CanteenScreenState extends State<CanteenScreen> {
               ),
               if (hotDishes.isEmpty)
                 CanteenEmptyState(
-                  icon: Icons.photo_camera_outlined,
+                  icon: AppIcons.camera,
                   title: '还没有菜品实拍',
                   subtitle: showHero ? '在食堂评价中关联菜品并上传实拍' : '先添加商家，再发布评价',
                   actionLabel: showHero ? '去评价并上传实拍' : '添加商家',
@@ -1048,7 +1049,7 @@ class _CanteenScreenState extends State<CanteenScreen> {
   Widget _favoritePlaceholder(bool isDark) => Container(
         color: CanteenTheme.surfaceMutedBg(isDark),
         alignment: Alignment.center,
-        child: Icon(Icons.storefront_rounded,
+        child: Icon(AppIcons.market,
             size: 20, color: CanteenTheme.textTertiaryColor(isDark)),
       );
 
@@ -1128,7 +1129,7 @@ class _CanteenScreenState extends State<CanteenScreen> {
         child: TextButton.icon(
           onPressed: () => _openSubmitPage(),
           icon: Icon(
-            Icons.add_rounded,
+            AppIcons.plus,
             size: 16,
             color: CanteenTheme.accentStrongColor(isDark),
           ),

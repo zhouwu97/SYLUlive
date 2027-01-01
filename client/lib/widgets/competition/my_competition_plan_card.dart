@@ -3,6 +3,7 @@ import 'competition_ui_tokens.dart';
 import '../app_action_popup_menu.dart';
 import 'competition_status_helper.dart';
 import '../app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class MyCompetitionPlanCard extends StatelessWidget {
   final Map<String, dynamic> item;
@@ -153,14 +154,14 @@ class MyCompetitionPlanCard extends StatelessWidget {
           ],
           const SizedBox(height: 12),
           _buildInfoRow(
-            Icons.access_time_rounded,
+            AppIcons.clock,
             '报名安排：${deadlineText.isEmpty ? '时间待公布' : deadlineText}',
             isDark,
             iconColor: CompetitionUiTokens.warningColor(isDark),
           ),
           const SizedBox(height: 4),
           _buildInfoRow(
-            Icons.file_download_outlined,
+            AppIcons.download,
             '来源：$sourceLabel',
             isDark,
             iconColor:
@@ -168,7 +169,7 @@ class MyCompetitionPlanCard extends StatelessWidget {
           ),
           if (userNote.isNotEmpty) ...[
             const SizedBox(height: 4),
-            _buildInfoRow(Icons.note_alt_outlined, '备注：$userNote', isDark),
+            _buildInfoRow(AppIcons.edit, '备注：$userNote', isDark),
           ],
         ],
       ),
@@ -231,18 +232,18 @@ class MyCompetitionPlanCard extends StatelessWidget {
       const AppPopupAction(
         value: 'edit',
         label: '编辑',
-        icon: Icons.edit_outlined,
+        icon: AppIcons.edit,
       ),
       if (planStatus != 'archived')
         const AppPopupAction(
           value: 'archive',
           label: '归档',
-          icon: Icons.inventory_2_outlined,
+          icon: AppIcons.box,
         ),
       const AppPopupAction(
         value: 'delete',
         label: '删除',
-        icon: Icons.delete_outline_rounded,
+        icon: AppIcons.trash,
         danger: true,
       ),
     ];
@@ -255,7 +256,7 @@ class MyCompetitionPlanCard extends StatelessWidget {
         offset: const Offset(0, 6),
         accentColor: CompetitionUiTokens.accent(isDark),
         dangerColor: CompetitionUiTokens.dangerColor(isDark),
-        icon: Icon(Icons.more_horiz_rounded, size: 20, color: color),
+        icon: Icon(AppIcons.more, size: 20, color: color),
         entries: entries,
         onSelected: (value) {
           if (value == 'edit') onEdit();

@@ -9,6 +9,7 @@ import '../../widgets/settings/settings_tile.dart';
 import 'laundry_controller.dart';
 import 'laundry_widgets.dart';
 import 'ujing_api.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 记一笔实付。[estimate] 只作灰字参考，实付仍要自己填。
 Future<bool> recordWash(BuildContext context, LaundryController model,
@@ -186,7 +187,7 @@ Widget _historyPage(BuildContext context, LaundryController model) {
   final t = AppThemeTokens.of(context);
   final record = model.savingHistory ? null : () => recordWash(context, model);
   return SettingsPageScaffold(title: '洗衣记录', actions: [
-    LaundryAction('记一笔', Icons.add_rounded, record)
+    LaundryAction('记一笔', AppIcons.plus, record)
   ], children: [
     LaundryCard([
       Row(children: [
@@ -210,7 +211,7 @@ Widget _historyPage(BuildContext context, LaundryController model) {
     ]),
     if (entries.isEmpty)
       LaundryState(
-          icon: Icons.receipt_long_outlined,
+          icon: AppIcons.receipt,
           title: '还没有记录',
           subtitle: '洗完衣服回来记一笔，能看到每个月花了多少',
           actionLabel: '记一笔',

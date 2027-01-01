@@ -24,6 +24,7 @@ import 'package:shenliyuan/widgets/campus/campus_article_html.dart';
 import '../helpers/golden_test_app.dart';
 import '../helpers/golden_viewport.dart';
 import '../helpers/load_test_fonts.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 Future<({ByteData pixels, int width})> _frame(
     WidgetTester tester, GlobalKey key, String? name) async {
@@ -184,7 +185,7 @@ void main() {
           expect(
               find.descendant(
                   of: surface,
-                  matching: find.byIcon(Icons.info_outline_rounded)),
+                  matching: find.byIcon(AppIcons.info)),
               findsOneWidget);
         }
         final list = tester.widget<ListView>(find.byType(ListView));

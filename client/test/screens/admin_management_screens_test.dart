@@ -12,6 +12,7 @@ import 'package:shenliyuan/screens/admin_candidates_screen.dart';
 import 'package:shenliyuan/screens/admin_members_screen.dart';
 import 'package:shenliyuan/screens/admin_panel_screen.dart';
 import 'package:shenliyuan/screens/admin_review_tasks_screen.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class _RouteJsonAdapter implements HttpClientAdapter {
   final Map<String, Object> responses;
@@ -475,7 +476,7 @@ void main() {
 
     // 顶部待办指标栏
     expect(find.byTooltip('AI 运营指标'), findsNothing);
-    expect(find.byIcon(Icons.insights_outlined), findsNothing);
+    expect(find.byIcon(AppIcons.views), findsNothing);
     expect(find.text('待处理'), findsOneWidget);
     expect(find.text('1 个主题待审核'), findsOneWidget);
     expect(find.text('举报'), findsOneWidget);

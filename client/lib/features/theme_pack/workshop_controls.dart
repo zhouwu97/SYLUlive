@@ -80,8 +80,8 @@ extension _EditorControls on _ThemeWorkshopScreenState {
         thumbIcon: WidgetStateProperty.resolveWith(
           (states) => Icon(
             states.contains(WidgetState.selected)
-                ? Icons.check_rounded
-                : Icons.close_rounded,
+                ? AppIcons.check
+                : AppIcons.close,
             size: 16,
           ),
         ),
@@ -175,7 +175,7 @@ extension _EditorControls on _ThemeWorkshopScreenState {
             color: Theme.of(context).colorScheme.primary,
           ),
         ),
-        Icon(Icons.chevron_right_rounded,
+        Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
       ],
@@ -356,7 +356,7 @@ extension _EditorControls on _ThemeWorkshopScreenState {
                 title: Text(title),
                 subtitle: description == null ? null : Text(description),
                 trailing:
-                    value == current ? const Icon(Icons.check_rounded) : null,
+                    value == current ? const Icon(AppIcons.check) : null,
                 onTap: () => Navigator.of(sheet).pop(value),
               ),
           ],

@@ -15,6 +15,7 @@ import '../../widgets/competition/competition_ui_tokens.dart';
 import '../../widgets/app_card.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 const _competitionCategorySlugHint =
     'innovation_startup、computer_ai、electronic_info、smart_manufacturing_vehicle、art_design、business_economics、math_science、materials_chem_env、language_humanities、defense_security_other';
@@ -507,7 +508,7 @@ class _CompetitionAdminImportScreenState
                       _jsonController.text = _competitionAiExampleJson;
                       AppFeedback.showSnackBar(context, '已填入示例 JSON');
                     },
-                    icon: Icon(Icons.data_object_rounded, size: 18),
+                    icon: Icon(AppIcons.code, size: 18),
                     label: Text('填入示例'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: _competitionPrimary,
@@ -518,7 +519,7 @@ class _CompetitionAdminImportScreenState
                 Expanded(
                   child: FilledButton.icon(
                     onPressed: _previewJson,
-                    icon: Icon(Icons.fact_check_outlined, size: 18),
+                    icon: Icon(AppIcons.task, size: 18),
                     label: Text('检查预览'),
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.brandFill(_isDark),
@@ -542,7 +543,7 @@ class _CompetitionAdminImportScreenState
                     _previewFilter = 'all';
                   });
                 },
-                icon: Icon(Icons.close_rounded, size: 18),
+                icon: Icon(AppIcons.close, size: 18),
                 label: Text('清除文件，改为手动粘贴'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: _competitionPrimary,
@@ -592,7 +593,7 @@ class _CompetitionAdminImportScreenState
           SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: _readingJsonFile ? null : _pickJsonFile,
-            icon: Icon(Icons.upload_file_rounded, size: 18),
+            icon: Icon(AppIcons.fileUp, size: 18),
             label: Text(_readingJsonFile ? '读取中...' : '选择 JSON 文件'),
             style: OutlinedButton.styleFrom(
               foregroundColor: _competitionPrimary,
@@ -624,7 +625,7 @@ class _CompetitionAdminImportScreenState
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
-                  Icons.auto_awesome_rounded,
+                  AppIcons.spark,
                   color: _competitionPrimary,
                   size: 19,
                 ),
@@ -693,7 +694,7 @@ class _CompetitionAdminImportScreenState
                     if (!mounted) return;
                     AppFeedback.showSnackBar(context, '已复制 AI 导入提示词');
                   },
-                  icon: Icon(Icons.copy_rounded, size: 17),
+                  icon: Icon(AppIcons.copy, size: 17),
                   label: Text('复制提示词'),
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.brandFill(_isDark),
@@ -711,7 +712,7 @@ class _CompetitionAdminImportScreenState
                     if (!mounted) return;
                     AppFeedback.showSnackBar(context, '已复制示例 JSON');
                   },
-                  icon: Icon(Icons.content_paste_rounded, size: 17),
+                  icon: Icon(AppIcons.clipboard, size: 17),
                   label: Text('复制示例'),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: _competitionPrimary,
@@ -827,7 +828,7 @@ class _CompetitionAdminImportScreenState
                   onPressed: () => setState(() {
                     _showAllPreviewEvents = true;
                   }),
-                  icon: Icon(Icons.unfold_more_rounded, size: 18),
+                  icon: Icon(AppIcons.unfold, size: 18),
                   label: Text('展开全部 ${filteredEvents.length} 条'),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: _competitionPrimary,
@@ -872,10 +873,10 @@ class _CompetitionAdminImportScreenState
                 ? '可导入，但需要后续补日期'
                 : '可导入为草稿';
     final icon = errors.isNotEmpty
-        ? Icons.error_outline_rounded
+        ? AppIcons.warn
         : warnings.isNotEmpty
-            ? Icons.warning_amber_rounded
-            : Icons.check_circle_outline_rounded;
+            ? AppIcons.warn
+            : AppIcons.ok;
     final color = errors.isNotEmpty
         ? _competitionDanger
         : warnings.isNotEmpty
@@ -1193,7 +1194,7 @@ class _CompetitionAdminImportScreenState
               Row(
                 children: [
                   Icon(
-                    Icons.schedule_rounded,
+                    AppIcons.clock,
                     size: 14,
                     color: _competitionMuted,
                   ),
@@ -1266,7 +1267,7 @@ class _CompetitionAdminImportScreenState
               ),
             ],
             _draftLine(
-              Icons.alarm_rounded,
+              AppIcons.timer,
               '报名截止',
               _draftTimeText(
                 event,
@@ -1275,25 +1276,25 @@ class _CompetitionAdminImportScreenState
               ),
             ),
             _draftLine(
-              Icons.calendar_month_rounded,
+              AppIcons.cal,
               '比赛时间',
               _draftTimeText(event, 'event_start', 'event_time_text'),
             ),
-            _draftLine(Icons.verified_outlined, '时间状态', timeStatus),
+            _draftLine(AppIcons.seal, '时间状态', timeStatus),
             _draftLine(
-              Icons.event_note_rounded,
+              AppIcons.cal,
               '预计月份',
               sortMonth.isEmpty || sortMonth == '0' ? '未填写' : '$sortMonth 月',
             ),
             _draftLine(
-              Icons.rule_rounded,
+              AppIcons.task,
               '日期精度',
               hasExactDate ? '包含精确日期' : '未填写精确日期',
             ),
             if (timeNote.isNotEmpty)
-              _draftLine(Icons.notes_rounded, '时间说明', timeNote),
+              _draftLine(AppIcons.menu, '时间说明', timeNote),
             if (organizer.isNotEmpty)
-              _draftLine(Icons.account_balance_outlined, '主办方', organizer),
+              _draftLine(AppIcons.building, '主办方', organizer),
             SizedBox(height: 10),
             Row(
               children: [
@@ -1303,7 +1304,7 @@ class _CompetitionAdminImportScreenState
                       context,
                       '请在上方 JSON 中修改该条目后重新检查预览',
                     ),
-                    icon: Icon(Icons.edit_outlined, size: 17),
+                    icon: Icon(AppIcons.edit, size: 17),
                     label: Text('编辑'),
                     style: OutlinedButton.styleFrom(
                       visualDensity: VisualDensity.compact,
@@ -1317,7 +1318,7 @@ class _CompetitionAdminImportScreenState
                     onPressed: _canCommitPreview
                         ? () => _commitSingle(previewIndex)
                         : null,
-                    icon: Icon(Icons.save_outlined, size: 17),
+                    icon: Icon(AppIcons.download, size: 17),
                     label: Text('保存为草稿'),
                     style: FilledButton.styleFrom(
                       visualDensity: VisualDensity.compact,

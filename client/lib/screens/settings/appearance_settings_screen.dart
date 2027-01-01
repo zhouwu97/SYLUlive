@@ -25,6 +25,7 @@ import '../../features/theme_pack/theme_current_banner.dart';
 import '../../features/theme_pack/installed_themes_screen.dart';
 import '../../features/theme_pack/theme_store_screen.dart';
 import '../../features/theme_pack/theme_workshop_screen.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 界面设置二级页
 class AppearanceSettingsScreen extends StatefulWidget {
@@ -363,7 +364,7 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
                                 shape: BoxShape.circle,
                               ),
                               child: Icon(
-                                Icons.person_rounded,
+                                AppIcons.meFill,
                                 size: 10,
                                 color: primaryColor,
                               ),

@@ -5,6 +5,7 @@ import '../app_choice_chip.dart';
 import '../app_page_background.dart';
 import 'canteen_theme.dart';
 import '../fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CanteenMerchantForm extends StatelessWidget {
   const CanteenMerchantForm(
@@ -125,7 +126,7 @@ class CanteenMerchantNameField extends StatelessWidget {
                       key: const ValueKey('merchant-name-clear'),
                       tooltip: '清空商家名称',
                       onPressed: enabled ? controller.clear : null,
-                      icon: const Icon(Icons.cancel_outlined, size: 19)),
+                      icon: const Icon(AppIcons.closeCircle, size: 19)),
             ),
             autovalidateMode: AutovalidateMode.onUserInteraction,
             validator: (value) {

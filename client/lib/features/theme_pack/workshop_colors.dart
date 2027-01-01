@@ -40,7 +40,7 @@ extension _ColorEditor on _ThemeWorkshopScreenState {
           color: tokens.surface.withValues(alpha: .92),
           shape: BoxShape.circle,
         ),
-        child: Icon(Icons.add_rounded, size: 22, color: tokens.textPrimary),
+        child: Icon(AppIcons.plus, size: 22, color: tokens.textPrimary),
       );
     } else {
       circle = SizedBox(
@@ -68,7 +68,7 @@ extension _ColorEditor on _ThemeWorkshopScreenState {
                 shape: BoxShape.circle,
               ),
               child: selected
-                  ? Icon(Icons.check_rounded, size: 15, color: scheme.onPrimary)
+                  ? Icon(AppIcons.check, size: 15, color: scheme.onPrimary)
                   : null,
             ),
           ],
@@ -139,7 +139,7 @@ extension _ColorEditor on _ThemeWorkshopScreenState {
                 title: Text(name),
                 subtitle: Text(description),
                 trailing:
-                    name == current ? const Icon(Icons.check_rounded) : null,
+                    name == current ? const Icon(AppIcons.check) : null,
                 onTap: () => Navigator.of(sheet).pop(name),
               ),
           ],
@@ -201,7 +201,7 @@ extension _ColorEditor on _ThemeWorkshopScreenState {
       ),
       _settingRow(
         leading:
-            Icon(Icons.tag_rounded, size: 19, color: appTokens.textPrimary),
+            Icon(AppIcons.hash, size: 19, color: appTokens.textPrimary),
         title: '种子色',
         subtitle: '输入 #RRGGBB',
         trailing: Row(
@@ -232,7 +232,7 @@ extension _ColorEditor on _ThemeWorkshopScreenState {
             ),
             IconButton(
               tooltip: '应用种子色',
-              icon: const Icon(Icons.check_rounded),
+              icon: const Icon(AppIcons.check),
               onPressed: () => _applySeedHex(_seedHexController.text),
             ),
           ],
@@ -241,7 +241,7 @@ extension _ColorEditor on _ThemeWorkshopScreenState {
       _settingRow(
         key: const ValueKey('workshop-scheme-variant'),
         leading:
-            Icon(Icons.style_outlined, size: 19, color: appTokens.textPrimary),
+            Icon(AppIcons.label, size: 19, color: appTokens.textPrimary),
         title: '色彩风格',
         trailing: _rowValue(v.schemeVariant),
         onTap: _pickSchemeVariant,
@@ -265,7 +265,7 @@ extension _ColorEditor on _ThemeWorkshopScreenState {
         ),
       if (v.overrides.isNotEmpty)
         _settingRow(
-          leading: Icon(Icons.restart_alt_rounded,
+          leading: Icon(AppIcons.restore,
               size: 19, color: appTokens.textPrimary),
           title: '清空覆盖项',
           subtitle: '恢复按种子色自动推导',
@@ -279,7 +279,7 @@ extension _ColorEditor on _ThemeWorkshopScreenState {
           tilePadding: const EdgeInsets.fromLTRB(14, 4, 12, 4),
           childrenPadding: const EdgeInsets.fromLTRB(14, 0, 8, 10),
           leading: _iconTile(
-            Icon(Icons.tune_rounded, size: 19, color: appTokens.textPrimary),
+            Icon(AppIcons.filter, size: 19, color: appTokens.textPrimary),
           ),
           title: Text(
             '高级 Token 覆盖',
@@ -321,13 +321,13 @@ extension _ColorEditor on _ThemeWorkshopScreenState {
                     if (v.overrides.containsKey(entry.key))
                       IconButton(
                         tooltip: '重置此 Token',
-                        icon: const Icon(Icons.restart_alt, size: 18),
+                        icon: const Icon(AppIcons.restore, size: 18),
                         onPressed: () => _editor
                             ._mutate(() => v.overrides.remove(entry.key)),
                       ),
                     IconButton(
                       tooltip: '编辑 HEX',
-                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      icon: const Icon(AppIcons.edit, size: 18),
                       onPressed: () => _editTokenHex(entry.key, entry.value),
                     ),
                   ],

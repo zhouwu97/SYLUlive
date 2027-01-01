@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../models/competition.dart';
 import 'competition_status_helper.dart';
 import 'competition_ui_tokens.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 Future<void> showCompetitionMatchReasonSheet(
   BuildContext context,
@@ -80,7 +81,7 @@ class CompetitionMatchReasonSheet extends StatelessWidget {
                   IconButton(
                     tooltip: '关闭',
                     onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close_rounded),
+                    icon: const Icon(AppIcons.close),
                   ),
                 ],
               ),

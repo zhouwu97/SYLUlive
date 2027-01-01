@@ -8,6 +8,7 @@ import '../../models/canteen_ranking.dart';
 import '../../providers/canteen_provider.dart';
 import 'canteen_theme.dart';
 import '../../theme/app_colors.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 排行页位置筛选可选值：'' 表示该维度不限。
 // 位置选项来自服务端 /canteens/meta（加载失败时为内置默认值）；'' 表示“全部”。
@@ -110,7 +111,7 @@ class CanteenRankingFilterBar extends StatelessWidget {
       label: canteenLocationFilterLabel(locationArea, locationFloor),
       selected: isSel,
       leading: Icon(
-        Icons.filter_list_rounded,
+        AppIcons.filter,
         size: 15,
         color: isSel
             ? CanteenTheme.surfaceBg(isDark)
@@ -134,7 +135,7 @@ class CanteenRankingFilterBar extends StatelessWidget {
       label: isSel ? selectedLabel : '标签',
       selected: isSel,
       leading: Icon(
-        Icons.sell_outlined,
+        AppIcons.label,
         size: 15,
         color: isSel
             ? CanteenTheme.surfaceBg(isDark)
@@ -286,7 +287,7 @@ Widget canteenFilterPill(
           children: [
             if (selected) ...[
               Icon(
-                Icons.check_rounded,
+                AppIcons.check,
                 size: 15,
                 color: CanteenTheme.accentStrongColor(isDark),
               ),

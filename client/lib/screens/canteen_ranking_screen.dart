@@ -19,6 +19,7 @@ import '../widgets/app_card.dart';
 import 'package:shenliyuan/widgets/motion/loading_motion.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 完整排行榜：综合排序 / 低分优先 / 评价人数。
 /// rank 由服务端返回；同时展示原始星级、评价人数与综合分，便于用户理解。
@@ -181,7 +182,7 @@ class _CanteenRankingScreenState extends State<CanteenRankingScreen> {
                   MaterialPageRoute(
                       builder: (_) => const CanteenNostalgiaScreen())),
               tooltip: '怀旧',
-              icon: const Icon(Icons.history_rounded),
+              icon: const Icon(AppIcons.history),
             ),
           ])
         ],
@@ -241,7 +242,7 @@ class _CanteenRankingScreenState extends State<CanteenRankingScreen> {
           GestureDetector(
             onTap: () => _showExplanation(isDark),
             child: Icon(
-              Icons.info_outline_rounded,
+              AppIcons.info,
               size: 15,
               color: CanteenTheme.textTertiaryColor(isDark),
             ),

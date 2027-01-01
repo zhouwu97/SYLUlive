@@ -10,6 +10,7 @@ import '../widgets/app_card.dart';
 import '../theme/app_theme_tokens.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class AdminMembersScreen extends StatefulWidget {
   const AdminMembersScreen({super.key});
@@ -85,7 +86,7 @@ class _AdminMembersScreenState extends State<AdminMembersScreen> {
                 child: AppContentSurface.reading(child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.cloud_off_outlined, size: 36),
+                    const Icon(AppIcons.offline, size: 36),
                     const SizedBox(height: 12),
                     Text(
                       '加载管理人员失败',
@@ -155,7 +156,7 @@ class _AdminMembersScreenState extends State<AdminMembersScreen> {
                             borderRadius: BorderRadius.circular(14),
                           ),
                           child: const Icon(
-                            Icons.shield_outlined,
+                            AppIcons.shield,
                             color: Color(0xFF6D5EF9),
                           ),
                         ),

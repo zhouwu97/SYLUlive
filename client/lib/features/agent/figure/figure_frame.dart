@@ -141,7 +141,7 @@ class _FigureFrameState extends State<_FigureFrame> {
                         ignoring: _sharing, child: widget.child)))),
       ),
     );
-    const shareIcon = Icon(Icons.ios_share_rounded, size: 20);
+    const shareIcon = Icon(AppIcons.share, size: 20);
     final onShare = _sharing ? null : _share;
     return PopScope(
       canPop: !full,
@@ -162,7 +162,7 @@ class _FigureFrameState extends State<_FigureFrame> {
                         title: '图解',
                         leading: GlassCapsuleButton(
                             tooltip: '退出全屏',
-                            icon: const Icon(Icons.close_rounded, size: 22),
+                            icon: const Icon(AppIcons.close, size: 22),
                             onPressed: close),
                         trailing:
                             Row(mainAxisSize: MainAxisSize.min, children: [
@@ -170,7 +170,7 @@ class _FigureFrameState extends State<_FigureFrame> {
                             tooltip: _rotated ? '竖着看' : '横着看',
                             onPressed: () =>
                                 setState(() => _rotated = !_rotated),
-                            icon: const Icon(Icons.screen_rotation_outlined,
+                            icon: const Icon(AppIcons.rotate,
                                 size: 20),
                           ),
                           GlassCapsuleButton(
@@ -202,7 +202,7 @@ class _FigureFrameState extends State<_FigureFrame> {
                     IconButton(
                         tooltip: '全屏查看图解',
                         onPressed: _open,
-                        icon: const Icon(Icons.fullscreen_rounded)),
+                        icon: const Icon(AppIcons.expand)),
                     IconButton(
                         tooltip: '分享图解', icon: shareIcon, onPressed: onShare),
                   ]),

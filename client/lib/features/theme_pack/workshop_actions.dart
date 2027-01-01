@@ -28,20 +28,20 @@ extension _WorkshopActions on _ThemeWorkshopScreenState {
                   ),
                 ),
                 ListTile(
-                  leading: const Icon(Icons.palette_outlined),
+                  leading: const Icon(AppIcons.palette),
                   title: const Text('默认主题（经典）'),
                   subtitle: const Text('从主题商城上线前的原始配色与布局开始'),
                   onTap: () => Navigator.of(sheetCtx).pop('original'),
                 ),
                 ListTile(
-                  leading: const Icon(Icons.auto_fix_high_outlined),
+                  leading: const Icon(AppIcons.spark),
                   title: const Text('默认配色起点'),
                   subtitle: const Text('从干净的种子色与满足对比度的全套默认值开始'),
                   onTap: () => Navigator.of(sheetCtx).pop('default'),
                 ),
                 if (provider != null)
                   ListTile(
-                    leading: const Icon(Icons.palette_outlined),
+                    leading: const Icon(AppIcons.palette),
                     title: Text(provider.isInTrial ? '编辑试用前外观' : '当前生效外观'),
                     subtitle: provider.isInTrial
                         ? null
@@ -51,14 +51,14 @@ extension _WorkshopActions on _ThemeWorkshopScreenState {
                 if (provider?.trial case final ThemeTrialSession trial)
                   if (trial.reviewer == null)
                     ListTile(
-                      leading: const Icon(Icons.visibility_outlined),
+                      leading: const Icon(AppIcons.eye),
                       title: const Text('从试用效果继续编辑'),
                       subtitle: Text(trial.manifest.name),
                       onTap: () => Navigator.of(sheetCtx).pop(trial),
                     ),
                 for (final item in installed)
                   ListTile(
-                    leading: const Icon(Icons.inventory_2_outlined),
+                    leading: const Icon(AppIcons.box),
                     title: Text('已安装：${item.manifest.name}'),
                     subtitle: Text(
                         '${item.manifest.author} · v${item.manifest.version}'),
@@ -66,7 +66,7 @@ extension _WorkshopActions on _ThemeWorkshopScreenState {
                   ),
                 for (final draft in drafts)
                   ListTile(
-                    leading: const Icon(Icons.drafts_outlined),
+                    leading: const Icon(AppIcons.inbox),
                     title: Text('草稿：${draft['name'] ?? '未命名'}'),
                     subtitle: Text('${draft['updatedAt'] ?? ''}'),
                     onTap: () => Navigator.of(sheetCtx).pop(draft),

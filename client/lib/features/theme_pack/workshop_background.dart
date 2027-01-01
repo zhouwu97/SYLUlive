@@ -73,7 +73,7 @@ extension _BackgroundEditor on _ThemeWorkshopScreenState {
       ),
       _settingRow(
         key: const ValueKey('workshop-wallpaper-portrait'),
-        leading: _rowIcon(Icons.image_outlined),
+        leading: _rowIcon(AppIcons.image),
         title: '竖屏图',
         subtitle: slotData == null
             ? '未设置，选择后用于${slots[_wallpaperSlot]}页面'
@@ -83,14 +83,14 @@ extension _BackgroundEditor on _ThemeWorkshopScreenState {
       ),
       if (slotData != null) ...[
         _settingRow(
-          leading: _rowIcon(Icons.stay_current_landscape),
+          leading: _rowIcon(AppIcons.landscape),
           title: '横屏图',
           subtitle: slotData['landscape'] == null ? '可选，平板和横屏时使用' : '已设置',
           trailing: _rowValue(slotData['landscape'] == null ? '添加' : '更换'),
           onTap: () => _pickWallpaper(landscape: true),
         ),
         _settingRow(
-          leading: _rowIcon(Icons.delete_outline_rounded),
+          leading: _rowIcon(AppIcons.trash),
           title: '清空此位置',
           subtitle: '恢复使用全局壁纸或默认背景',
           onTap: () =>
@@ -100,7 +100,7 @@ extension _BackgroundEditor on _ThemeWorkshopScreenState {
       if (_editor._brightness == Brightness.dark)
         _settingRow(
           key: const ValueKey('workshop-copy-light-wallpapers'),
-          leading: _rowIcon(Icons.copy_outlined),
+          leading: _rowIcon(AppIcons.copy),
           title: '复制浅色壁纸设置',
           subtitle: '深色模式沿用浅色的全部壁纸位置',
           onTap: () => _editor._mutate(() {
@@ -135,7 +135,7 @@ extension _BackgroundEditor on _ThemeWorkshopScreenState {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _sliderRow(
-            icon: Icons.opacity_rounded,
+            icon: AppIcons.drop,
             title: '卡片不透明度',
             subtitle: '调节卡片底面的不透明程度',
             value:
@@ -152,7 +152,7 @@ extension _BackgroundEditor on _ThemeWorkshopScreenState {
           ),
           _rowDivider(),
           _settingRow(
-            leading: _rowIcon(Icons.blur_on_rounded),
+            leading: _rowIcon(AppIcons.blur),
             title: '卡片毛玻璃',
             subtitle: '模糊卡片背后的壁纸',
             trailing: _rowSwitch(v.frostedEnabled, (on) => _setFrosted(on)),
@@ -161,7 +161,7 @@ extension _BackgroundEditor on _ThemeWorkshopScreenState {
           if (v.frostedEnabled) ...[
             _rowDivider(),
             _sliderRow(
-              icon: Icons.blur_linear_rounded,
+              icon: AppIcons.blur,
               title: '毛玻璃强度',
               value: '${(v.frostedStrength * 100).round()}%',
               slider: Slider(
@@ -181,7 +181,7 @@ extension _BackgroundEditor on _ThemeWorkshopScreenState {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _settingRow(
-            leading: _rowIcon(Icons.border_style_rounded),
+            leading: _rowIcon(AppIcons.crop),
             title: '描边与阴影',
             subtitle: '内容卡片的描边宽度和阴影强弱',
           ),
@@ -195,7 +195,7 @@ extension _BackgroundEditor on _ThemeWorkshopScreenState {
         ],
       ),
       _settingRow(
-        leading: _rowIcon(Icons.restart_alt_rounded),
+        leading: _rowIcon(AppIcons.restore),
         title: '恢复默认材质',
         subtitle: '重置当前明暗的不透明度、毛玻璃与描边阴影',
         onTap: () => _editor._mutate(() {
@@ -251,7 +251,7 @@ extension _BackgroundEditor on _ThemeWorkshopScreenState {
       ),
       if (_editor._state.layout.isNotEmpty)
         _settingRow(
-          leading: _rowIcon(Icons.restart_alt_rounded),
+          leading: _rowIcon(AppIcons.restore),
           title: '重置全部页头布局',
           subtitle: '首页、校园和我的页头恢复默认模板',
           onTap: () => _editor._mutate(() => _editor._state.layout.clear()),

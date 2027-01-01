@@ -13,6 +13,7 @@ import '../theme/app_spacing.dart';
 import '../widgets/app_page_app_bar.dart';
 import '../widgets/app_card.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class ArchivedAppealScreen extends StatefulWidget {
   final int appealId;
@@ -74,7 +75,7 @@ class _ArchivedAppealScreenState extends State<ArchivedAppealScreen> {
       label: '人工复核意见（必填）',
       hint: isPass ? '说明为什么应恢复原内容' : '说明为什么应维持原治理决定',
       confirmLabel: '提交裁决',
-      icon: Icons.gavel_outlined,
+      icon: AppIcons.gavel,
       maxLength: 500,
     );
     if (reason == null || reason.trim().isEmpty) return;
@@ -211,7 +212,7 @@ class _ArchivedAppealScreenState extends State<ArchivedAppealScreen> {
               ? Center(
                   child: FilledButton.icon(
                       onPressed: _load,
-                      icon: const Icon(Icons.refresh),
+                      icon: const Icon(AppIcons.refresh),
                       label: Text(_error!)))
               : appeal == null
                   ? const Center(child: AppContentSurface.reading(child: Text('申诉不存在')))
@@ -408,7 +409,7 @@ class _EvidenceImageState extends State<_EvidenceImage> {
                     color:
                         Theme.of(context).colorScheme.surfaceContainerHighest,
                     alignment: Alignment.center,
-                    child: const Icon(Icons.broken_image_outlined),
+                    child: const Icon(AppIcons.imageOff),
                   )
                 : Container(
                     color:

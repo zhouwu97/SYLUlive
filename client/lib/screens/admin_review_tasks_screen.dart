@@ -21,6 +21,7 @@ import '../widgets/app_card.dart';
 import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class AdminReviewTasksScreen extends StatefulWidget {
   const AdminReviewTasksScreen({super.key});
@@ -850,12 +851,12 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
               if (matched == null) ...[
                 IconButton(
                   tooltip: '通过',
-                  icon: const Icon(Icons.check_circle, color: Colors.green),
+                  icon: const Icon(AppIcons.okFill, color: Colors.green),
                   onPressed: () => _verifyTeacher(t['id'], true),
                 ),
                 IconButton(
                   tooltip: '拒绝',
-                  icon: const Icon(Icons.cancel, color: Colors.red),
+                  icon: const Icon(AppIcons.closeCircle, color: Colors.red),
                   onPressed: () => _verifyTeacher(t['id'], false),
                 ),
               ],
@@ -881,7 +882,7 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.info_outline,
+                      const Icon(AppIcons.info,
                           size: 15, color: Color(0xFF2563EB)),
                       const SizedBox(width: 6),
                       Expanded(
@@ -1176,7 +1177,7 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
                 const CircleAvatar(
                   radius: 18,
                   backgroundColor: Color(0xFF6366F1),
-                  child: Icon(Icons.rate_review_outlined,
+                  child: Icon(AppIcons.review,
                       color: Colors.white, size: 18),
                 ),
                 const SizedBox(width: 10),
@@ -1202,7 +1203,7 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
               children: [
                 ...List.generate(5, (index) {
                   return Icon(
-                    index < evaluation.star ? Icons.star : Icons.star_border,
+                    index < evaluation.star ? AppIcons.starFill : AppIcons.star,
                     size: 16,
                     color: Colors.amber,
                   );
@@ -1233,14 +1234,14 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
               children: [
                 TextButton.icon(
                   onPressed: () => _rejectCourseEvaluation(evaluation),
-                  icon: const Icon(Icons.cancel_outlined,
+                  icon: const Icon(AppIcons.closeCircle,
                       color: Colors.red, size: 18),
                   label: const Text('驳回', style: TextStyle(color: Colors.red)),
                 ),
                 const SizedBox(width: 8),
                 FilledButton.icon(
                   onPressed: () => _approveCourseEvaluation(evaluation),
-                  icon: const Icon(Icons.check_circle_outline, size: 18),
+                  icon: const Icon(AppIcons.ok, size: 18),
                   label: const Text('通过并发布'),
                 ),
               ],
@@ -1271,7 +1272,7 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
                 const CircleAvatar(
                   backgroundColor: Color(0xFF0D9488),
                   radius: 16,
-                  child: Icon(Icons.fact_check_outlined,
+                  child: Icon(AppIcons.task,
                       color: Colors.white, size: 18),
                 ),
                 const SizedBox(width: 10),
@@ -1391,7 +1392,7 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
                 onPressed: snapshot == null
                     ? null
                     : () => _showModeratedSnapshotDialog(item, snapshot),
-                icon: const Icon(Icons.compare_arrows_rounded, size: 16),
+                icon: const Icon(AppIcons.swap, size: 16),
                 label: Text(
                   snapshot == null
                       ? '处理时内容不可用'
@@ -1603,7 +1604,7 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
                 headers: authHeaders,
                 fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) => Center(
-                  child: Icon(Icons.broken_image_rounded,
+                  child: Icon(AppIcons.imageOff,
                       size: 24, color: isDark ? Colors.white38 : Colors.black38),
                 ),
                 loadingBuilder: (_, child, progress) {
@@ -1703,7 +1704,7 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
                     children: [
                       Row(
                         children: [
-                          const Icon(Icons.history_rounded,
+                          const Icon(AppIcons.history,
                               size: 16, color: Colors.red),
                           const SizedBox(width: 6),
                           Text(
@@ -1728,7 +1729,7 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
                           ),
                           child: const Row(
                             children: [
-                              Icon(Icons.info_outline_rounded, size: 14, color: Colors.amber),
+                              Icon(AppIcons.info, size: 14, color: Colors.amber),
                               SizedBox(width: 4),
                               Expanded(
                                 child: Text(
@@ -1816,7 +1817,7 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
                     children: [
                       Row(
                         children: [
-                          const Icon(Icons.check_circle_outline_rounded,
+                          const Icon(AppIcons.ok,
                               size: 16, color: Color(0xFF16A34A)),
                           const SizedBox(width: 6),
                           Text(
@@ -1924,7 +1925,7 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
               shape: BoxShape.circle,
             ),
             child: const Icon(
-              Icons.task_alt_rounded,
+              AppIcons.okFill,
               color: AppColors.brandPrimary,
               size: 36,
             ),
@@ -1956,7 +1957,7 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
               foregroundColor:
                   isDark ? const Color(0xFF9CC3FF) : AppColors.brandPrimary,
             ),
-            icon: const Icon(Icons.refresh_rounded, size: 18),
+            icon: const Icon(AppIcons.refresh, size: 18),
             label: const Text('刷新任务'),
           ),
         ],
@@ -2015,7 +2016,7 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
               contentPadding: EdgeInsets.zero,
               leading: const CircleAvatar(
                 backgroundColor: Color(0xFF22C55E),
-                child: Icon(Icons.person_add_alt_1, color: Colors.white),
+                child: Icon(AppIcons.userAdd, color: Colors.white),
               ),
               title: Text('管理员邀请：${user['nickname'] ?? '未知用户'}'),
               subtitle: Text(
@@ -2055,7 +2056,7 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
               contentPadding: EdgeInsets.zero,
               leading: const CircleAvatar(
                 backgroundColor: Color(0xFFEF4444),
-                child: Icon(Icons.person_remove, color: Colors.white),
+                child: Icon(AppIcons.userRemove, color: Colors.white),
               ),
               title: Text('罢免管理员：${admin['nickname'] ?? '未知管理员'}'),
               subtitle: Text(
@@ -2119,7 +2120,7 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.warning_amber_rounded,
+                        const Icon(AppIcons.warn,
                             size: 18, color: Colors.amber),
                         const SizedBox(width: 8),
                         Expanded(
@@ -2183,11 +2184,11 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 IconButton(
-                  icon: const Icon(Icons.check_circle, color: Colors.green),
+                  icon: const Icon(AppIcons.okFill, color: Colors.green),
                   onPressed: () => _verifyMajor(m['id'], true),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.cancel, color: Colors.red),
+                  icon: const Icon(AppIcons.closeCircle, color: Colors.red),
                   onPressed: () => _verifyMajor(m['id'], false),
                 ),
               ],

@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import '../../widgets/app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class ManagedAIAdminTab extends StatefulWidget {
   const ManagedAIAdminTab({super.key, required this.dio});
@@ -63,7 +64,7 @@ class _ManagedAIAdminTabState extends State<ManagedAIAdminTab> {
                 alignment: Alignment.centerRight,
                 child: TextButton.icon(
                     onPressed: _refresh,
-                    icon: const Icon(Icons.refresh),
+                    icon: const Icon(AppIcons.refresh),
                     label: const Text('刷新'))),
             Expanded(
                 child: items.isEmpty

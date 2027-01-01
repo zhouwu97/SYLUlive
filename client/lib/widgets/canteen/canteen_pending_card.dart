@@ -6,6 +6,7 @@ import '../../providers/auth_provider.dart';
 import '../../theme/app_colors.dart';
 import 'canteen_pending_review_image.dart';
 import '../app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 待审核食堂卡片（纵向大图审核卡）：
 /// 1. 顶部 16:9 大尺寸私有门面图（带鉴权加载与点击全屏查看）；
@@ -117,7 +118,7 @@ class CanteenPendingCard extends StatelessWidget {
                   Row(
                     children: [
                       Icon(
-                        Icons.location_on_outlined,
+                        AppIcons.map,
                         size: 15,
                         color: textSecondary,
                       ),
@@ -139,7 +140,7 @@ class CanteenPendingCard extends StatelessWidget {
                 Row(
                   children: [
                     Icon(
-                      Icons.person_outline_rounded,
+                      AppIcons.me,
                       size: 15,
                       color: textSecondary,
                     ),
@@ -162,7 +163,7 @@ class CanteenPendingCard extends StatelessWidget {
                   Row(
                     children: [
                       Icon(
-                        Icons.access_time_rounded,
+                        AppIcons.clock,
                         size: 15,
                         color: textSecondary,
                       ),
@@ -186,7 +187,7 @@ class CanteenPendingCard extends StatelessWidget {
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: onReject,
-                        icon: const Icon(Icons.close_rounded, size: 18),
+                        icon: const Icon(AppIcons.close, size: 18),
                         label: const Text('驳回'),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: isDark
@@ -205,7 +206,7 @@ class CanteenPendingCard extends StatelessWidget {
                     Expanded(
                       child: FilledButton.icon(
                         onPressed: onApprove,
-                        icon: const Icon(Icons.check_rounded, size: 18),
+                        icon: const Icon(AppIcons.check, size: 18),
                         label: const Text('审核通过'),
                         style: FilledButton.styleFrom(
                           backgroundColor: AppColors.brandPrimary,

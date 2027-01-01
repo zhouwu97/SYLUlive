@@ -12,6 +12,7 @@ import 'laundry_widgets.dart';
 import 'penguin_api.dart';
 import 'penguin_checkout.dart';
 import 'penguin_session.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 Future<void> connectPenguin(
     BuildContext context, PenguinSession session) async {
@@ -80,7 +81,7 @@ class DryerSection extends StatelessWidget {
               const SizedBox(height: 16),
               LaundryButton('扫码吹头发',
                   () => scanDorm(context, context.read<LaundryController?>()),
-                  icon: Icons.qr_code_scanner_rounded),
+                  icon: AppIcons.scan),
               if (session != null) ...[
                 const SizedBox(height: 10),
                 if (connected)

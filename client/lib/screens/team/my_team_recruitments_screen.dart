@@ -14,6 +14,7 @@ import 'team_recruitment_detail_screen.dart';
 import '../../widgets/app_card.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class MyTeamRecruitmentsScreen extends StatefulWidget {
   const MyTeamRecruitmentsScreen({super.key});
@@ -163,7 +164,7 @@ class _MyTeamRecruitmentsScreenState extends State<MyTeamRecruitmentsScreen>
               color: TeamUiTokens.accentSoft(isDark),
               borderRadius: BorderRadius.circular(20),
             ),
-            child: Icon(Icons.groups_2_outlined,
+            child: Icon(AppIcons.group,
                 size: 30, color: TeamUiTokens.accent(isDark)),
           ),
           const SizedBox(height: 16),

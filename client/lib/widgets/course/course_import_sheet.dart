@@ -12,6 +12,7 @@ import '../campus/campus_theme.dart';
 import '../../models/course_term.dart';
 import '../../providers/edu_provider.dart';
 import '../../features/academic/domain/academic_provider.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CourseImportResult {
   final List<Map<String, dynamic>> courses;
@@ -355,7 +356,7 @@ class _CourseImportSheetState extends State<CourseImportSheet> {
                         ),
                       ),
                       trailing: isSelected
-                          ? Icon(Icons.check_circle_rounded,
+                          ? Icon(AppIcons.okFill,
                               color: AppThemeTokens.of(context).primary)
                           : null,
                     ),
@@ -382,7 +383,7 @@ class _CourseImportSheetState extends State<CourseImportSheet> {
                       const Padding(
                         padding: EdgeInsets.only(top: 2),
                         child: Icon(
-                          Icons.error_outline_rounded,
+                          AppIcons.warn,
                           size: 19,
                           color: CampusTheme.red,
                         ),

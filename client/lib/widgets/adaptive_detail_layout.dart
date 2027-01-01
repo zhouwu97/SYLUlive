@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../utils/app_navigator.dart';
 import 'global_background_wrapper.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 沿用信息流的 380 / 460 分栏；已在详情栏内的页面继续使用局部导航。
 class AdaptiveDetailLayout extends StatefulWidget {
@@ -101,7 +102,7 @@ class AdaptiveDetailLayoutState extends State<AdaptiveDetailLayout> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.person_outline_rounded,
+                Icon(AppIcons.me,
                     size: 80, color: colors.onSurface.withValues(alpha: .2)),
                 const SizedBox(height: 16),
                 Text('选择左侧功能查看详情',

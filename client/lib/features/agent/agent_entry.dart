@@ -14,6 +14,7 @@ import '../academic/application/academic_session_controller.dart';
 import '../academic/presentation/academic_login_dialog.dart';
 import 'agent_chat.dart';
 import 'agent_repository.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class AgentPrivacySetting extends StatefulWidget {
   const AgentPrivacySetting(this.user, {super.key});
@@ -116,7 +117,7 @@ class _EntryState extends State<_Entry> {
         return GlassCapsuleButton(
           tooltip: data != null ? '校园助手' : message,
           icon: Icon(
-            Icons.auto_awesome_rounded,
+            AppIcons.spark,
             size: 22,
             color: AppThemeTokens.of(context).primary,
           ),

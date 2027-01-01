@@ -5,6 +5,7 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_theme_style.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../glass_capsule.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 // ---- Feed Mode 统一配置 ----
 
@@ -193,7 +194,7 @@ class HomeFeedToolbar extends StatelessWidget {
                 onPressed: onMenu,
                 dot: menuDot,
                 icon: style.serviceIcon(context, 'menu', size: 24) ??
-                    Icon(Icons.menu_rounded, size: 24, color: foreground),
+                    Icon(AppIcons.menu, size: 24, color: foreground),
               ),
               const SizedBox(width: 2),
               Expanded(
@@ -214,7 +215,7 @@ class HomeFeedToolbar extends StatelessWidget {
                 width: 44,
                 onPressed: onSearch,
                 icon: style.serviceIcon(context, 'search', size: 22) ??
-                    Icon(Icons.search_rounded, size: 24, color: foreground),
+                    Icon(AppIcons.search, size: 24, color: foreground),
               ),
               GlassCapsuleButton(
                 key: const ValueKey('home-feed-notifications'),
@@ -223,7 +224,7 @@ class HomeFeedToolbar extends StatelessWidget {
                 onPressed: onNotifications,
                 dot: notificationDot,
                 icon: style.serviceIcon(context, 'messages', size: 24) ??
-                    Icon(Icons.notifications_none_rounded,
+                    Icon(AppIcons.bell,
                         size: 24, color: foreground),
               ),
             ],

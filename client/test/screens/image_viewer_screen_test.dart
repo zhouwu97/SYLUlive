@@ -14,6 +14,7 @@ import 'package:shenliyuan/theme/app_radius.dart';
 import 'package:shenliyuan/utils/image_decode_size.dart';
 import 'package:shenliyuan/utils/post_image_cache.dart';
 import 'package:shenliyuan/utils/private_message_media_cache.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class _TrackingFakeCacheManager extends Fake implements BaseCacheManager {
   final Map<String, FileInfo> store = {};
@@ -831,7 +832,7 @@ void main() {
     expect(find.text('加载中…'), findsOneWidget);
 
     final labelCenter = tester.getCenter(find.text('加载中…'));
-    final closeCenter = tester.getCenter(find.byIcon(Icons.close));
+    final closeCenter = tester.getCenter(find.byIcon(AppIcons.close));
     expect(closeCenter.dx, greaterThan(labelCenter.dx));
     expect(
       tester.widget<Text>(find.text('加载中…')).style?.color,

@@ -12,6 +12,7 @@ import '../config/api_constants.dart';
 import '../screens/image_viewer_screen.dart';
 import '../services/publish_session_scope.dart';
 import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 一次成功上传的图片：以服务端 file_id 为可信标识，url 供回显，previewBytes 供本地预览。
 class UploadedImage {
@@ -235,7 +236,7 @@ class _ImageUploadWidgetState extends State<ImageUploadWidget> {
         child: Wrap(
           children: [
             ListTile(
-              leading: const Icon(Icons.photo_library),
+              leading: const Icon(AppIcons.images),
               title: const Text('从相册选择'),
               onTap: () {
                 Navigator.pop(context);
@@ -243,7 +244,7 @@ class _ImageUploadWidgetState extends State<ImageUploadWidget> {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.camera_alt),
+              leading: const Icon(AppIcons.camera),
               title: const Text('拍照'),
               onTap: () {
                 Navigator.pop(context);
@@ -344,7 +345,7 @@ class _ImageUploadWidgetState extends State<ImageUploadWidget> {
                               shape: BoxShape.circle,
                             ),
                             child: const Icon(
-                              Icons.close,
+                              AppIcons.close,
                               color: Colors.white,
                               size: 14,
                             ),
@@ -369,7 +370,7 @@ class _ImageUploadWidgetState extends State<ImageUploadWidget> {
                     height: 16,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(Icons.add_photo_alternate),
+                : const Icon(AppIcons.imageAdd),
             label: Text(_uploadedImages.isEmpty ? '添加图片' : '继续添加'),
           ),
       ],
@@ -428,7 +429,7 @@ class _ImageUploadWidgetState extends State<ImageUploadWidget> {
                   backgroundColor: Colors.black54,
                   minimumSize: const Size(44, 44),
                   foregroundColor: Colors.white),
-              icon: const Icon(Icons.close, size: 18),
+              icon: const Icon(AppIcons.close, size: 18),
             ),
           ),
           Positioned(
@@ -447,7 +448,7 @@ class _ImageUploadWidgetState extends State<ImageUploadWidget> {
                       height: 14,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.add_photo_alternate_rounded, size: 16),
+                  : const Icon(AppIcons.imageAdd, size: 16),
               label: const Text('更换图片'),
             ),
           ),
@@ -479,7 +480,7 @@ class _ImageUploadWidgetState extends State<ImageUploadWidget> {
                 )
               else
                 Icon(
-                  Icons.add_photo_alternate_rounded,
+                  AppIcons.imageAdd,
                   color: primary,
                   size: 30,
                 ),

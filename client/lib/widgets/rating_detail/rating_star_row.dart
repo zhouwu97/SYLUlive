@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'ranking_tokens.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class RatingStarRow extends StatelessWidget {
   final double value;
@@ -19,7 +20,7 @@ class RatingStarRow extends StatelessWidget {
       children: List.generate(
         5,
         (i) => Icon(
-          i < value.round() ? Icons.star_rounded : Icons.star_outline_rounded,
+          i < value.round() ? AppIcons.starFill : AppIcons.star,
           size: size,
           color: RankingTokens.star,
         ),

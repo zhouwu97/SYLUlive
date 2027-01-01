@@ -23,6 +23,7 @@ import 'laundry_repository.dart';
 import 'laundry_widgets.dart';
 import 'life798.dart';
 import 'water_service.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 const _brand = DormBrand.life798;
 
@@ -92,7 +93,7 @@ class _WaterWidgetDownloadState extends State<WaterWidgetDownload> {
                         ? '重新打开下载页'
                         : '下载 WaterWidget',
                 _opening ? null : _open,
-                icon: Icons.open_in_new_rounded),
+                icon: AppIcons.external),
             if (_failed) ...[
               const SizedBox(height: 12),
               Semantics(
@@ -167,7 +168,7 @@ class WaterSection extends StatelessWidget {
     final water = model.water;
     if (!building.active) {
       return LaundryState(
-          icon: Icons.domain_disabled_outlined,
+          icon: AppIcons.wifiOff,
           title: '${building.name}已停用',
           subtitle: '点上方楼号换一栋');
     }
@@ -220,7 +221,7 @@ class WaterSection extends StatelessWidget {
     if (!water.ready) {
       return LaundryState(
           loading: water.error == null,
-          icon: Icons.cloud_off_outlined,
+          icon: AppIcons.offline,
           title: water.error ?? '正在读取余额',
           actionLabel: water.error == null ? null : '重试',
           onAction: water.load);
@@ -571,7 +572,7 @@ class _RunningPageState extends State<_RunningPage> {
                               .copyWith(
                                   fontSize: 18, fontWeight: FontWeight.w600)),
                       onPressed: _stopping || _waiting ? null : _stop,
-                      icon: const Icon(Icons.stop_rounded, size: 26),
+                      icon: const Icon(AppIcons.stop, size: 26),
                       label: Text(_stopping
                           ? '正在停止…'
                           : _waiting
@@ -799,12 +800,12 @@ class _RecordsPageState extends State<_RecordsPage> {
       if (_error != null || records == null)
         LaundryState(
             loading: _error == null,
-            icon: Icons.cloud_off_outlined,
+            icon: AppIcons.offline,
             title: _error ?? '正在读取记录',
             actionLabel: _error == null ? null : '重试',
             onAction: _load)
       else if (records.isEmpty)
-        const LaundryState(icon: Icons.receipt_long_outlined, title: '还没有接水记录')
+        const LaundryState(icon: AppIcons.receipt, title: '还没有接水记录')
       else
         SettingsSection(children: [
           for (final r in records)

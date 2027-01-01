@@ -35,6 +35,7 @@ import '../theme/app_colors.dart';
 import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import 'package:shenliyuan/theme/app_haptics.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 商家详情页：封面 + 综合分 + 菜品区 + 评价区 + 底部写评价。
 ///
@@ -340,7 +341,7 @@ class _CanteenDetailScreenState extends State<CanteenDetailScreen> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Icon(
-                      Icons.wifi_off_rounded,
+                      AppIcons.wifiOff,
                       size: 56,
                       color: isDark ? Colors.white38 : Colors.black38,
                     ),
@@ -356,7 +357,7 @@ class _CanteenDetailScreenState extends State<CanteenDetailScreen> {
                     const SizedBox(height: 20),
                     FilledButton.icon(
                       onPressed: _loadInitial,
-                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      icon: const Icon(AppIcons.refresh, size: 18),
                       label: const Text('重新加载'),
                       style: FilledButton.styleFrom(
                         backgroundColor: AppColors.brandFill(isDark),
@@ -736,10 +737,10 @@ class _CanteenDetailScreenState extends State<CanteenDetailScreen> {
                         for (var i = 1; i <= 5; i++)
                           Icon(
                             rating >= i - .25
-                                ? Icons.star_rounded
+                                ? AppIcons.starFill
                                 : rating >= i - .75
-                                    ? Icons.star_half_rounded
-                                    : Icons.star_outline_rounded,
+                                    ? AppIcons.starHalf
+                                    : AppIcons.star,
                             size: 15,
                             color: CanteenTheme.star,
                           ),
@@ -860,15 +861,15 @@ class _CanteenDetailScreenState extends State<CanteenDetailScreen> {
           if (_canteenData != null) ...[
             IconButton(
               tooltip: '分享商家',
-              icon: const Icon(Icons.ios_share_rounded, size: 21),
+              icon: const Icon(AppIcons.share, size: 21),
               onPressed: _share,
             ),
             IconButton(
               tooltip: _isFavorite ? '取消收藏' : '收藏商家',
               icon: Icon(
                 _isFavorite
-                    ? Icons.favorite_rounded
-                    : Icons.favorite_border_rounded,
+                    ? AppIcons.heartFill
+                    : AppIcons.heart,
                 size: 21,
               ),
               onPressed: _toggleFavorite,
@@ -877,7 +878,7 @@ class _CanteenDetailScreenState extends State<CanteenDetailScreen> {
           if (isAdmin)
             IconButton(
               tooltip: '修改封面',
-              icon: const Icon(Icons.edit_rounded, size: 21),
+              icon: const Icon(AppIcons.edit, size: 21),
               onPressed: _showEditImageSheet,
             ),
         ]),
@@ -936,7 +937,7 @@ class _CanteenDetailScreenState extends State<CanteenDetailScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              Icons.restaurant_rounded,
+              AppIcons.bowl,
               size: 44,
               color: Color(0xFF9FA7B5),
             ),
@@ -1036,7 +1037,7 @@ class _CanteenDetailScreenState extends State<CanteenDetailScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(
-                Icons.lock_outline_rounded,
+                AppIcons.lock,
                 size: 18,
                 color: CanteenTheme.textSecondaryColor(isDark),
               ),
@@ -1437,7 +1438,7 @@ class _CanteenDetailScreenState extends State<CanteenDetailScreen> {
                       const SizedBox(height: 14),
                       OutlinedButton.icon(
                         onPressed: isUploadingCover ? null : pickCover,
-                        icon: const Icon(Icons.crop_rounded),
+                        icon: const Icon(AppIcons.crop),
                         label: Text(
                           pendingCoverFile == null ? '选择图片并裁剪' : '重新选择图片',
                         ),
@@ -1534,7 +1535,7 @@ class _CanteenDetailScreenState extends State<CanteenDetailScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              Icons.restaurant_rounded,
+              AppIcons.bowl,
               size: 32,
               color: Color(0xFF9FA7B5),
             ),

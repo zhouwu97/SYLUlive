@@ -13,6 +13,7 @@ import '../../services/idempotency_key.dart';
 import '../../widgets/app_card.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CompetitionAwardVerificationAdminScreen extends StatefulWidget {
   final Dio dio;
@@ -129,14 +130,14 @@ class _CompetitionAwardVerificationAdminScreenState
               },
               decoration: InputDecoration(
                 hintText: '搜索用户、比赛或奖项',
-                prefixIcon: const Icon(Icons.search_rounded),
+                prefixIcon: const Icon(AppIcons.search),
                 suffixIcon: IconButton(
                   tooltip: '搜索',
                   onPressed: () {
                     setState(() => _page = 1);
                     _load();
                   },
-                  icon: const Icon(Icons.arrow_forward_rounded),
+                  icon: const Icon(AppIcons.arrowRight),
                 ),
               ),
             ),
@@ -183,7 +184,7 @@ class _CompetitionAwardVerificationAdminScreenState
                             setState(() => _page--);
                             _load();
                           },
-                    icon: const Icon(Icons.chevron_left_rounded),
+                    icon: const Icon(AppIcons.back),
                   ),
                   SizedBox(
                     width: 88,
@@ -200,7 +201,7 @@ class _CompetitionAwardVerificationAdminScreenState
                             setState(() => _page++);
                             _load();
                           },
-                    icon: const Icon(Icons.chevron_right_rounded),
+                    icon: const Icon(AppIcons.right),
                   ),
                 ],
               ),
@@ -237,7 +238,7 @@ class _CompetitionAwardVerificationAdminScreenState
               '${item.userNickname} · ${item.competitionYear}\n$result · $status · ${item.evidenceCount} 份材料',
             ),
           ),
-          trailing: const Icon(Icons.chevron_right_rounded),
+          trailing: const Icon(AppIcons.right),
         ),
       ),
     );
@@ -248,7 +249,7 @@ class _CompetitionAwardVerificationAdminScreenState
       padding: const EdgeInsets.symmetric(vertical: 52),
       child: AppContentSurface.card(child: Column(
         children: [
-          Icon(Icons.fact_check_outlined,
+          Icon(AppIcons.task,
               size: 42, color: CompetitionUiTokens.subColor(isDark)),
           const SizedBox(height: 12),
           Text(text, textAlign: TextAlign.center),
@@ -497,7 +498,7 @@ class _CompetitionAwardVerificationDetailScreenState
                 onTap: _loadingEvidence.contains(entry.value)
                     ? null
                     : () => _showEvidence(entry.value),
-                leading: const Icon(Icons.lock_outline_rounded),
+                leading: const Icon(AppIcons.lock),
                 title: Text('材料 ${entry.key + 1}'),
                 subtitle: const Text('点击后按需读取，访问行为会记录'),
                 trailing: _loadingEvidence.contains(entry.value)
@@ -505,7 +506,7 @@ class _CompetitionAwardVerificationDetailScreenState
                         dimension: 18,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Icon(Icons.visibility_outlined),
+                    : const Icon(AppIcons.eye),
               )),
             ),
       ],
@@ -523,7 +524,7 @@ class _CompetitionAwardVerificationDetailScreenState
               child: OutlinedButton.icon(
                 key: const Key('award-verification-reject'),
                 onPressed: _submitting ? null : () => _review(approve: false),
-                icon: const Icon(Icons.close_rounded),
+                icon: const Icon(AppIcons.close),
                 label: const Text('驳回'),
               ),
             ),
@@ -537,7 +538,7 @@ class _CompetitionAwardVerificationDetailScreenState
                         dimension: 16,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Icon(Icons.check_rounded),
+                    : const Icon(AppIcons.check),
                 label: const Text('通过'),
               ),
             ),

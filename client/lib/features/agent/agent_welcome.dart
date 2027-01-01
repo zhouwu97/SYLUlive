@@ -9,6 +9,7 @@ import 'agent_motion.dart';
 import 'agent_suggestions.dart';
 import 'agent_tools.dart';
 import 'agent_turn.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 const erkeChartQuestion = '二课各项学分还差多少？用柱状图对比已修学分和要求。';
 
@@ -250,12 +251,12 @@ class AgentWelcome extends StatelessWidget {
         if (study != null)
           TextButton.icon(
               onPressed: study,
-              icon: const Icon(Icons.school_outlined),
+              icon: const Icon(AppIcons.campus),
               label: const Text('复习')),
         if (!visual && openSettings != null)
           TextButton.icon(
             onPressed: openSettings,
-            icon: const Icon(Icons.bar_chart_rounded),
+            icon: const Icon(AppIcons.views),
             label: const Text('可视化已关闭 · 去设置'),
           ),
       ]),

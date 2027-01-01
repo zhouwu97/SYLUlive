@@ -9,6 +9,7 @@ import '../providers/auth_provider.dart';
 import '../services/async_action_guard.dart';
 import '../services/idempotency_key.dart';
 import '../theme/app_theme_tokens.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 举报原因选项
 class ReportReason {
@@ -19,13 +20,13 @@ class ReportReason {
 }
 
 const _reportReasons = [
-  ReportReason('垃圾广告', 'spam', Icons.campaign_rounded),
-  ReportReason('色情低俗', 'porn', Icons.no_adult_content_rounded),
-  ReportReason('暴力血腥', 'violence', Icons.dangerous_rounded),
-  ReportReason('虚假信息', 'fake', Icons.fact_check_rounded),
-  ReportReason('侵犯隐私', 'privacy', Icons.privacy_tip_rounded),
-  ReportReason('人身攻击', 'harassment', Icons.sentiment_very_dissatisfied_rounded),
-  ReportReason('其他', 'other', Icons.more_horiz),
+  ReportReason('垃圾广告', 'spam', AppIcons.horn),
+  ReportReason('色情低俗', 'porn', AppIcons.block),
+  ReportReason('暴力血腥', 'violence', AppIcons.warn),
+  ReportReason('虚假信息', 'fake', AppIcons.task),
+  ReportReason('侵犯隐私', 'privacy', AppIcons.info),
+  ReportReason('人身攻击', 'harassment', AppIcons.sad),
+  ReportReason('其他', 'other', AppIcons.more),
 ];
 
 /// 弹出举报 BottomSheet
@@ -94,7 +95,7 @@ class _ReportSheetContentState extends State<_ReportSheetContent> {
       final selectedLabel = _reportReasons
           .firstWhere(
             (r) => r.value == _selectedReason,
-            orElse: () => const ReportReason('其他', 'other', Icons.more_horiz),
+            orElse: () => const ReportReason('其他', 'other', AppIcons.more),
           )
           .label;
       final payload = widget.targetType == 'theme'
@@ -280,8 +281,8 @@ class _ReportSheetContentState extends State<_ReportSheetContent> {
               ),
               Icon(
                 selected
-                    ? Icons.check_circle_rounded
-                    : Icons.radio_button_unchecked_rounded,
+                    ? AppIcons.okFill
+                    : AppIcons.radioOff,
                 size: 22,
                 color: selected ? tokens.primary : tokens.chevron,
               ),

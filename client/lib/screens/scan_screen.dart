@@ -13,6 +13,7 @@ import '../providers/auth_provider.dart';
 import '../utils/app_feedback.dart';
 import '../widgets/app_dialog.dart';
 import 'academic_transfer/academic_transfer_screen.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 宿舍页复用已有设备会话，课表页复用原核对流程。其他入口按识别结果打开业务页。
 class ScanScreen extends StatefulWidget {
@@ -359,7 +360,7 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
                                       backgroundColor: Colors.white24),
                                   onPressed: () => Navigator.pop(context),
                                   icon: const Icon(
-                                      Icons.arrow_back_ios_new_rounded,
+                                      AppIcons.back,
                                       size: 18))),
                           if (widget.onTransfer != null)
                             Align(
@@ -368,7 +369,7 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
                                     tooltip: '粘贴同步链接',
                                     color: Colors.white,
                                     onPressed: _pasteLink,
-                                    icon: const Icon(Icons.link))),
+                                    icon: const Icon(AppIcons.link))),
                           Text(widget.title,
                               style: const TextStyle(
                                   fontSize: 17,
@@ -399,11 +400,11 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 if (!widget.liveOnly)
-                                  _tool(Icons.photo_outlined, '相册', _album),
+                                  _tool(AppIcons.image, '相册', _album),
                                 if (!widget.liveOnly && state.error == null)
                                   const SizedBox(width: 64),
                                 if (state.error == null)
-                                  _tool(Icons.flashlight_on_rounded, '手电筒',
+                                  _tool(AppIcons.bolt, '手电筒',
                                       _light,
                                       on: state.torchState == TorchState.on),
                               ]),

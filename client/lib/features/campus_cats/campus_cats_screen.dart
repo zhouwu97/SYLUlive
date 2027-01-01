@@ -21,6 +21,7 @@ import 'cat_recognition.dart';
 import 'cat_sighting_map_screen.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import 'package:shenliyuan/theme/app_haptics.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CampusCatsScreen extends StatefulWidget {
   const CampusCatsScreen({super.key, required this.dio});
@@ -318,7 +319,7 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
           if (_tabIndex == 0 && !_unavailable)
             IconButton(
                 tooltip: '目击地图',
-                icon: const Icon(Icons.map_outlined),
+                icon: const Icon(AppIcons.mapFold),
                 onPressed: () async {
                   final url = Uri.parse(_api.publicUrl('/cats/map'));
                   if (AppPlatforms.current.isAndroid ||
@@ -339,7 +340,7 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
                 }),
           IconButton(
               tooltip: '搜索图鉴',
-              icon: const Icon(Icons.search),
+              icon: const Icon(AppIcons.search),
               onPressed: () {
                 setState(() => _tabIndex = 1);
                 WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -349,14 +350,14 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
           IconButton(
               tooltip: '我的投稿',
               onPressed: _unavailable ? null : _own,
-              icon: const Icon(Icons.article_outlined)),
+              icon: const Icon(AppIcons.file)),
         ])
       ],
       footer: _tabIndex == 2
           ? null
           : FilledButton.icon(
               onPressed: _unavailable ? null : _recognize,
-              icon: const Icon(Icons.photo_camera_outlined),
+              icon: const Icon(AppIcons.camera),
               label: const Text('拍照识猫'),
             ),
       body: Column(
@@ -394,7 +395,7 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
                   : account == null
                       ? CatStateView(
                           title: '登录后参与辨认',
-                          icon: Icons.lock_outline,
+                          icon: AppIcons.lock,
                           description: '登录后可查看待辨认照片并投票。',
                           action: '去登录',
                           onAction: () => requireCatAccount(context, _api))
@@ -430,7 +431,7 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
                   hintText: '搜索名称、别名、花色、片区或编号',
-                  prefixIcon: const Icon(Icons.search_rounded),
+                  prefixIcon: const Icon(AppIcons.search),
                   suffixIcon: _search.text.isEmpty
                       ? null
                       : IconButton(
@@ -439,7 +440,7 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
                             _search.clear();
                             _load();
                           },
-                          icon: const Icon(Icons.clear_rounded),
+                          icon: const Icon(AppIcons.close),
                         ),
                   filled: true,
                   fillColor: tokens.searchFill,
@@ -476,7 +477,7 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
                         child: Chip(
                           label: Text(_recent ? '最近目击' : '档案编号'),
                           avatar:
-                              const Icon(Icons.expand_more_rounded, size: 18),
+                              const Icon(AppIcons.down, size: 18),
                         ),
                       ),
                       AppPopupMenuButton<String>(
@@ -494,7 +495,7 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
                         ],
                         child: Chip(
                           label: Text(_coat.isEmpty ? '全部花色' : _coat),
-                          avatar: const Icon(Icons.palette_outlined, size: 17),
+                          avatar: const Icon(AppIcons.palette, size: 17),
                           backgroundColor:
                               _coat.isEmpty ? null : tokens.primaryContainer,
                         ),
@@ -502,8 +503,8 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
                       FilterChip(
                         label: const Text('已收藏'),
                         avatar: Icon(_onlySaved
-                            ? Icons.bookmark
-                            : Icons.bookmark_border),
+                            ? AppIcons.bookmarkFill
+                            : AppIcons.bookmark),
                         selected: _onlySaved,
                         showCheckmark: false,
                         onSelected: (value) {
@@ -540,7 +541,7 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
       if (_error != null) {
         return CatStateView(
             title: _error!,
-            icon: Icons.cloud_off_outlined,
+            icon: AppIcons.offline,
             action: '重试',
             onAction: _load);
       }
@@ -551,7 +552,7 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
             : _onlySaved
                 ? '还没有收藏'
                 : '还没有猫咪档案',
-        icon: searched ? Icons.search_rounded : Icons.pets_rounded,
+        icon: searched ? AppIcons.search : AppIcons.paw,
         action: searched
             ? '清除筛选'
             : _onlySaved
@@ -625,10 +626,10 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
                                       ? '取消收藏 ${cat.name}'
                                       : '收藏 ${cat.name}',
                                   isSelected: saved,
-                                  icon: const Icon(Icons.bookmark_border,
+                                  icon: const Icon(AppIcons.bookmark,
                                       size: 19),
                                   selectedIcon:
-                                      const Icon(Icons.bookmark, size: 19),
+                                      const Icon(AppIcons.bookmarkFill, size: 19),
                                 ),
                               ),
                             ],
@@ -839,7 +840,7 @@ class _CatDetailState extends State<_CatDetail> {
                             Navigator.pop(sheet);
                             _suggestProfile();
                           },
-                          icon: const Icon(Icons.edit_note_rounded, size: 18),
+                          icon: const Icon(AppIcons.edit, size: 18),
                           label: const Text('提供名字 / 补充资料'),
                         ),
                       ),
@@ -861,7 +862,7 @@ class _CatDetailState extends State<_CatDetail> {
           ? null
           : FilledButton.icon(
               onPressed: _addSighting,
-              icon: const Icon(Icons.add_a_photo_outlined),
+              icon: const Icon(AppIcons.camera),
               label: const Text('我也遇见它了'),
             ),
       body: cat == null
@@ -869,7 +870,7 @@ class _CatDetailState extends State<_CatDetail> {
               ? const Center(child: CircularProgressIndicator())
               : CatStateView(
                   title: _error!,
-                  icon: Icons.cloud_off_outlined,
+                  icon: AppIcons.offline,
                   action: '重试',
                   onAction: _load)
           : AppRefreshIndicator(
@@ -906,7 +907,7 @@ class _CatDetailState extends State<_CatDetail> {
                         ])),
                     TextButton.icon(
                         icon: Icon(
-                            _favorite ? Icons.bookmark : Icons.bookmark_border,
+                            _favorite ? AppIcons.bookmarkFill : AppIcons.bookmark,
                             size: 18),
                         label: Text(_favorite ? '已收藏' : '收藏'),
                         onPressed: _bookmarkBusy

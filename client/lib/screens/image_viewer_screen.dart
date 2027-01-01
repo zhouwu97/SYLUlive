@@ -19,6 +19,7 @@ import '../utils/post_image_cache.dart';
 import '../widgets/motion/image_viewer_route.dart';
 import '../widgets/motion/spring.dart';
 import '../theme/app_motion.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 小于此大小的原图下载成本很低，进入查看器时直接使用原图。
 ///
@@ -507,7 +508,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                       strokeWidth: 2,
                     ),
                   )
-                : const Icon(Icons.download),
+                : const Icon(AppIcons.download),
             onPressed: total == 0 ? null : _saveImage,
           ),
         ],
@@ -583,7 +584,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                leading: const Icon(Icons.download),
+                leading: const Icon(AppIcons.download),
                 title: const Text('保存原图'),
                 onTap: () {
                   Navigator.pop(sheetContext);
@@ -591,7 +592,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.close),
+                leading: const Icon(AppIcons.close),
                 title: const Text('取消'),
                 onTap: () => Navigator.pop(sheetContext),
               ),
@@ -604,7 +605,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
 
   Widget _buildPageImage(int index) {
     if (index < 0 || index >= _resolvedItems.length) {
-      return const Icon(Icons.error, color: Colors.white, size: 48);
+      return const Icon(AppIcons.warn, color: Colors.white, size: 48);
     }
     final item = _resolvedItems[index];
 
@@ -681,7 +682,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
     if (candidates.isEmpty) {
       return const Center(
         child: Icon(
-          Icons.image_not_supported_outlined,
+          AppIcons.imageOff,
           color: Colors.white54,
           size: 40,
         ),
@@ -824,7 +825,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
         ? const <String>[]
         : fallbackUrls.skip(1).toList(growable: false);
     final errorWidget = fallbackUrls.isEmpty
-        ? const Icon(Icons.error, color: Colors.white, size: 48)
+        ? const Icon(AppIcons.warn, color: Colors.white, size: 48)
         : _buildNetworkImage(
             fallbackUrls.first,
             index: index,
@@ -921,7 +922,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                   if (isLoading)
                     const Padding(
                       padding: EdgeInsets.only(left: 8),
-                      child: Icon(Icons.close, size: 18, color: Colors.white),
+                      child: Icon(AppIcons.close, size: 18, color: Colors.white),
                     ),
                 ],
               ),

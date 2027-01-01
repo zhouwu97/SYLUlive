@@ -119,7 +119,7 @@ extension _MarketActions on _PostDetailScreenState {
         child: Row(
           children: [
             Icon(
-              expired ? Icons.event_busy_outlined : Icons.schedule_outlined,
+              expired ? AppIcons.calOff : AppIcons.clock,
               size: 18,
               color: accent,
             ),
@@ -166,7 +166,7 @@ extension _MarketActions on _PostDetailScreenState {
           gap: 6,
         ),
         _buildActionButton(
-          icon: Icons.chat_bubble_outline,
+          icon: AppIcons.comment,
           color: colors.onSurfaceVariant,
           label:
               '${_timeline.total > 0 ? _timeline.total : _timeline.replies.length}',
@@ -174,7 +174,7 @@ extension _MarketActions on _PostDetailScreenState {
         ),
         IconButton(
           icon: Icon(
-            Icons.report_outlined,
+            AppIcons.flag,
             color: colors.onSurfaceVariant,
             size: 20,
           ),
@@ -196,7 +196,7 @@ extension _MarketActions on _PostDetailScreenState {
         Expanded(
           child: OutlinedButton.icon(
             onPressed: _editPost,
-            icon: const Icon(Icons.edit_outlined, size: 18),
+            icon: const Icon(AppIcons.edit, size: 18),
             label: const Text('编辑内容'),
             style: OutlinedButton.styleFrom(
               foregroundColor: isDark ? Colors.white : Colors.black87,
@@ -213,7 +213,7 @@ extension _MarketActions on _PostDetailScreenState {
         Expanded(
           child: FilledButton.icon(
             onPressed: _resolveMarketPost,
-            icon: const Icon(Icons.check_circle_outline, size: 18),
+            icon: const Icon(AppIcons.ok, size: 18),
             label: Text(_marketCompleteLabel(post.postType)),
             style: FilledButton.styleFrom(
               backgroundColor: const Color(0xFF16A34A),

@@ -13,6 +13,7 @@ import 'feedback_detail_screen.dart';
 import '../../widgets/app_card.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class FeedbackCenterScreen extends StatefulWidget {
   const FeedbackCenterScreen({super.key});
@@ -186,7 +187,7 @@ class _FeedbackCenterScreenState extends State<FeedbackCenterScreen>
         mainAxisSize: MainAxisSize.min,
         children: [
           if (isWaitingUser) ...[
-            const Icon(Icons.warning_amber_rounded,
+            const Icon(AppIcons.warn,
                 size: 13, color: Color(0xFFD4380D)),
             const SizedBox(width: 3),
           ],
@@ -411,7 +412,7 @@ class _FeedbackCenterScreenState extends State<FeedbackCenterScreen>
                 _loadTicketsForTab(_tabController.index);
               }
             },
-            icon: const Icon(Icons.add, size: 16),
+            icon: const Icon(AppIcons.plus, size: 16),
             label: const Text('创建工单'),
             style: appGlassButtonStyle(
                 context,
@@ -475,7 +476,7 @@ class _FeedbackCenterScreenState extends State<FeedbackCenterScreen>
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
-              Icons.wifi_off_rounded,
+              AppIcons.wifiOff,
               size: 44,
               color: isDark ? Colors.white38 : Colors.grey[400],
             ),
@@ -505,7 +506,7 @@ class _FeedbackCenterScreenState extends State<FeedbackCenterScreen>
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
-              Icons.assignment_turned_in_outlined,
+              AppIcons.task,
               size: 48,
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),

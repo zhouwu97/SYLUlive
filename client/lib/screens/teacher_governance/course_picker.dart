@@ -57,7 +57,7 @@ class _GovernanceCoursePickerModalState extends _GovernancePickerState<
                       fontSize: 16, fontWeight: FontWeight.bold),
                 )),
                 IconButton(
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(AppIcons.close),
                   onPressed: () => Navigator.pop(context),
                 ),
               ],
@@ -70,7 +70,7 @@ class _GovernanceCoursePickerModalState extends _GovernancePickerState<
               controller: _controller,
               decoration: InputDecoration(
                 hintText: '输入课程名称或关键字搜索...',
-                prefixIcon: const Icon(Icons.search, size: 20),
+                prefixIcon: const Icon(AppIcons.search, size: 20),
                 isDense: true,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(AppRadius.md),
@@ -145,7 +145,7 @@ class _GovernanceCoursePickerModalState extends _GovernancePickerState<
                                                 color: Colors.red),
                                           ),
                                         )
-                                      : Icon(Icons.chevron_right_rounded,
+                                      : Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
                                   onTap: c.isMerged

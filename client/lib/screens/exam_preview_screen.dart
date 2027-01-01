@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'dart:io';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class ExamQuestion {
   final String questionType = '';
@@ -102,12 +103,12 @@ class _ExamPreviewScreenState extends State<ExamPreviewScreen> {
         elevation: 0,
         actions: [
           IconButton(
-            icon: const Icon(Icons.save_alt),
+            icon: const Icon(AppIcons.download),
             onPressed: _saveToFile,
             tooltip: '保存为文件',
           ),
           IconButton(
-            icon: const Icon(Icons.copy),
+            icon: const Icon(AppIcons.copy),
             onPressed: () {
               Clipboard.setData(ClipboardData(text: _markdown));
               ScaffoldMessenger.of(

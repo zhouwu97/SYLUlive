@@ -30,6 +30,7 @@ import 'edu_screen.dart';
 import 'poll/poll_center_screen.dart';
 import '../widgets/app_art_icon.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class ToolboxScreen extends StatefulWidget {
   static void openPhysicalTest(BuildContext context) {
@@ -317,7 +318,7 @@ SettingsTile _websiteTile(BuildContext context, _WebsiteDirectoryItem item) =>
       title: item.title,
       subtitle: item.subtitle,
       trailing: Icon(
-        Icons.open_in_new_rounded,
+        AppIcons.external,
         size: 18,
         color: AppThemeTokens.of(context).textTertiary,
       ),
@@ -449,7 +450,7 @@ class _PhysicalTestGateState extends State<_PhysicalTestGate> {
                         child: Row(
                           children: [
                             const Icon(
-                              Icons.info_outline,
+                              AppIcons.info,
                               color: Colors.blue, // theme: fixed 体测工具识别色
                               size: 20,
                             ),
@@ -477,7 +478,7 @@ class _PhysicalTestGateState extends State<_PhysicalTestGate> {
                             Row(
                               children: [
                                 const Icon(
-                                  Icons.fitness_center,
+                                  AppIcons.dumbbell,
                                   color: Colors.blue, // theme: fixed 体测工具识别色
                                   size: 22,
                                 ),
@@ -509,12 +510,12 @@ class _PhysicalTestGateState extends State<_PhysicalTestGate> {
                               decoration: InputDecoration(
                                 hintText: '输入体测系统密码',
                                 prefixIcon:
-                                    const Icon(Icons.lock_outline, size: 18),
+                                    const Icon(AppIcons.lock, size: 18),
                                 suffixIcon: IconButton(
                                   icon: Icon(
                                     _obscurePwd
-                                        ? Icons.visibility_off
-                                        : Icons.visibility,
+                                        ? AppIcons.eyeOff
+                                        : AppIcons.eye,
                                     size: 18,
                                   ),
                                   onPressed: () => setState(

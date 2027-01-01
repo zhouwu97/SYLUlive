@@ -7,6 +7,7 @@ import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/services/emoji_favorite_service.dart';
 import 'package:shenliyuan/widgets/emoji/app_emoji_panel.dart';
 import 'package:shenliyuan/widgets/emoji/sticker_catalog.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 void main() {
   testWidgets(
@@ -44,7 +45,7 @@ void main() {
     expect(find.text('暂无收藏的表情'), findsOneWidget);
     expect(find.text('长按图片或表情即可添加'), findsOneWidget);
     expect(find.byKey(const ValueKey('emoji-add-image')), findsOneWidget);
-    expect(find.byIcon(Icons.add_photo_alternate_outlined), findsOneWidget);
+    expect(find.byIcon(AppIcons.imageAdd), findsOneWidget);
     expect(find.text('添加图片'), findsOneWidget);
   });
 

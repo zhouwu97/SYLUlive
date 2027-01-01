@@ -51,6 +51,7 @@ import 'toolbox_screen.dart';
 import '../widgets/app_card.dart';
 import 'package:shenliyuan/widgets/motion/loading_motion.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CampusScreen extends StatefulWidget {
   /// 可选依赖仅用于测试；生产环境继续复用全局 Dio 与鉴权头。
@@ -382,14 +383,14 @@ class _CampusScreenState extends State<CampusScreen>
                                   AppPlatforms.current.isIOS)
                                 GlassCapsuleButton(
                                   tooltip: '扫一扫',
-                                  icon: const Icon(Icons.qr_code_scanner_rounded,
+                                  icon: const Icon(AppIcons.scan,
                                       size: 22),
                                   onPressed: () =>
                                       ScanScreen.open(Navigator.of(context)),
                                 ),
                               GlassCapsuleButton(
                                 tooltip: '打开校历',
-                                icon: const Icon(Icons.calendar_month_rounded,
+                                icon: const Icon(AppIcons.cal,
                                     size: 22),
                                 onPressed: () =>
                                     _openPage(const CampusCalendarScreen()),
@@ -491,7 +492,7 @@ class _CampusScreenState extends State<CampusScreen>
     if (!_latestLoaded || !_recentLoaded) return const _NewsSkeleton();
     final error = _latestError ?? _recentError;
     return StatePlaceholder(
-      icon: error == null ? Icons.inbox_rounded : Icons.cloud_off_rounded,
+      icon: error == null ? AppIcons.inbox : AppIcons.offline,
       title: error ?? '暂无校园资讯',
       actionLabel: error == null ? null : '点击重试',
       onAction: error == null ? null : _loadAll,

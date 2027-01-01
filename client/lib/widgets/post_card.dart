@@ -25,6 +25,7 @@ import 'feed/feed_post_layout.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import 'motion/like_button.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 const _ignoredLegacyTopicLabels = {'其他', '其它', '默认', '未分类', '综合'};
 
@@ -527,7 +528,7 @@ class _PostCardState extends State<PostCard> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.warning, color: AppThemeTokens.of(context).error, size: 16),
+            Icon(AppIcons.warn, color: AppThemeTokens.of(context).error, size: 16),
             const SizedBox(width: 6),
             Text(
               post.price > 0
@@ -579,37 +580,37 @@ class _PostCardState extends State<PostCard> {
       case 'sell':
         label = '出售';
         color = AppThemeTokens.of(context).success;
-        icon = Icons.sell;
+        icon = AppIcons.label;
         break;
       case 'buy':
         label = '求购';
         color = AppThemeTokens.of(context).warning;
-        icon = Icons.shopping_cart;
+        icon = AppIcons.cart;
         break;
       case 'proxy':
         label = '办事';
         color = Colors.blue;
-        icon = Icons.task_alt;
+        icon = AppIcons.okFill;
         break;
       case 'lost':
         label = '失物';
         color = Colors.deepPurple;
-        icon = Icons.search_off_outlined;
+        icon = AppIcons.search;
         break;
       case 'found':
         label = '招领';
         color = Colors.teal;
-        icon = Icons.inventory_2_outlined;
+        icon = AppIcons.box;
         break;
       case 'exposure':
         label = '曝光';
         color = AppThemeTokens.of(context).error;
-        icon = Icons.warning;
+        icon = AppIcons.warn;
         break;
       default:
         label = type;
         color = Colors.grey;
-        icon = Icons.tag;
+        icon = AppIcons.hash;
     }
 
     return Container(
@@ -656,7 +657,7 @@ class _PostCardState extends State<PostCard> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            Icons.workspace_premium_rounded,
+            AppIcons.medal,
             size: isDesktop ? 13 : 11,
             color: AppThemeTokens.of(context).feedFeaturedText,
           ),
@@ -691,7 +692,7 @@ class _PostCardState extends State<PostCard> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            Icons.visibility_off_outlined,
+            AppIcons.eyeOff,
             size: isDesktop ? 13 : 11,
             color: const Color(0xFFD48806), // theme: fixed — 置顶、审核、点赞或等级的状态识别色
           ),
@@ -726,7 +727,7 @@ class _PostCardState extends State<PostCard> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            Icons.push_pin_rounded,
+            AppIcons.pinFill,
             size: isDesktop ? 13 : 11,
             color: const Color(0xFFD92D20), // theme: fixed — 置顶、审核、点赞或等级的状态识别色
           ),
@@ -771,7 +772,7 @@ class _PostCardState extends State<PostCard> {
     return Row(
       children: [
         Icon(
-          Icons.visibility_outlined,
+          AppIcons.eye,
           size: 14,
           color: isDark ? Colors.white30 : Colors.grey[400],
         ),
@@ -810,7 +811,7 @@ class _PostCardState extends State<PostCard> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  Icons.chat_bubble_outline,
+                  AppIcons.comment,
                   size: 16,
                   color: isDark
                       ? AppColors.iconMutedDark

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../theme/app_motion.dart';
 import 'canteen_status_image.dart';
 import 'canteen_theme.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 商家排行卡：保留图片优先排版，壁纸模式补底面，不新增边距与阴影。
 /// 排名使用排版数字（01/02/03），图片 104x96 圆角 14，整行底部分割线。
@@ -118,7 +119,7 @@ class _CanteenRankingCardState extends State<CanteenRankingCard> {
                             Row(
                               children: [
                                 const Icon(
-                                  Icons.star_rounded,
+                                  AppIcons.starFill,
                                   size: 15,
                                   color: CanteenTheme.star,
                                 ),
@@ -180,7 +181,7 @@ class _CanteenRankingCardState extends State<CanteenRankingCard> {
         color: CanteenTheme.surfaceMutedBg(isDark),
         alignment: Alignment.center,
         child: Icon(
-          Icons.restaurant_rounded,
+          AppIcons.bowl,
           size: 28,
           color: CanteenTheme.textTertiaryColor(isDark),
         ),
@@ -200,7 +201,7 @@ class _CanteenRankingCardState extends State<CanteenRankingCard> {
       color: CanteenTheme.surfaceMutedBg(isDark),
       alignment: Alignment.center,
       child: Icon(
-        Icons.restaurant_rounded,
+        AppIcons.bowl,
         size: 28,
         color: CanteenTheme.textTertiaryColor(isDark),
       ),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'ranking_tokens.dart';
 import 'rating_star_row.dart';
 import '../app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class MyRatingCard extends StatelessWidget {
   final int currentStar;
@@ -79,7 +80,7 @@ class MyRatingCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 2),
                         Icon(
-                          Icons.keyboard_arrow_down_rounded,
+                          AppIcons.down,
                           size: 14,
                           color: accent,
                         ),

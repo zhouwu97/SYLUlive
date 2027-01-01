@@ -9,6 +9,7 @@ import '../../utils/app_feedback.dart';
 import '../../widgets/competition/competition_ui_tokens.dart';
 import 'competition_catalog_mapping_screen.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CompetitionCatalogPackageDetailScreen extends StatelessWidget {
   const CompetitionCatalogPackageDetailScreen({
@@ -69,7 +70,7 @@ class CompetitionCatalogPackageDetailScreen extends StatelessWidget {
             children: [
               OutlinedButton.icon(
                 onPressed: () => _showDiff(context),
-                icon: const Icon(Icons.difference_outlined),
+                icon: const Icon(AppIcons.copy),
                 label: const Text('查看 Diff'),
               ),
               OutlinedButton.icon(
@@ -82,7 +83,7 @@ class CompetitionCatalogPackageDetailScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-                icon: const Icon(Icons.account_tree_outlined),
+                icon: const Icon(AppIcons.branch),
                 label: const Text('查看映射'),
               ),
               if (!package.isActive &&
@@ -90,7 +91,7 @@ class CompetitionCatalogPackageDetailScreen extends StatelessWidget {
                   package.productionLoadAllowed)
                 FilledButton.icon(
                   onPressed: () => _runPreflight(context),
-                  icon: const Icon(Icons.fact_check_outlined),
+                  icon: const Icon(AppIcons.task),
                   label: const Text('预检'),
                 ),
             ],

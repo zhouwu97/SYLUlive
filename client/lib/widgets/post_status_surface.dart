@@ -4,6 +4,7 @@ import '../theme/app_theme_tokens.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import 'app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 帖子加载、失败和不存在共用内容底面，状态切换时保持尺寸和材质。
 class PostStatusSurface extends StatelessWidget {
@@ -39,7 +40,7 @@ class PostStatusSurface extends StatelessWidget {
             const SizedBox(height: AppSpacing.lg),
             Text(loadingMessage, textAlign: TextAlign.center),
           ] else if (error != null) ...[
-            Icon(Icons.cloud_off, size: 48, color: colors.onSurfaceVariant),
+            Icon(AppIcons.offline, size: 48, color: colors.onSurfaceVariant),
             const SizedBox(height: AppSpacing.lg),
             Text(error!,
                 textAlign: TextAlign.center,
@@ -48,7 +49,7 @@ class PostStatusSurface extends StatelessWidget {
             const SizedBox(height: AppSpacing.lg),
             OutlinedButton.icon(
               onPressed: onRetry,
-              icon: const Icon(Icons.refresh, size: 18),
+              icon: const Icon(AppIcons.refresh, size: 18),
               label: const Text('重试'),
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(44, 44),

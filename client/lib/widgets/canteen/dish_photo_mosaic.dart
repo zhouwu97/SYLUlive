@@ -5,6 +5,7 @@ import '../../utils/canteen_image_failure.dart';
 import '../../utils/canteen_image_url.dart';
 import 'canteen_status_image.dart';
 import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 菜品实拍三图布局：
 /// - 1 张：全宽大图（4:3）
@@ -120,7 +121,7 @@ class _DishPhotoMosaicState extends State<DishPhotoMosaic> {
               return const SizedBox.shrink();
             }
             // 瞬时故障：保留图片位，等待下次进入或刷新重试。
-            return _buildPlaceholder(icon: Icons.cloud_off_rounded);
+            return _buildPlaceholder(icon: AppIcons.offline);
           },
           placeholder: (_, __) => _buildPlaceholder(),
         ),
@@ -128,7 +129,7 @@ class _DishPhotoMosaicState extends State<DishPhotoMosaic> {
     );
   }
 
-  Widget _buildPlaceholder({IconData icon = Icons.restaurant_rounded}) {
+  Widget _buildPlaceholder({IconData icon = AppIcons.bowl}) {
     return Container(
       color: const Color(0xFFEDEFF2),
       alignment: Alignment.center,

@@ -176,7 +176,7 @@ Widget _list(BuildContext context, FigureNode n, List<Widget> children) {
                             fontWeight: FontWeight.w600,
                           ),
                         )
-                      : const Icon(Icons.circle, size: 6),
+                      : const Icon(AppIcons.dot, size: 6),
                 ),
                 const SizedBox(width: 12),
                 Expanded(

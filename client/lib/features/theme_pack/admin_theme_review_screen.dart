@@ -24,6 +24,7 @@ import 'theme_motion_preview.dart';
 import 'theme_workshop_samples.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class AdminThemeReviewScreen extends StatefulWidget {
   const AdminThemeReviewScreen({
@@ -309,7 +310,7 @@ class _AdminThemeReviewScreenState extends State<AdminThemeReviewScreen>
                             if (item.source == 'official')
                               _ReviewTag(
                                 label: '官方',
-                                icon: Icons.verified_rounded,
+                                icon: AppIcons.seal,
                                 color: colors.primary,
                               ),
                             _ReviewTag(
@@ -317,8 +318,8 @@ class _AdminThemeReviewScreenState extends State<AdminThemeReviewScreen>
                                   ? '新作品'
                                   : '更新自 v${item.currentApproved!.version}',
                               icon: item.currentApproved == null
-                                  ? Icons.auto_awesome_outlined
-                                  : Icons.history_rounded,
+                                  ? AppIcons.spark
+                                  : AppIcons.history,
                               color: tokens.textSecondary,
                             ),
                           ],
@@ -347,7 +348,7 @@ class _AdminThemeReviewScreenState extends State<AdminThemeReviewScreen>
                   ),
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: Icon(Icons.chevron_right_rounded,
+                    child: Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
                   ),
@@ -522,8 +523,8 @@ Future<(String, String)?> showThemeReasonDialog(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(
                     selectedCode == opt.$1
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_off,
+                        ? AppIcons.radioOn
+                        : AppIcons.radioOff,
                     size: 20,
                     color: selectedCode == opt.$1
                         ? Theme.of(dialogCtx).colorScheme.primary
@@ -909,11 +910,7 @@ class _AdminThemeReviewDetailScreenState
                   padding: const EdgeInsets.all(14),
                   child: Row(
                     children: [
-                      Icon(
-                        isTrialingThis
-                            ? Icons.visibility_rounded
-                            : Icons.visibility_outlined,
-                      ),
+                      const Icon(AppIcons.eye),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
@@ -931,7 +928,7 @@ class _AdminThemeReviewDetailScreenState
                           style: AppThemeTokens.of(context).tonalButton,
                           key: const ValueKey('admin-theme-start-trial'),
                           onPressed: _loadingTrial ? null : _startPrivateTrial,
-                          icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                          icon: const Icon(AppIcons.play, size: 18),
                           label: Text(_loadingTrial ? '下载中…' : '试用此主题'),
                         ),
                     ],
@@ -1202,7 +1199,7 @@ class _AdminThemeReviewDetailScreenState
                       key: const ValueKey('admin-theme-reject-button'),
                       onPressed:
                           _submittingDecision ? null : _handleRejectPressed,
-                      icon: const Icon(Icons.close_rounded),
+                      icon: const Icon(AppIcons.close),
                       label: const Text('拒绝（必选原因）'),
                     ),
                   ),
@@ -1213,7 +1210,7 @@ class _AdminThemeReviewDetailScreenState
                       onPressed: _submittingDecision
                           ? null
                           : () => _submitReview(approve: true),
-                      icon: const Icon(Icons.check_rounded),
+                      icon: const Icon(AppIcons.check),
                       label: Text(_submittingDecision ? '提交中…' : '审核通过'),
                     ),
                   ),
@@ -1245,7 +1242,7 @@ class _PreviewBox extends StatelessWidget {
                 ? Container(
                     color:
                         Theme.of(context).colorScheme.surfaceContainerHighest,
-                    child: const Center(child: Icon(Icons.image_outlined)),
+                    child: const Center(child: Icon(AppIcons.image)),
                   )
                 : Image.memory(bytes!, fit: BoxFit.cover),
           ),

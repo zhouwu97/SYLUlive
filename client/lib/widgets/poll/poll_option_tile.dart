@@ -5,6 +5,7 @@ import '../../theme/app_motion.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../motion/spring_pop.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 投票选项：结果可见时底色按占比铺开，自己选的加粗并用主题色。
 class PollOptionTile extends StatefulWidget {
@@ -127,10 +128,10 @@ class _PollOptionTileState extends State<PollOptionTile>
                       if (enabled || selected) ...[
                         Icon(
                           selected
-                              ? Icons.check_circle_rounded
+                              ? AppIcons.okFill
                               : multiple
-                                  ? Icons.check_box_outline_blank_rounded
-                                  : Icons.circle_outlined,
+                                  ? AppIcons.checkBox
+                                  : AppIcons.radioOff,
                           size: 18,
                           color:
                               selected ? tokens.primary : tokens.textTertiary,

@@ -10,6 +10,7 @@ import 'package:shenliyuan/features/gift/gift_models.dart';
 import 'package:shenliyuan/features/gift/gift_repository.dart';
 import 'package:shenliyuan/features/gift/gift_scene.dart';
 import 'package:shenliyuan/features/gift/gift_ticket.dart';
+import 'package:shenliyuan/widgets/group_chat_dialog.dart' show kGroupChatNumber;
 import 'package:shenliyuan/features/gift/letter/gift_letter_view.dart';
 import 'package:shenliyuan/features/gift/letter/letter_paper.dart';
 import 'package:shenliyuan/platform/app_platform.dart';
@@ -255,7 +256,7 @@ void main() {
     await _tap(t, '重试');
     await _until(t, () => find.text('收好').evaluate().isNotEmpty);
     await t.pump(const Duration(milliseconds: 400));
-    expect(find.text('692905367'), findsOneWidget);
+    expect(find.text(kGroupChatNumber), findsOneWidget);
     await _tap(t, '收好');
     await _until(t, () => find.byType(GiftScene).evaluate().isEmpty);
     await _tap(t, '礼盒入口');
@@ -264,7 +265,7 @@ void main() {
     await t.pump(const Duration(milliseconds: 650));
     expect(t.widget<TextField>(_input).readOnly, isTrue);
     await _tap(t, '看抽奖结果');
-    await _until(t, () => find.text('692905367').evaluate().isNotEmpty);
+    await _until(t, () => find.text(kGroupChatNumber).evaluate().isNotEmpty);
     expect(store.opens, 1);
     expect(store.draws, 2);
     expect(t.takeException(), isNull);
@@ -311,7 +312,7 @@ void main() {
       await _tap(t, '礼盒入口');
       await _letter(t);
       await _tap(t, '去抽奖');
-      await _until(t, () => find.text('692905367').evaluate().isNotEmpty);
+      await _until(t, () => find.text(kGroupChatNumber).evaluate().isNotEmpty);
       expect(find.text('已参加'), findsNothing);
       await _tap(t, '收好');
     }
@@ -382,7 +383,7 @@ void main() {
     await _until(t, () => find.text('收好').evaluate().isNotEmpty);
     expect(find.text('谢谢参与'), findsNothing);
     expect(find.text('滚木一根'), findsOneWidget);
-    expect(find.text('692905367'), findsNothing);
+    expect(find.text(kGroupChatNumber), findsNothing);
     expect(t.takeException(), isNull);
   });
 }

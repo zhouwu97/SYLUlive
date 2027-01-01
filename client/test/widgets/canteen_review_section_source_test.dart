@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shenliyuan/widgets/canteen/canteen_review_section.dart';
 import 'package:shenliyuan/utils/canteen_review_date.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 void main() {
   test('评价日期只显示一个时间：改过显示更新，否则显示发布，兼容缺失字段及时间精度误差', () {
@@ -88,7 +89,7 @@ void main() {
       ),
     );
 
-    final buttons = find.byIcon(Icons.thumb_up_alt_outlined);
+    final buttons = find.byIcon(AppIcons.thumbUp);
     expect(buttons, findsNWidgets(2));
     await tester.tap(buttons.at(0));
     await tester.tap(buttons.at(1));

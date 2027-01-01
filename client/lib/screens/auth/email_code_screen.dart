@@ -13,6 +13,7 @@ import '../../theme/app_theme_tokens.dart';
 import '../../widgets/glass_capsule.dart';
 import '../legal_documents_screen.dart';
 import 'auth_form.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 注册和找回密码：先填邮箱收验证码，再填验证码和密码。
 /// 成功后带着邮箱返回登录页。
@@ -536,8 +537,8 @@ class _PasswordRule extends StatelessWidget {
                 ScaleTransition(scale: animation, child: child),
             child: Icon(
               met
-                  ? Icons.check_circle_rounded
-                  : Icons.radio_button_unchecked_rounded,
+                  ? AppIcons.okFill
+                  : AppIcons.radioOff,
               key: ValueKey(met),
               size: 15,
               color: color,

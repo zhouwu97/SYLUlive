@@ -29,6 +29,7 @@ import '../../features/emoji/presentation/emoji_local_thumbnail.dart';
 import '../../utils/private_message_media_cache.dart';
 import 'emoji_catalog.dart';
 import 'sticker_catalog.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 内嵌式表情选择面板。
 ///
@@ -234,7 +235,7 @@ class _AppEmojiPanelState extends State<AppEmojiPanel> {
                   isDense: true,
                   labelText: '搜索当前表情包',
                   hintText: '输入表情的对应文字',
-                  prefixIcon: Icon(Icons.search)))),
+                  prefixIcon: Icon(AppIcons.search)))),
       Expanded(
           child: assets.isEmpty
               ? const Center(child: Text('没有找到对应表情，试试其他文字'))
@@ -272,7 +273,7 @@ class _AppEmojiPanelState extends State<AppEmojiPanel> {
                                   _packStore!, pack, asset),
                               fit: BoxFit.contain,
                               errorBuilder: (_, __, ___) =>
-                                  const Icon(Icons.broken_image_outlined))),
+                                  const Icon(AppIcons.imageOff))),
                       const SizedBox(height: 2),
                       ExcludeSemantics(
                           child: _stickerLabel(context, asset.name,
@@ -744,7 +745,7 @@ class _AppEmojiPanelState extends State<AppEmojiPanel> {
           child: SingleChildScrollView(
               child: EmojiStateView(
         title: _favoritesError!,
-        icon: Icons.cloud_off_outlined,
+        icon: AppIcons.offline,
         action: TextButton(
             onPressed: widget.enabled ? () => _loadFavorites(sync: true) : null,
             child: const Text('重试')),
@@ -760,7 +761,7 @@ class _AppEmojiPanelState extends State<AppEmojiPanel> {
             key: const ValueKey('emoji-favorite-empty-state'),
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.favorite_border_rounded, size: 32, color: muted),
+              Icon(AppIcons.heart, size: 32, color: muted),
               const SizedBox(height: 8),
               Text(
                 '暂无收藏的表情',
@@ -782,7 +783,7 @@ class _AppEmojiPanelState extends State<AppEmojiPanel> {
               OutlinedButton.icon(
                 key: const ValueKey('emoji-add-image'),
                 onPressed: widget.enabled ? widget.onAddImage : null,
-                icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
+                icon: const Icon(AppIcons.imageAdd, size: 18),
                 label: const Text('添加图片'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: Theme.of(context).colorScheme.primary,
@@ -867,7 +868,7 @@ class _AppEmojiPanelState extends State<AppEmojiPanel> {
             ),
             child: Center(
               child: Icon(
-                Icons.add_rounded,
+                AppIcons.plus,
                 size: 36,
                 color: muted,
               ),
@@ -945,7 +946,7 @@ class _AppEmojiPanelState extends State<AppEmojiPanel> {
                           httpHeaders: _favoriteHeadersFor(imageUrl),
                           fit: BoxFit.cover,
                           errorWidget: (_, __, ___) =>
-                              Icon(Icons.broken_image_outlined, color: muted),
+                              Icon(AppIcons.imageOff, color: muted),
                         );
                       }(),
           ),
@@ -1052,7 +1053,7 @@ class _AppEmojiPanelState extends State<AppEmojiPanel> {
                                 sticker.thumbnailAsset,
                                 fit: BoxFit.contain,
                                 errorBuilder: (_, __, ___) => Icon(
-                                  Icons.broken_image_outlined,
+                                  AppIcons.imageOff,
                                   color: muted,
                                 ),
                               ),
@@ -1061,7 +1062,7 @@ class _AppEmojiPanelState extends State<AppEmojiPanel> {
                                   top: 0,
                                   right: 0,
                                   child: Icon(
-                                    Icons.favorite_rounded,
+                                    AppIcons.heartFill,
                                     size: 14,
                                     color:
                                         Theme.of(context).colorScheme.primary,
@@ -1138,7 +1139,7 @@ class _AppEmojiPanelState extends State<AppEmojiPanel> {
             width: 44,
             child: IconButton(
                 tooltip: '表情管理',
-                icon: const Icon(Icons.settings_outlined),
+                icon: const Icon(AppIcons.gear),
                 onPressed: widget.enabled
                     ? () async {
                         final result = await Navigator.of(context)
@@ -1173,7 +1174,7 @@ class _AppEmojiPanelState extends State<AppEmojiPanel> {
                 padding: EdgeInsets.zero,
                 iconSize: 22,
                 onPressed: widget.enabled ? widget.onBackspace : null,
-                icon: const Icon(Icons.backspace_outlined),
+                icon: const Icon(AppIcons.backspace),
               ),
             ),
           ),
@@ -1199,7 +1200,7 @@ class _AppEmojiPanelState extends State<AppEmojiPanel> {
       key = const ValueKey('emoji-tab-favorite');
       tooltip = '收藏';
       icon = Icon(
-        selected ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+        selected ? AppIcons.heartFill : AppIcons.heart,
         size: 22,
         color: selected ? selectedColor : muted,
       );
@@ -1207,12 +1208,12 @@ class _AppEmojiPanelState extends State<AppEmojiPanel> {
       key = const ValueKey('emoji-tab-recent');
       tooltip = '最近使用';
       icon =
-          Icon(Icons.history_rounded, color: selected ? selectedColor : muted);
+          Icon(AppIcons.history, color: selected ? selectedColor : muted);
     } else if (index == _emojiTabIndex) {
       key = const ValueKey('emoji-tab-face');
       tooltip = '普通表情';
       icon = Icon(
-        Icons.sentiment_satisfied_alt_rounded,
+        AppIcons.smile,
         size: 23,
         color: selected ? selectedColor : muted,
       );
@@ -1221,7 +1222,7 @@ class _AppEmojiPanelState extends State<AppEmojiPanel> {
       key = ValueKey('installed-pack-${pack.packId}');
       tooltip = pack.name;
       icon = pack.manifest.assets.isEmpty || _packStore == null
-          ? Icon(Icons.collections_outlined,
+          ? Icon(AppIcons.images,
               color: selected ? selectedColor : muted)
           : Image(
               image: emojiInstalledThumbnail(
@@ -1234,7 +1235,7 @@ class _AppEmojiPanelState extends State<AppEmojiPanel> {
               width: 32,
               height: 32,
               fit: BoxFit.contain,
-              errorBuilder: (_, __, ___) => Icon(Icons.collections_outlined,
+              errorBuilder: (_, __, ___) => Icon(AppIcons.images,
                   color: selected ? selectedColor : muted));
     } else {
       final group = appStickerGroups[index - _stickerTabStartIndex];
@@ -1245,7 +1246,7 @@ class _AppEmojiPanelState extends State<AppEmojiPanel> {
         width: 32,
         height: 32,
         fit: BoxFit.contain,
-        errorBuilder: (_, __, ___) => Icon(Icons.image_outlined, color: muted),
+        errorBuilder: (_, __, ___) => Icon(AppIcons.image, color: muted),
       );
     }
 

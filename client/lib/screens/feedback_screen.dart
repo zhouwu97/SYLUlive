@@ -8,6 +8,7 @@ import '../widgets/image_upload_widget.dart';
 import '../utils/app_feedback.dart';
 import '../widgets/app_card.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class FeedbackScreen extends StatefulWidget {
   const FeedbackScreen({super.key});
@@ -178,14 +179,14 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                 _buildTypeButton(
                   'bug',
                   '报告 Bug',
-                  Icons.bug_report_outlined,
+                  AppIcons.bug,
                   Colors.red,
                 ),
                 const SizedBox(width: 16),
                 _buildTypeButton(
                   'suggestion',
                   '功能建议',
-                  Icons.lightbulb_outline,
+                  AppIcons.bulb,
                   Colors.blue,
                 ),
               ],

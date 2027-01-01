@@ -120,7 +120,7 @@ class _CompetitionShareImportScreenState
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
                     onPressed: _form._readingJsonFile ? null : _pickJsonFile,
-                    icon: const Icon(Icons.upload_file_rounded, size: 18),
+                    icon: const Icon(AppIcons.fileUp, size: 18),
                     label:
                         Text(_form._readingJsonFile ? '读取中...' : '选择 JSON 文件'),
                   ),

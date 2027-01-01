@@ -24,6 +24,7 @@ import '../widgets/app_card.dart';
 import '../theme/app_theme_tokens.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 安全中心。
 ///
@@ -322,7 +323,7 @@ class _AdminSecurityCenterScreenState extends State<AdminSecurityCenterScreen> {
                     const Text('归属地来自离线 IP 库，仅代表网络出口的大致位置。'),
                     if (securityEventHasSourceIP(event))
                       TextButton.icon(
-                        icon: const Icon(Icons.copy_outlined),
+                        icon: const Icon(AppIcons.copy),
                         label: const Text('复制 IP'),
                         onPressed: () async {
                           if (!_owns(session)) return;
@@ -393,7 +394,7 @@ class _AdminSecurityCenterScreenState extends State<AdminSecurityCenterScreen> {
                                     Navigator.pop(sheetContext);
                                     _blockFromEvent(event, session);
                                   },
-                            icon: const Icon(Icons.block_outlined),
+                            icon: const Icon(AppIcons.block),
                             label: Text(blockDisabled
                                 ? '来源封禁未启用'
                                 : event.status == 'active'
@@ -411,7 +412,7 @@ class _AdminSecurityCenterScreenState extends State<AdminSecurityCenterScreen> {
                                     Navigator.pop(sheetContext);
                                     _createBlock(event, session);
                                   },
-                            icon: const Icon(Icons.tune_outlined),
+                            icon: const Icon(AppIcons.filter),
                             label: const Text('自定义封禁（含全站）'),
                           ),
                       ],
@@ -761,7 +762,7 @@ class _AdminSecurityCenterScreenState extends State<AdminSecurityCenterScreen> {
             style: IconButton.styleFrom(
                 visualDensity: VisualDensity.standard,
                 minimumSize: const Size(44, 44)),
-            icon: const Icon(Icons.receipt_long_outlined),
+            icon: const Icon(AppIcons.receipt),
             onPressed: _session == null
                 ? null
                 : () => Navigator.push(
@@ -777,7 +778,7 @@ class _AdminSecurityCenterScreenState extends State<AdminSecurityCenterScreen> {
               style: IconButton.styleFrom(
                   visualDensity: VisualDensity.standard,
                   minimumSize: const Size(44, 44)),
-              icon: const Icon(Icons.gpp_maybe_outlined),
+              icon: const Icon(AppIcons.shieldWarn),
               onPressed: _actionBusy
                   ? null
                   : () => Navigator.push(
@@ -792,7 +793,7 @@ class _AdminSecurityCenterScreenState extends State<AdminSecurityCenterScreen> {
                 visualDensity: VisualDensity.standard,
                 minimumSize: const Size(44, 44)),
             onPressed: _session == null ? null : _load,
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(AppIcons.refresh),
             tooltip: '刷新',
           )
         ])],

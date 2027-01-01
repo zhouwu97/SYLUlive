@@ -8,6 +8,7 @@ import 'archived_appeal_screen.dart';
 import '../widgets/app_card.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 管理员处理退役前未结案的申诉。
 class AdminAppealReviewScreen extends StatefulWidget {
@@ -141,19 +142,19 @@ class _AdminAppealReviewScreenState extends State<AdminAppealReviewScreen> {
 
     switch (_errorKind!) {
       case _ReviewLoadError.forbidden:
-        icon = Icons.lock_outline;
+        icon = AppIcons.lock;
         title = '你暂无历史申诉复核权限';
         subtitle = _errorDetail ?? '请确认你的管理员身份是否拥有复核权限';
       case _ReviewLoadError.network:
-        icon = Icons.wifi_off;
+        icon = AppIcons.wifiOff;
         title = '网络连接异常';
         subtitle = '请检查网络后重试';
       case _ReviewLoadError.server:
-        icon = Icons.cloud_off;
+        icon = AppIcons.offline;
         title = '待复核案件暂时无法加载';
         subtitle = _errorDetail ?? '请稍后重试；若持续出现，请联系超级管理员';
       case _ReviewLoadError.unknown:
-        icon = Icons.error_outline;
+        icon = AppIcons.warn;
         title = '待复核案件加载失败';
         subtitle = '发生未知错误，请稍后重试';
     }
@@ -193,7 +194,7 @@ class _AdminAppealReviewScreenState extends State<AdminAppealReviewScreen> {
                 const SizedBox(height: 24),
                 FilledButton.icon(
                   onPressed: _load,
-                  icon: const Icon(Icons.refresh, size: 18),
+                  icon: const Icon(AppIcons.refresh, size: 18),
                   label: const Text('重新加载'),
                 ),
               ],
@@ -222,7 +223,7 @@ class _AdminAppealReviewScreenState extends State<AdminAppealReviewScreen> {
                 style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 12),
             Row(children: [
-              Icon(Icons.visibility_outlined,
+              Icon(AppIcons.eye,
                   size: 18, color: Theme.of(context).colorScheme.primary),
               const SizedBox(width: 6),
               Text('查看匿名证据并进行人工裁决',

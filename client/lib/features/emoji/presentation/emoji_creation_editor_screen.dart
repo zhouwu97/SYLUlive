@@ -14,6 +14,7 @@ import 'emoji_local_thumbnail.dart';
 import 'emoji_session_state.dart';
 import 'emoji_ui.dart';
 import 'package:shenliyuan/theme/app_haptics.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class EmojiCreationEditorScreen extends StatefulWidget {
   const EmojiCreationEditorScreen(
@@ -343,8 +344,8 @@ class _EmojiCreationEditorState
                             subtitle: Text(
                                 '${pack.manifest.assets.length} 个 · ${emojiBytesLabel(pack.totalSize)}'),
                             trailing: Icon(_selected?.packId == pack.packId
-                                ? Icons.radio_button_checked
-                                : Icons.radio_button_off),
+                                ? AppIcons.radioOn
+                                : AppIcons.radioOff),
                             selected: _selected?.packId == pack.packId,
                             onTap: () => unawaited(_select(pack))),
                       if (_selecting) const LinearProgressIndicator(),

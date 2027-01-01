@@ -21,6 +21,7 @@ import '../utils/app_feedback.dart';
 import '../utils/post_route.dart';
 import 'user_home_screen.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class SearchResultsScreen extends StatefulWidget {
   final String query;
@@ -303,10 +304,10 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
                   suffixIconConstraints:
                       const BoxConstraints(minWidth: 44, minHeight: 44),
                   hintText: '搜索用户 ID、昵称或帖子关键词',
-                  prefixIcon: const Icon(Icons.search, size: 20),
+                  prefixIcon: const Icon(AppIcons.search, size: 20),
                   suffixIcon: IconButton(
                     tooltip: '搜索',
-                    icon: const Icon(Icons.arrow_upward_rounded, size: 19),
+                    icon: const Icon(AppIcons.arrowUp, size: 19),
                     onPressed: () => _submitSearch(_searchController.text),
                   ),
                 ),
@@ -385,7 +386,7 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.error_outline, size: 48),
+                const Icon(AppIcons.warn, size: 48),
                 const SizedBox(height: 12),
                 Text(_error!, textAlign: TextAlign.center),
                 const SizedBox(height: 14),
@@ -539,7 +540,7 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right_rounded,
+              Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
             ],

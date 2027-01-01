@@ -29,6 +29,7 @@ import 'widgets/publish_media_section.dart';
 import 'widgets/publish_section_selector.dart';
 import 'package:shenliyuan/theme/app_haptics.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 水帖发布/编辑页（boardId == 1）。
 ///
@@ -651,7 +652,7 @@ class _WaterPostComposerState extends State<WaterPostComposer>
                     ),
                     if (isSelected)
                       Icon(
-                        Icons.check_rounded,
+                        AppIcons.check,
                         size: 20,
                         color: Theme.of(context).colorScheme.primary,
                       ),
@@ -855,13 +856,13 @@ class _WaterPostComposerState extends State<WaterPostComposer>
                   child: Row(children: [
                     IconButton(
                       tooltip: '插入表情',
-                      icon: const Icon(Icons.sentiment_satisfied_alt_rounded,
+                      icon: const Icon(AppIcons.smile,
                           size: 23),
                       onPressed: _isLoading ? null : _insertEmoji,
                     ),
                     IconButton(
                       tooltip: '插入图片',
-                      icon: const Icon(Icons.photo_outlined, size: 23),
+                      icon: const Icon(AppIcons.image, size: 23),
                       onPressed: canAddMoreImages ? pickImage : null,
                     ),
                     const Spacer(),
@@ -870,14 +871,14 @@ class _WaterPostComposerState extends State<WaterPostComposer>
                       builder: (_, history, __) => Row(children: [
                         IconButton(
                           tooltip: '撤销',
-                          icon: const Icon(Icons.undo_rounded, size: 21),
+                          icon: const Icon(AppIcons.undo, size: 21),
                           onPressed: !_isLoading && history.canUndo
                               ? _undo.undo
                               : null,
                         ),
                         IconButton(
                           tooltip: '重做',
-                          icon: const Icon(Icons.redo_rounded, size: 21),
+                          icon: const Icon(AppIcons.redo, size: 21),
                           onPressed: !_isLoading && history.canRedo
                               ? _undo.redo
                               : null,

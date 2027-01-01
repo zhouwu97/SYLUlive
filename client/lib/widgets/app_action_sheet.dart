@@ -3,6 +3,7 @@ import 'package:timetable/campus_theme.dart' show AppSheetHandle;
 
 import '../theme/app_theme_tokens.dart';
 import 'app_bottom_sheet.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class AppSheetAction<T> {
   const AppSheetAction(
@@ -125,7 +126,7 @@ class _ActionSheet<T> extends StatelessWidget {
                 ),
               ),
               if (action.selected)
-                Icon(Icons.check_rounded, size: 22, color: tokens.primary),
+                Icon(AppIcons.check, size: 22, color: tokens.primary),
             ],
           ),
         ),

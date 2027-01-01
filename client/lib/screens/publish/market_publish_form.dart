@@ -23,6 +23,7 @@ import 'widgets/publish_type_selector.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../../widgets/app_card.dart';
 import 'package:shenliyuan/theme/app_haptics.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// Full-screen marketplace publish form (boardId == 2).
 class MarketPublishForm extends StatefulWidget {
@@ -177,21 +178,21 @@ class _MarketPublishFormState extends State<MarketPublishForm>
 
   /// 描述快捷标签 → 图标。新增标签时在此同步登记图标。
   static const Map<String, IconData> _marketTagIcons = {
-    '自提': Icons.shopping_bag_outlined,
-    '可送宿舍楼下': Icons.delivery_dining,
-    '可小刀': Icons.local_offer_outlined,
-    '急出': Icons.bolt_rounded,
-    '可上门': Icons.directions_walk,
-    '长期求': Icons.schedule,
-    '急需': Icons.bolt_rounded,
-    '可面交': Icons.place_outlined,
-    '有酬谢': Icons.redeem,
-    '急寻': Icons.bolt_rounded,
-    '待认领': Icons.inventory_2_outlined,
-    '已交宿管': Icons.home_work_outlined,
-    '可跑腿': Icons.directions_run,
-    '当日完成': Icons.today,
-    '可议价': Icons.local_offer_outlined,
+    '自提': AppIcons.bag,
+    '可送宿舍楼下': AppIcons.truck,
+    '可小刀': AppIcons.label,
+    '急出': AppIcons.bolt,
+    '可上门': AppIcons.walk,
+    '长期求': AppIcons.clock,
+    '急需': AppIcons.bolt,
+    '可面交': AppIcons.map,
+    '有酬谢': AppIcons.gift,
+    '急寻': AppIcons.bolt,
+    '待认领': AppIcons.box,
+    '已交宿管': AppIcons.building,
+    '可跑腿': AppIcons.run,
+    '当日完成': AppIcons.cal,
+    '可议价': AppIcons.label,
   };
 
   /// 按发布类型给出贴题的描述快捷标签。
@@ -1063,7 +1064,7 @@ class _MarketPublishFormState extends State<MarketPublishForm>
                       _buildDescriptionChip(
                         _availableMarketTags[i],
                         _marketTagIcons[_availableMarketTags[i]] ??
-                            Icons.label_outline,
+                            AppIcons.label,
                       ),
                     ],
                   ],
@@ -1182,8 +1183,8 @@ class _MarketPublishFormState extends State<MarketPublishForm>
             children: [
               Icon(
                 _postType == 'exposure'
-                    ? Icons.chevron_right
-                    : Icons.chevron_right,
+                    ? AppIcons.right
+                    : AppIcons.right,
                 size: 16,
                 color: _postType == 'exposure'
                     ? Colors.orange

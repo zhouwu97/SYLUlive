@@ -18,6 +18,7 @@ import '../helpers/active_backdrop_filters.dart';
 import '../helpers/golden_test_app.dart';
 import '../helpers/golden_viewport.dart';
 import '../helpers/load_test_fonts.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class _Stripes extends CustomPainter {
   @override
@@ -57,7 +58,7 @@ void main() {
                 StatePlaceholder(
                     title: '暂无内容',
                     subtitle: '稍后再试',
-                    icon: Icons.inbox,
+                    icon: AppIcons.inbox,
                     actionLabel: '重试',
                     onAction: () => retries++)
               ),
@@ -73,7 +74,7 @@ void main() {
             'papers' => (
                 '还没有试卷',
                 const ExamPaperEmptyState(
-                    icon: Icons.description,
+                    icon: AppIcons.file,
                     title: '还没有试卷',
                     message: '分享试卷帮助同学复习')
               ),
@@ -153,7 +154,7 @@ void main() {
               body: AppCardMaterial(
                   child: AppContentSurface(
                       child: StatePlaceholder(
-                          title: '暂无内容', icon: Icons.inbox))))),
+                          title: '暂无内容', icon: AppIcons.inbox))))),
     ));
     await tester.pumpAndSettle();
     expect(activeBackdropFilters(), findsOneWidget);

@@ -8,6 +8,7 @@ import '../../widgets/team/team_ui_tokens.dart';
 import '../../widgets/cached_avatar.dart';
 import '../../config/api_constants.dart';
 import '../app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class TeamRecruitmentCard extends StatelessWidget {
   final TeamRecruitment recruitment;
@@ -68,7 +69,7 @@ class TeamRecruitmentCard extends StatelessWidget {
                             dimension: 18,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Icon(Icons.more_vert_rounded, size: 20),
+                        : const Icon(AppIcons.more, size: 20),
                     onSelected: (value) {
                       if (value == 'delete') onDelete?.call();
                     },
@@ -76,7 +77,7 @@ class TeamRecruitmentCard extends StatelessWidget {
                       PopupMenuItem(
                         value: 'delete',
                         child: Row(children: [
-                          Icon(Icons.delete_outline_rounded,
+                          Icon(AppIcons.trash,
                               color: Color(0xFFC93434)),
                           SizedBox(width: 10),
                           Text('删除组队'),
@@ -112,7 +113,7 @@ class TeamRecruitmentCard extends StatelessWidget {
               ],
               const SizedBox(height: 12),
               Row(children: [
-                Icon(Icons.group_outlined, size: 16, color: color),
+                Icon(AppIcons.group, size: 16, color: color),
                 const SizedBox(width: 4),
                 Expanded(
                   child: Text(
@@ -126,7 +127,7 @@ class TeamRecruitmentCard extends StatelessWidget {
                 ),
                 if (recruitment.deadline != null) ...[
                   const SizedBox(width: 8),
-                  Icon(Icons.schedule_rounded,
+                  Icon(AppIcons.clock,
                       size: 15, color: TeamUiTokens.subtitle(isDark)),
                   const SizedBox(width: 3),
                   Text(

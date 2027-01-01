@@ -11,6 +11,7 @@ import 'package:shenliyuan/providers/canteen_provider.dart';
 import 'package:shenliyuan/screens/canteen_dish_detail_screen.dart';
 
 import '../helpers/mock_public_image_http.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class FakeAdapter implements HttpClientAdapter {
   final Future<ResponseBody> Function(RequestOptions options) _handler;
@@ -233,7 +234,7 @@ void main() {
           w.imageUrl.contains('flaky_v1_medium.jpg')),
       findsOneWidget,
     );
-    expect(find.byIcon(Icons.cloud_off_rounded), findsOneWidget);
+    expect(find.byIcon(AppIcons.offline), findsOneWidget);
   });
 
   testWidgets('没人打分时不编造分数，也不出现星级', (tester) async {
@@ -250,7 +251,7 @@ void main() {
 
     expect(find.text('还没有同学给这道菜打分，写评价时可以顺手打个分'), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsNothing);
-    expect(find.byIcon(Icons.star_rounded), findsNothing);
+    expect(find.byIcon(AppIcons.starFill), findsNothing);
   });
 
   testWidgets('有人打分时展示综合分与味道/性价比/分量三项', (tester) async {

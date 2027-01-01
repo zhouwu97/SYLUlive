@@ -23,6 +23,7 @@ import '../../widgets/feed/article_body_view.dart';
 import 'article_document.dart';
 import 'article_editor_controller.dart';
 import 'article_media_store.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 图文混排「文章模式」原生块编辑器（仅水帖 `board_id == 1`）。
 ///
@@ -356,7 +357,7 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
               return ListTile(
                 title: Text(sec.title),
                 trailing: active
-                    ? Icon(Icons.check_rounded, color: tokens.primary)
+                    ? Icon(AppIcons.check, color: tokens.primary)
                     : null,
                 onTap: () => Navigator.of(ctx).pop(sec.slug),
               );
@@ -477,7 +478,7 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
                                     },
                               trailing: IconButton(
                                 icon: Icon(
-                                  Icons.delete_outline_rounded,
+                                  AppIcons.trash,
                                   color: tokens.error,
                                   size: 20,
                                 ),
@@ -674,7 +675,7 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
                     child: Row(
                       children: [
                         Icon(
-                          Icons.warning_amber_rounded,
+                          AppIcons.warn,
                           size: 18,
                           color: tokens.error,
                         ),
@@ -929,18 +930,18 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
                           if (index > 0)
                             _imgActionBtn(
                               label: '上移图片',
-                              icon: Icons.arrow_upward_rounded,
+                              icon: AppIcons.arrowUp,
                               onTap: () => _controller.moveBlock(block.id, -1),
                             ),
                           if (index < total - 1)
                             _imgActionBtn(
                               label: '下移图片',
-                              icon: Icons.arrow_downward_rounded,
+                              icon: AppIcons.arrowDown,
                               onTap: () => _controller.moveBlock(block.id, 1),
                             ),
                           _imgActionBtn(
                             label: '删除图片',
-                            icon: Icons.close_rounded,
+                            icon: AppIcons.close,
                             onTap: () => _controller.removeBlock(block.id),
                           ),
                         ],
@@ -1091,7 +1092,7 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
       height: 160,
       color: tokens.background,
       alignment: Alignment.center,
-      child: Icon(Icons.image_outlined, color: tokens.textSecondary),
+      child: Icon(AppIcons.image, color: tokens.textSecondary),
     );
   }
 
@@ -1176,13 +1177,13 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
                   const SizedBox(width: 6),
                   IconButton(
                     tooltip: '插入表情',
-                    icon: const Icon(Icons.sentiment_satisfied_alt_rounded,
+                    icon: const Icon(AppIcons.smile,
                         size: 23),
                     onPressed: _insertEmoji,
                   ),
                   IconButton(
                     tooltip: '插入图片',
-                    icon: const Icon(Icons.photo_outlined, size: 22),
+                    icon: const Icon(AppIcons.image, size: 22),
                     onPressed: _pickImages,
                   ),
                   TextButton(
@@ -1205,12 +1206,12 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
                   const Spacer(),
                   IconButton(
                     tooltip: '撤销',
-                    icon: const Icon(Icons.undo_rounded, size: 20),
+                    icon: const Icon(AppIcons.undo, size: 20),
                     onPressed: _controller.canUndo ? _controller.undo : null,
                   ),
                   IconButton(
                     tooltip: '重做',
-                    icon: const Icon(Icons.redo_rounded, size: 20),
+                    icon: const Icon(AppIcons.redo, size: 20),
                     onPressed: _controller.canRedo ? _controller.redo : null,
                   ),
                   Padding(

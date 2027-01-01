@@ -17,6 +17,7 @@ import '../../utils/app_feedback.dart';
 import '../../widgets/competition/competition_page_scaffold.dart';
 import '../../widgets/competition/competition_ui_tokens.dart';
 import '../../widgets/app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class _EvidencePreviewItem {
   int? fileId;
@@ -361,7 +362,7 @@ class _CompetitionAwardEditorScreenState
                               ),
                             ),
                             Icon(
-                              Icons.search_rounded,
+                              AppIcons.search,
                               color: CompetitionUiTokens.accent(isDark),
                             ),
                           ],
@@ -506,7 +507,7 @@ class _CompetitionAwardEditorScreenState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            Icons.verified_user_outlined,
+            AppIcons.shield,
             size: 20,
             color: CompetitionUiTokens.accent(isDark),
           ),
@@ -564,7 +565,7 @@ class _CompetitionAwardEditorScreenState
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Icon(
-                    Icons.add_photo_alternate_outlined,
+                    AppIcons.imageAdd,
                     color: CompetitionUiTokens.accent(isDark),
                   ),
                   const SizedBox(height: 5),
@@ -596,7 +597,7 @@ class _CompetitionAwardEditorScreenState
             )
           else
             Icon(
-              Icons.image_outlined,
+              AppIcons.image,
               color: CompetitionUiTokens.subColor(isDark),
             ),
           if (item.uploading)
@@ -617,7 +618,7 @@ class _CompetitionAwardEditorScreenState
                   onPressed: item.bytes == null
                       ? () => _loadEvidencePreview(item)
                       : () => _uploadEvidenceItem(item),
-                  icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+                  icon: const Icon(AppIcons.refresh, color: Colors.white),
                   label: const Text(
                     '重试',
                     style: TextStyle(color: Colors.white),
@@ -637,7 +638,7 @@ class _CompetitionAwardEditorScreenState
                   foregroundColor: Colors.white,
                 ),
                 onPressed: () => setState(() => _evidenceItems.remove(item)),
-                icon: const Icon(Icons.close_rounded, size: 16),
+                icon: const Icon(AppIcons.close, size: 16),
               ),
             ),
         ],
@@ -671,7 +672,7 @@ class _CompetitionAwardEditorScreenState
                     tooltip: '关闭预览',
                     onPressed: () => Navigator.pop(context),
                     color: Colors.white,
-                    icon: const Icon(Icons.close_rounded),
+                    icon: const Icon(AppIcons.close),
                   ),
                 ),
               ),
@@ -876,12 +877,12 @@ class _CompetitionEventPickerScreenState
               onSubmitted: (_) => _load(reset: true),
               decoration: InputDecoration(
                 hintText: '搜索赛事名称 / 赛道',
-                prefixIcon: const Icon(Icons.search_rounded),
+                prefixIcon: const Icon(AppIcons.search),
                 suffixIcon: _searchController.text.isEmpty
                     ? null
                     : IconButton(
                         onPressed: _searchController.clear,
-                        icon: const Icon(Icons.close_rounded),
+                        icon: const Icon(AppIcons.close),
                       ),
               ),
             ),
@@ -902,7 +903,7 @@ class _CompetitionEventPickerScreenState
       return Center(
         child: FilledButton.icon(
           onPressed: () => _load(reset: true),
-          icon: const Icon(Icons.refresh_rounded),
+          icon: const Icon(AppIcons.refresh),
           label: Text(_error!),
         ),
       );
@@ -954,7 +955,7 @@ class _CompetitionEventPickerScreenState
         if (_error != null && _events.isNotEmpty)
           TextButton.icon(
             onPressed: () => _load(reset: false),
-            icon: const Icon(Icons.refresh_rounded),
+            icon: const Icon(AppIcons.refresh),
             label: const Text('下一页加载失败，点击重试'),
           ),
       ],
@@ -974,7 +975,7 @@ class _CompetitionEventPickerScreenState
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
-        trailing: Icon(Icons.chevron_right_rounded,
+        trailing: Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
         onTap: () => Navigator.pop(context, event),

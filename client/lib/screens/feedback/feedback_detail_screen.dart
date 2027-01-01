@@ -24,6 +24,7 @@ import '../../theme/app_theme_tokens.dart';
 import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class FeedbackDetailScreen extends StatefulWidget {
   final int ticketId;
@@ -575,10 +576,10 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
               ),
               const SizedBox(height: 16),
               ListTile(
-                leading: const Icon(Icons.sync_alt, color: Colors.teal),
+                leading: const Icon(AppIcons.swap, color: Colors.teal),
                 title: const Text('更新处理进度与状态'),
                 subtitle: Text('当前状态：${_ticket!.adminStatusDisplayName}'),
-                trailing: Icon(Icons.chevron_right_rounded,
+                trailing: Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
                 onTap: () {
@@ -588,11 +589,11 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
               ),
               const AppCardDivider(height: 1),
               ListTile(
-                leading: const Icon(Icons.contact_support_outlined,
+                leading: const Icon(AppIcons.comment,
                     color: Colors.orange),
                 title: const Text('请求用户补充信息'),
                 subtitle: const Text('结构化勾选截图、复现步骤等'),
-                trailing: Icon(Icons.chevron_right_rounded,
+                trailing: Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
                 onTap: () {
@@ -602,10 +603,10 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
               ),
               const AppCardDivider(height: 1),
               ListTile(
-                leading: const Icon(Icons.flag_outlined, color: Colors.indigo),
+                leading: const Icon(AppIcons.flag, color: Colors.indigo),
                 title: const Text('设置优先级与负责人'),
                 subtitle: Text('当前优先级：${_ticket!.priority}'),
-                trailing: Icon(Icons.chevron_right_rounded,
+                trailing: Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
                 onTap: () {
@@ -1054,7 +1055,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
                     padding: const EdgeInsets.symmetric(vertical: 2),
                     child: Row(
                       children: [
-                        const Icon(Icons.commit, size: 14, color: Colors.grey),
+                        const Icon(AppIcons.branch, size: 14, color: Colors.grey),
                         const SizedBox(width: 4),
                         Text(
                           _formatDateTime(h.createdAt),
@@ -1224,7 +1225,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
                 width: 80,
                 height: 80,
                 color: Colors.grey[200],
-                child: const Icon(Icons.broken_image,
+                child: const Icon(AppIcons.imageOff,
                     size: 24, color: Colors.grey),
               ),
             ),
@@ -1264,7 +1265,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
           children: [
             const Row(
               children: [
-                Icon(Icons.lock_outline, size: 15, color: Color(0xFFB45309)),
+                Icon(AppIcons.lock, size: 15, color: Color(0xFFB45309)),
                 SizedBox(width: 6),
                 Text(
                   '内部备注（仅管理员可见）',
@@ -1323,7 +1324,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
           children: [
             const Row(
               children: [
-                Icon(Icons.warning_amber_rounded,
+                Icon(AppIcons.warn,
                     size: 18, color: Color(0xFFEA580C)),
                 SizedBox(width: 6),
                 Text(
@@ -1495,7 +1496,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
-                              Icons.monitor_heart_outlined,
+                              AppIcons.pulse,
                               size: 14,
                               color: isOutgoing
                                   ? Colors.white
@@ -1574,7 +1575,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
         children: [
           const Row(
             children: [
-              Icon(Icons.check_circle_rounded,
+              Icon(AppIcons.okFill,
                   color: Color(0xFF16A34A), size: 22),
               SizedBox(width: 8),
               Text(
@@ -1622,7 +1623,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
         color: isDark ? const Color(0xFF1E2126) : Colors.white,
         child: Row(
           children: [
-            const Icon(Icons.lock_outline, size: 16, color: Colors.grey),
+            const Icon(AppIcons.lock, size: 16, color: Colors.grey),
             const SizedBox(width: 8),
             const Expanded(
               child: Text(
@@ -1645,7 +1646,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
         color: isDark ? const Color(0xFF1E2126) : Colors.white,
         child: Row(
           children: [
-            const Icon(Icons.lock_outline, size: 16, color: Colors.grey),
+            const Icon(AppIcons.lock, size: 16, color: Colors.grey),
             const SizedBox(width: 8),
             const Expanded(
               child: Text(
@@ -1700,7 +1701,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
                     label: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.lock_outline, size: 14),
+                        Icon(AppIcons.lock, size: 14),
                         SizedBox(width: 4),
                         Text('内部备注 (用户不可见)'),
                       ],
@@ -1724,7 +1725,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
                       '附带当前诊断日志',
                       style: TextStyle(fontSize: 12),
                     ),
-                    avatar: const Icon(Icons.monitor_heart_outlined, size: 15),
+                    avatar: const Icon(AppIcons.pulse, size: 15),
                     selected: _attachReplyDiagnostics,
                     visualDensity: VisualDensity.compact,
                     onSelected: _sending
@@ -1754,7 +1755,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
           Row(
             children: [
               IconButton(
-                icon: const Icon(Icons.add_photo_alternate_outlined),
+                icon: const Icon(AppIcons.imageAdd),
                 color: Theme.of(context).colorScheme.primary,
                 onPressed: _sending ? null : _pickAndUploadImage,
               ),
@@ -1793,7 +1794,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
                           color: Colors.white,
                         ),
                       )
-                    : const Icon(Icons.send_rounded, size: 18),
+                    : const Icon(AppIcons.send, size: 18),
                 style: IconButton.styleFrom(
                   backgroundColor: AppColors.brandPrimary,
                   foregroundColor: Colors.white,
@@ -1892,7 +1893,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
           if (widget.isAdmin)
             TextButton.icon(
               onPressed: _showAdminActionSheet,
-              icon: const Icon(Icons.tune_rounded, size: 18),
+              icon: const Icon(AppIcons.filter, size: 18),
               label: const Text('管理操作'),
               style: TextButton.styleFrom(
                 foregroundColor: Theme.of(context).colorScheme.primary,

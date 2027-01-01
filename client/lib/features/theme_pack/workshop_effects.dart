@@ -124,7 +124,7 @@ extension _WorkshopEffects on _ThemeWorkshopScreenState {
               style: Theme.of(context).textTheme.bodySmall),
         ])),
         _sliderRow(
-          icon: Icons.scatter_plot_outlined,
+          icon: AppIcons.scatter,
           title: '数量',
           value: '$count 个',
           slider: Slider(
@@ -136,7 +136,7 @@ extension _WorkshopEffects on _ThemeWorkshopScreenState {
                   walls['ambient'] = {...effect, 'count': value.round()})),
         ),
         _sliderRow(
-          icon: Icons.timelapse_rounded,
+          icon: AppIcons.clock,
           title: '周期',
           value: '${(period / 1000).toStringAsFixed(1)} 秒',
           slider: Slider(
@@ -148,7 +148,7 @@ extension _WorkshopEffects on _ThemeWorkshopScreenState {
                   walls['ambient'] = {...effect, 'periodMs': value.round()})),
         ),
         _settingRow(
-          leading: _rowIcon(Icons.restart_alt_rounded),
+          leading: _rowIcon(AppIcons.restore),
           title: '恢复默认参数',
           onTap: () => _editor._mutate(() =>
               walls['ambient'] = {...effect, 'count': 12, 'periodMs': 5000}),
@@ -164,7 +164,7 @@ extension _WorkshopEffects on _ThemeWorkshopScreenState {
         ? Brightness.dark
         : Brightness.light;
     return _settingRow(
-      leading: _rowIcon(Icons.copy_rounded),
+      leading: _rowIcon(AppIcons.copy),
       title: '复制到${other == Brightness.light ? '浅色' : '深色'}',
       subtitle: ambient ? '仅复制动态背景和显示页面' : '仅复制当前状态的素材',
       onTap: () => _editor._mutate(() {
@@ -275,8 +275,8 @@ extension _WorkshopEffects on _ThemeWorkshopScreenState {
               IconButton(
                 tooltip: _atlasFrame == null ? '逐帧查看' : '循环播放',
                 icon: Icon(_atlasFrame == null
-                    ? Icons.pause_rounded
-                    : Icons.play_arrow_rounded),
+                    ? AppIcons.pause
+                    : AppIcons.play),
                 onPressed: () => _redraw(() {
                   _atlasFrame = _atlasFrame == null ? 0 : null;
                   _previewPaused = false;
@@ -294,7 +294,7 @@ extension _WorkshopEffects on _ThemeWorkshopScreenState {
         ])),
       _settingRow(
         key: const ValueKey('workshop-pick-art'),
-        leading: _rowIcon(Icons.collections_outlined),
+        leading: _rowIcon(AppIcons.images),
         title: '${file == null ? '选择' : '更换'}${animated ? '分镜图' : '插画'}',
         subtitle: animated
             ? '4 列 × 6 行，1024 × 744，静态 PNG 或 WebP，最多 1 MiB'
@@ -303,7 +303,7 @@ extension _WorkshopEffects on _ThemeWorkshopScreenState {
       ),
       if (animated)
         _settingRow(
-          leading: _rowIcon(Icons.gif_box_outlined),
+          leading: _rowIcon(AppIcons.gif),
           title: '从动图生成分镜',
           subtitle: '在本机把 GIF 或动态 WebP 转为 24 帧，等比保留完整画面',
           onTap: () => _pickStateArt(convert: true),
@@ -311,7 +311,7 @@ extension _WorkshopEffects on _ThemeWorkshopScreenState {
       if (file != null) ...[
         _copyEffect(false),
         _settingRow(
-          leading: _rowIcon(Icons.remove_circle_outline_rounded),
+          leading: _rowIcon(AppIcons.minusCircle),
           title: '移除${_art[_stateSlot]}',
           onTap: () =>
               _editor._mutate(() => _setArt(variant, _stateSlot, null)),

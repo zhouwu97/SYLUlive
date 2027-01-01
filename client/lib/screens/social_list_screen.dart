@@ -15,6 +15,7 @@ import '../widgets/cached_avatar.dart';
 import '../theme/app_haptics.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class SocialListScreen extends StatefulWidget {
   final int userId;
@@ -234,7 +235,7 @@ class _UserListState extends State<_UserList> {
           slivers: [
             SliverFillRemaining(
               child: StatePlaceholder(
-                icon: Icons.group_rounded,
+                icon: AppIcons.group,
                 title: widget.type == 'following' ? '还没有关注的人' : '还没有粉丝',
               ),
             ),
@@ -308,7 +309,7 @@ class _UserListState extends State<_UserList> {
           Padding(
             padding: const EdgeInsets.only(top: 80),
             child: StatePlaceholder(
-              icon: Icons.cloud_off_rounded,
+              icon: AppIcons.offline,
               title: _errorMessage!,
               actionLabel: '重试',
               onAction: _loadData,

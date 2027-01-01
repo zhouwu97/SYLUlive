@@ -15,6 +15,7 @@ import 'theme_hero_layer.dart';
 import 'theme_motion.dart';
 import 'theme_presentation.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 壁纸与页头背景共用的几何及色彩矩阵调节面板（工坊与设置页共用）。
 class ThemeImageAdjustmentsEditor extends StatelessWidget {
@@ -663,18 +664,18 @@ class _ThemeHeaderDecorationEditorState
           children: [
             OutlinedButton.icon(
               onPressed: _selectBackground,
-              icon: const Icon(Icons.panorama_outlined, size: 18),
+              icon: const Icon(AppIcons.image, size: 18),
               label: Text(bg == null ? '选择背景图' : '更换背景图'),
             ),
             if (bg != null)
               OutlinedButton.icon(
                 onPressed: () => _emit(null, stickers),
-                icon: const Icon(Icons.delete_outline, size: 18),
+                icon: const Icon(AppIcons.trash, size: 18),
                 label: const Text('移除背景图'),
               ),
             OutlinedButton.icon(
               onPressed: stickers.length >= 5 ? null : _addSticker,
-              icon: const Icon(Icons.emoji_emotions_outlined, size: 18),
+              icon: const Icon(AppIcons.smile, size: 18),
               label: Text('添加贴纸 (${stickers.length}/5)'),
             ),
           ],
@@ -732,34 +733,34 @@ class _ThemeHeaderDecorationEditorState
                 onPressed: activeIndex > 0
                     ? () => _moveSticker(activeIndex, -1)
                     : null,
-                icon: const Icon(Icons.vertical_align_bottom, size: 16),
+                icon: const Icon(AppIcons.toBottom, size: 16),
                 label: const Text('下移一层'),
               ),
               TextButton.icon(
                 onPressed: activeIndex < stickers.length - 1
                     ? () => _moveSticker(activeIndex, 1)
                     : null,
-                icon: const Icon(Icons.vertical_align_top, size: 16),
+                icon: const Icon(AppIcons.toTop, size: 16),
                 label: const Text('上移一层'),
               ),
               TextButton.icon(
                 onPressed: () => _replaceStickerImage(activeIndex),
-                icon: const Icon(Icons.swap_horiz, size: 16),
+                icon: const Icon(AppIcons.swap, size: 16),
                 label: const Text('替换贴纸'),
               ),
               TextButton.icon(
                 onPressed: () => _promptNumericStickerEdit(activeIndex),
-                icon: const Icon(Icons.pin_outlined, size: 16),
+                icon: const Icon(AppIcons.hash, size: 16),
                 label: const Text('数值输入'),
               ),
               TextButton.icon(
                 onPressed: () => _resetSingleSticker(activeIndex),
-                icon: const Icon(Icons.restart_alt, size: 16),
+                icon: const Icon(AppIcons.restore, size: 16),
                 label: const Text('重置此贴纸'),
               ),
               TextButton.icon(
                 onPressed: () => _removeSticker(activeIndex),
-                icon: const Icon(Icons.close, size: 16),
+                icon: const Icon(AppIcons.close, size: 16),
                 label: Text('删除贴纸 ${activeIndex + 1}'),
               ),
             ],
@@ -924,12 +925,12 @@ class _ThemeLayoutDecorationScreenState
                   ButtonSegment(
                     value: Brightness.light,
                     label: Text('浅色模式参数'),
-                    icon: Icon(Icons.light_mode_outlined),
+                    icon: Icon(AppIcons.sun),
                   ),
                   ButtonSegment(
                     value: Brightness.dark,
                     label: Text('深色模式参数'),
-                    icon: Icon(Icons.dark_mode_outlined),
+                    icon: Icon(AppIcons.moon),
                   ),
                 ],
                 selected: {_editingBrightness},
@@ -948,7 +949,7 @@ class _ThemeLayoutDecorationScreenState
                     child: Row(
                       children: [
                         Icon(
-                          Icons.error_outline,
+                          AppIcons.warn,
                           color: Theme.of(context).colorScheme.onErrorContainer,
                         ),
                         const SizedBox(width: 8),
@@ -1226,7 +1227,7 @@ class _MePreviewHeader extends StatelessWidget {
             CircleAvatar(
               radius: compact ? 20 : 26,
               backgroundColor: tokens.primaryContainer,
-              child: Icon(Icons.person_rounded, color: tokens.primary),
+              child: Icon(AppIcons.meFill, color: tokens.primary),
             ),
             const SizedBox(width: 12),
             Expanded(

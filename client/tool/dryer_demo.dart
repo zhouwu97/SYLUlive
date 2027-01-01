@@ -8,6 +8,7 @@ import 'package:shenliyuan/features/dorm_devices/dorm_platform.dart';
 import 'package:shenliyuan/features/dorm_devices/laundry_scan.dart';
 import 'package:shenliyuan/features/dorm_devices/laundry_widgets.dart';
 import 'package:shenliyuan/features/dorm_devices/penguin_api.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 import 'package:shenliyuan/theme/app_theme.dart';
 import 'package:shenliyuan/widgets/settings/settings_page_scaffold.dart';
 
@@ -50,7 +51,7 @@ class DryerDemoHome extends StatelessWidget {
                 if (found != null && context.mounted) {
                   await showPenguinDevice(context, found.code);
                 }
-              }, soft: true, icon: Icons.qr_code_scanner_rounded),
+              }, soft: true, icon: AppIcons.scan),
             ]),
         const LaundryTitle('体验说明'),
         LaundryCard([

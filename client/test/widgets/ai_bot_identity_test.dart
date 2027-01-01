@@ -13,6 +13,7 @@ import 'package:shenliyuan/widgets/post_reply/post_reply_list.dart';
 import '../helpers/golden_viewport.dart';
 import '../helpers/golden_test_app.dart';
 import '../helpers/load_test_fonts.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 void main() {
   setUpAll(() async {
@@ -151,7 +152,7 @@ void main() {
       expect(find.text('AI Lv.1'), findsNWidgets(2));
       expect(find.text('校园创建者创建的'), findsNWidgets(2));
       expect(find.byType(AiBotIdentity), findsNWidgets(2));
-      expect(find.byIcon(Icons.auto_awesome), findsNWidgets(2));
+      expect(find.byIcon(AppIcons.spark), findsNWidgets(2));
       expect(tester.takeException(), isNull);
       await tester.runAsync(() async {
         final boundary =

@@ -28,6 +28,7 @@ import 'emoji_ui.dart';
 import '../../../widgets/settings/campus_segmented_control.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../../widgets/settings/settings_switch.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 enum _PackAction { preview, up, down, rollback, remove, tags }
 
@@ -259,22 +260,22 @@ class _EmojiManagementScreenState extends State<EmojiManagementScreen> {
             child: SingleChildScrollView(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
               ListTile(
-                  leading: const Icon(Icons.add_photo_alternate_outlined),
+                  leading: const Icon(AppIcons.imageAdd),
                   title: const Text('从相册添加'),
                   subtitle: const Text('多选图片，自动整理成表情包'),
                   onTap: () => Navigator.pop(context, _AddAction.images)),
               ListTile(
-                  leading: const Icon(Icons.folder_open_outlined),
+                  leading: const Icon(AppIcons.folder),
                   title: const Text('导入表情包文件'),
                   subtitle: const Text('支持图片 ZIP 和 .sylupack'),
                   onTap: () => Navigator.pop(context, _AddAction.archive)),
               ListTile(
-                  leading: const Icon(Icons.collections_outlined),
+                  leading: const Icon(AppIcons.images),
                   title: const Text('浏览表情商城'),
                   subtitle: const Text('官方表情与审核通过的校园分享'),
                   onTap: () => Navigator.pop(context, _AddAction.catalog)),
               ListTile(
-                  leading: const Icon(Icons.cloud_upload_outlined),
+                  leading: const Icon(AppIcons.upload),
                   title: const Text('创作中心'),
                   subtitle: const Text('申请创作者、制作作品与查看审核结果'),
                   onTap: () => Navigator.pop(context, _AddAction.submissions)),
@@ -420,12 +421,12 @@ class _EmojiManagementScreenState extends State<EmojiManagementScreen> {
                   ? '已启用'
                   : '已停用',
       statusIcon: busy
-          ? Icons.hourglass_top
+          ? AppIcons.hourglass
           : damaged
-              ? Icons.error_outline
+              ? AppIcons.warn
               : pack.enabled
-                  ? Icons.check_circle_outline
-                  : Icons.pause_circle_outline,
+                  ? AppIcons.ok
+                  : AppIcons.pauseCircle,
       damaged: damaged,
       onTap: _busy ? null : () => unawaited(_openDetail(pack)),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -442,13 +443,13 @@ class _EmojiManagementScreenState extends State<EmojiManagementScreen> {
           IconButton(
               tooltip: '${pack.name}上移',
               onPressed: _busy || index == 0 ? null : () => _move(pack, -1),
-              icon: const Icon(Icons.arrow_upward, size: 20)),
+              icon: const Icon(AppIcons.arrowUp, size: 20)),
           IconButton(
               tooltip: '${pack.name}下移',
               onPressed: _busy || index == _packs!.length - 1
                   ? null
                   : () => _move(pack, 1),
-              icon: const Icon(Icons.arrow_downward, size: 20)),
+              icon: const Icon(AppIcons.arrowDown, size: 20)),
         ] else if (damaged && pack.isCatalogPack)
           TextButton(
               onPressed:
@@ -474,7 +475,7 @@ class _EmojiManagementScreenState extends State<EmojiManagementScreen> {
             enabled: !_busy,
             onOpened: () => _menuOpen = true,
             onCanceled: () => _menuOpen = false,
-            icon: const Icon(Icons.more_horiz),
+            icon: const Icon(AppIcons.more),
             onSelected: (action) {
               _menuOpen = false;
               if (!_current(epoch)) return;
@@ -634,11 +635,11 @@ class _EmojiManagementScreenState extends State<EmojiManagementScreen> {
           TextButton.icon(
               onPressed:
                   _store == null || _busy ? null : () => _openDownloads(),
-              icon: const Icon(Icons.storefront_outlined),
+              icon: const Icon(AppIcons.market),
               label: const Text('表情商城 · 免费')),
           TextButton.icon(
               onPressed: _store == null || _busy ? null : _openCreator,
-              icon: const Icon(Icons.draw_outlined),
+              icon: const Icon(AppIcons.edit),
               label: const Text('创作中心')),
         ]),
         CampusSegmentedControl<bool>(
@@ -700,15 +701,15 @@ class _EmojiManagementScreenState extends State<EmojiManagementScreen> {
                               cacheWidth, null, preview.image),
                           fit: BoxFit.contain,
                           errorBuilder: (_, __, ___) => Icon(
-                              Icons.broken_image_outlined,
+                              AppIcons.imageOff,
                               color: emojiMuted(context))),
                       if (_selecting)
                         Align(
                             alignment: Alignment.topRight,
                             child: Icon(
                                 selected
-                                    ? Icons.check_circle
-                                    : Icons.radio_button_unchecked,
+                                    ? AppIcons.okFill
+                                    : AppIcons.radioOff,
                                 size: 20,
                                 color: selected
                                     ? Theme.of(context).colorScheme.primary
@@ -777,7 +778,7 @@ class _EmojiManagementScreenState extends State<EmojiManagementScreen> {
                             : OutlinedButton.icon(
                                 onPressed: widget.onAddImage,
                                 icon: const Icon(
-                                    Icons.add_photo_alternate_outlined),
+                                    AppIcons.imageAdd),
                                 label: const Text('添加图片'))),
                 ])),
                 ]))),
@@ -812,7 +813,7 @@ class _EmojiManagementScreenState extends State<EmojiManagementScreen> {
                                 height: 18,
                                 child:
                                     CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Icons.delete_outline),
+                            : const Icon(AppIcons.trash),
                         label: Text(
                             '移除已选收藏${_selected.isEmpty ? '' : '（${_selected.length}）'}')),
                   if (!_selecting &&
@@ -820,7 +821,7 @@ class _EmojiManagementScreenState extends State<EmojiManagementScreen> {
                       items?.isNotEmpty == true)
                     OutlinedButton.icon(
                         onPressed: _busy ? null : widget.onAddImage,
-                        icon: const Icon(Icons.add_photo_alternate_outlined),
+                        icon: const Icon(AppIcons.imageAdd),
                         label: const Text('添加图片')),
                 ]))),
       ],
@@ -897,7 +898,7 @@ class _EmojiManagementScreenState extends State<EmojiManagementScreen> {
                               detail: '从相册、ZIP 文件或表情库添加喜欢的表情。',
                               action: OutlinedButton.icon(
                                   onPressed: _store == null ? null : _add,
-                                  icon: const Icon(Icons.add),
+                                  icon: const Icon(AppIcons.plus),
                                   label: const Text('添加表情包')))
                         else if (packs != null) ...[
                           if (visible.isEmpty)
@@ -921,11 +922,11 @@ class _EmojiManagementScreenState extends State<EmojiManagementScreen> {
                           detail:
                               '${appStickerGroups.first.items.length} 个表情 · 无需下载',
                           status: '内置表情始终可用',
-                          statusIcon: Icons.offline_bolt_outlined,
+                          statusIcon: AppIcons.bolt,
                           cover: EmojiCover(
                               image: AssetImage(appStickerGroups
                                   .first.items.first.thumbnailAsset)),
-                          trailing: Icon(Icons.chevron_right_rounded,
+                          trailing: Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
                           onTap: () => Navigator.of(context).push(
@@ -1028,7 +1029,7 @@ class _EmojiPackDetailScreenState extends State<EmojiPackDetailScreen> {
                                 vertical: AppSpacing.md),
                             child: OutlinedButton.icon(
                                 onPressed: onRepair,
-                                icon: const Icon(Icons.refresh),
+                                icon: const Icon(AppIcons.refresh),
                                 label: const Text('重新下载并修复'))),
                       const EmojiSectionHeader(title: '表情内容', detail: '点击查看大图'),
                       if (items.isEmpty)

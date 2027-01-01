@@ -14,6 +14,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/message_provider.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/app_dialog.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 换头像的底部菜单：相册、拍照，等级够时可选 GIF。「我」和编辑资料页共用。
 void showAvatarOptions(BuildContext context) {
@@ -124,19 +125,19 @@ void showAvatarOptions(BuildContext context) {
         mainAxisSize: MainAxisSize.min,
         children: [
           ListTile(
-            leading: const Icon(Icons.photo),
+            leading: const Icon(AppIcons.image),
             title: const Text('从相册选择'),
             onTap: () => pickAndUpload(ImageSource.gallery),
           ),
           ListTile(
-            leading: const Icon(Icons.camera_alt),
+            leading: const Icon(AppIcons.camera),
             title: const Text('拍照'),
             onTap: () => pickAndUpload(ImageSource.camera),
           ),
           if (minLevel > 0)
             ListTile(
               leading: Icon(
-                  canUploadGif ? Icons.gif_box_outlined : Icons.lock_outline),
+                  canUploadGif ? AppIcons.gif : AppIcons.lock),
               title: const Text('动态头像'),
               subtitle: Text(canUploadGif
                   ? 'GIF · 3 MiB · 最长边 512 像素 · 最多 60 帧'

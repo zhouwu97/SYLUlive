@@ -22,6 +22,7 @@ import '../widgets/lottery/lottery_widgets.dart';
 import '../widgets/state_placeholder.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class LotteryScreen extends StatefulWidget {
   const LotteryScreen({super.key});
@@ -533,7 +534,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
             IconButton(
               tooltip: '刷新',
               onPressed: _isLoading ? null : () => _loadPage(),
-              icon: const Icon(Icons.refresh_rounded),
+              icon: const Icon(AppIcons.refresh),
             ),
           ])],
         )),
@@ -557,7 +558,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
   }
 
   Widget _buildErrorState() => StatePlaceholder(
-        icon: Icons.cloud_off_rounded,
+        icon: AppIcons.offline,
         title: _errorMessage ?? '加载失败',
         actionLabel: '重新加载',
         onAction: _loadPage,
@@ -570,7 +571,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
           padding: const EdgeInsets.fromLTRB(16, 40, 16, 24),
           children: [
             const StatePlaceholder(
-              icon: Icons.card_giftcard_rounded,
+              icon: AppIcons.gift,
               title: '暂无抽奖活动',
             ),
             const SizedBox(height: 32),
@@ -617,7 +618,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
             Center(
               child: TextButton.icon(
                 onPressed: _isSubmitting ? null : _adminDraw,
-                icon: const Icon(Icons.flash_on_rounded),
+                icon: const Icon(AppIcons.bolt),
                 label: const Text('兜底手动补开'),
                 style: TextButton.styleFrom(
                   foregroundColor: warnFg,
@@ -830,7 +831,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
                     Positioned(
                         top: 3,
                         right: 4,
-                        child: Icon(Icons.check_rounded, size: 14, color: fg)),
+                        child: Icon(AppIcons.check, size: 14, color: fg)),
                 ])),
               ),
             ),
@@ -847,7 +848,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
           children: [
             const LotterySectionTitle('补签卡加权'),
             Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.confirmation_number_outlined,
+              Icon(AppIcons.coupon,
                   color: t.primary, size: 18),
               const SizedBox(width: 6),
               Text('可用 $balance 张',
@@ -910,10 +911,10 @@ class _LotteryScreenState extends State<LotteryScreen> {
     return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          row(Icons.school_outlined, '已完成教务连接并同步课表配置的账号即可参与，每个账号仅可参与一次'),
-          row(Icons.trending_up_rounded,
+          row(AppIcons.campus, '已完成教务连接并同步课表配置的账号即可参与，每个账号仅可参与一次'),
+          row(AppIcons.trend,
               '基础权重等于开奖时的等级。报名后可用补签卡额外加 1 至 5 份，每档依次消耗 1、2、4、8、16 张，仅限本期。'),
-          row(Icons.verified_user_outlined, '系统到点自动按权重公平摇号，并公示置顶公告与站内中奖通知'),
+          row(AppIcons.shield, '系统到点自动按权重公平摇号，并公示置顶公告与站内中奖通知'),
         ]);
   }
 
@@ -945,7 +946,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
                         TextStyle(color: Theme.of(context).colorScheme.error))),
             TextButton.icon(
               onPressed: _fetchHistory,
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(AppIcons.refresh),
               label: const Text('重试加载往期记录'),
             ),
           ] else if (_historyLoading && _history.isEmpty)

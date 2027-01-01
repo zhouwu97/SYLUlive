@@ -15,6 +15,7 @@ import '../widgets/campus/campus_theme.dart';
 import '../widgets/security_session_guard.dart';
 import '../widgets/settings/settings_page_scaffold.dart';
 import '../theme/app_theme_tokens.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 教程只使用当前 API 配置的 origin，不接受授权响应中的任意跳转地址。
 Uri? astrBotConnectionGuideUri(String apiBase, {Uri? pageUri}) {
@@ -571,7 +572,7 @@ class _ManagedBotConnectionsScreenState
               key: const ValueKey('bot-refresh-connections'),
               tooltip: '刷新连接状态',
               onPressed: _busy || _loading || _session == null ? null : _load,
-              icon: const Icon(Icons.refresh)),
+              icon: const Icon(AppIcons.refresh)),
         ]),
         const SizedBox(height: AppSpacing.sm),
         Text('当前账号：${context.watch<AuthProvider>().user?.nickname ?? '未登录'}'),
@@ -628,18 +629,18 @@ class _ManagedBotConnectionsScreenState
                         visualDensity: VisualDensity.standard,
                         minimumSize: const Size(44, 48),
                         textStyle: text.labelLarge),
-                    icon: const Icon(Icons.add_moderator_outlined),
+                    icon: const Icon(AppIcons.userAdd),
                     label: const Text('补充机器人授权')),
               ],
               TextButton.icon(
                   key: const ValueKey('bot-edit-scopes'),
                   onPressed: _busy ? null : () => _startEdit(binding),
-                  icon: const Icon(Icons.tune),
+                  icon: const Icon(AppIcons.filter),
                   label: const Text('修改权限')),
             ],
             TextButton.icon(
                 onPressed: _busy ? null : () => _revoke(binding),
-                icon: const Icon(Icons.link_off),
+                icon: const Icon(AppIcons.linkOff),
                 label: const Text('断开连接')),
           ],
         ],
@@ -653,7 +654,7 @@ class _ManagedBotConnectionsScreenState
                     _notice = null;
                   }),
           style: OutlinedButton.styleFrom(minimumSize: const Size(44, 48)),
-          icon: const Icon(Icons.add_link),
+          icon: const Icon(AppIcons.link),
           label: Text(active.isEmpty ? '开始连接 AstrBot' : '连接新的 AstrBot'),
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -709,7 +710,7 @@ class _ManagedBotConnectionsScreenState
                     ?.copyWith(color: Theme.of(context).colorScheme.error)),
           TextButton.icon(
               onPressed: _openingGuide ? null : _openGuide,
-              icon: const Icon(Icons.menu_book_outlined),
+              icon: const Icon(AppIcons.book),
               label: Text(_openingGuide ? '正在打开教程…' : '查看 AstrBot 接入教程')),
         ],
       ));

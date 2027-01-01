@@ -27,6 +27,7 @@ import '../utils/app_navigation.dart';
 import 'create_post_screen.dart';
 import '../theme/app_haptics.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 abstract final class AppLayout {
   static const double floatingNavHeight = 64;
@@ -496,7 +497,7 @@ class _MarketScreenState extends State<MarketScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.storefront_outlined,
+              Icon(AppIcons.market,
                   size: 80,
                   color: Theme.of(context)
                       .colorScheme
@@ -845,14 +846,14 @@ class _MarketScreenState extends State<MarketScreen> {
             children: [
               GlassCapsuleButton(
                 tooltip: '搜索',
-                icon: const Icon(Icons.search_rounded, size: 23),
+                icon: const Icon(AppIcons.search, size: 23),
                 onPressed: () => setState(() => _searchOpen = true),
               ),
               SizedBox.square(
                 dimension: 44,
                 child: AppActionPopupMenu(
                   tooltip: '排序',
-                  icon: const Icon(Icons.swap_vert_rounded, size: 23),
+                  icon: const Icon(AppIcons.sort, size: 23),
                   onSelected: (value) {
                     if (value == 'grid' || value == 'list') {
                       themeProvider.setMarketIsListView(value == 'list');
@@ -862,10 +863,10 @@ class _MarketScreenState extends State<MarketScreen> {
                   },
                   entries: [
                     for (final (value, label, icon) in const [
-                      ('time', '最新发布', Icons.schedule_rounded),
-                      ('price', '价格从低到高', Icons.north_rounded),
-                      ('price_desc', '价格从高到低', Icons.south_rounded),
-                      ('score', '综合排序', Icons.auto_awesome_rounded),
+                      ('time', '最新发布', AppIcons.clock),
+                      ('price', '价格从低到高', AppIcons.arrowUp),
+                      ('price_desc', '价格从高到低', AppIcons.arrowDown),
+                      ('score', '综合排序', AppIcons.spark),
                     ])
                       AppPopupAction(
                         value: value,
@@ -877,13 +878,13 @@ class _MarketScreenState extends State<MarketScreen> {
                     AppPopupAction(
                       value: 'grid',
                       label: '双列看图',
-                      icon: Icons.grid_view_rounded,
+                      icon: AppIcons.grid,
                       selected: !themeProvider.marketIsListView,
                     ),
                     AppPopupAction(
                       value: 'list',
                       label: '列表',
-                      icon: Icons.view_list_rounded,
+                      icon: AppIcons.list,
                       selected: themeProvider.marketIsListView,
                     ),
                   ],
@@ -892,7 +893,7 @@ class _MarketScreenState extends State<MarketScreen> {
               GlassCapsuleButton(
                 tooltip: '筛选',
                 icon: Icon(
-                  Icons.tune_rounded,
+                  AppIcons.filter,
                   size: 22,
                   color: _tradeTag == null ? null : tokens.primary,
                 ),
@@ -903,7 +904,7 @@ class _MarketScreenState extends State<MarketScreen> {
                 GlassCapsuleButton(
                   tooltip: '发布',
                   icon:
-                      Icon(Icons.add_rounded, size: 25, color: tokens.primary),
+                      Icon(AppIcons.plus, size: 25, color: tokens.primary),
                   onPressed: () =>
                       _openMarketPublish(_defaultPublishTypeForCurrentView),
                 ),
@@ -948,7 +949,7 @@ class _MarketScreenState extends State<MarketScreen> {
                   hintText: '搜索商品、用户或关键词',
                   hintStyle:
                       TextStyle(fontSize: 15, color: tokens.textSecondary),
-                  prefixIcon: Icon(Icons.search_rounded,
+                  prefixIcon: Icon(AppIcons.search,
                       size: 21, color: tokens.textSecondary),
                   prefixIconConstraints:
                       const BoxConstraints(minWidth: 42, minHeight: 44),
@@ -958,7 +959,7 @@ class _MarketScreenState extends State<MarketScreen> {
                       ? null
                       : IconButton(
                           tooltip: '清除',
-                          icon: const Icon(Icons.close_rounded, size: 18),
+                          icon: const Icon(AppIcons.close, size: 18),
                           color: tokens.textSecondary,
                           onPressed: () {
                             _searchController.clear();
@@ -1062,7 +1063,7 @@ class _MarketScreenState extends State<MarketScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              Icons.cloud_off_rounded,
+              AppIcons.offline,
               size: 40,
               color: AppThemeTokens.of(context).textSecondary,
             ),
@@ -1091,7 +1092,7 @@ class _MarketScreenState extends State<MarketScreen> {
                     type: _selectedServerType,
                     sort: _sortType,
                   ),
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(AppIcons.refresh),
               label: const Text('重试'),
             ),
           ],
@@ -1121,7 +1122,7 @@ class _MarketScreenState extends State<MarketScreen> {
       ),
       child: Row(
         children: [
-          Icon(Icons.info_outline,
+          Icon(AppIcons.info,
               size: 18, color: AppThemeTokens.of(context).warning),
           const SizedBox(width: 8),
           Expanded(
@@ -1178,7 +1179,7 @@ class _MarketScreenState extends State<MarketScreen> {
                 type: _selectedServerType,
                 sort: _sortType,
               ),
-          icon: const Icon(Icons.refresh, size: 18),
+          icon: const Icon(AppIcons.refresh, size: 18),
           label: const Text('加载更多失败，点击重试'),
         ),
       ),
@@ -1215,7 +1216,7 @@ class _MarketScreenState extends State<MarketScreen> {
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
-                  Icons.inventory_2_outlined,
+                  AppIcons.box,
                   size: 34,
                   color: accent.withValues(alpha: 0.8),
                 ),
@@ -1247,7 +1248,7 @@ class _MarketScreenState extends State<MarketScreen> {
                 height: 44,
                 child: ElevatedButton.icon(
                   onPressed: () => _openMarketPublish(defaultType),
-                  icon: const Icon(Icons.add, size: 18),
+                  icon: const Icon(AppIcons.plus, size: 18),
                   label: Text(
                     _publishLabel(defaultType),
                     style: const TextStyle(fontWeight: FontWeight.w700),

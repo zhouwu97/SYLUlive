@@ -9,6 +9,7 @@ import '../../services/exam_paper_service.dart';
 import '../../services/publish_session_scope.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/app_page_background.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class ExamPaperPreviewScreen extends StatefulWidget {
   final ExamPaper paper;
@@ -132,7 +133,7 @@ class _ExamPaperPreviewScreenState extends State<ExamPaperPreviewScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.picture_as_pdf_outlined, size: 52),
+                const Icon(AppIcons.file, size: 52),
                 const SizedBox(height: 16),
                 Text(message, textAlign: TextAlign.center),
                 if (!_sessionChanged) ...[

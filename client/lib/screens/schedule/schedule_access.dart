@@ -136,7 +136,7 @@ extension _ScheduleAccess on _CourseScheduleScreenState {
             child: Column(
               children: [
                 Icon(
-                  Icons.calendar_month_outlined,
+                  AppIcons.cal,
                   size: 42,
                   color: AppThemeTokens.of(context).primary,
                 ),
@@ -163,7 +163,7 @@ extension _ScheduleAccess on _CourseScheduleScreenState {
                 const SizedBox(height: 20),
                 FilledButton.icon(
                   onPressed: () => _pickSemesterStart(context),
-                  icon: const Icon(Icons.edit_calendar_outlined),
+                  icon: const Icon(AppIcons.edit),
                   label: const Text('设置开学第一周'),
                 ),
               ],

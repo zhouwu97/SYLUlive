@@ -31,7 +31,7 @@ extension _Following on _ShuitieScreenState {
                         style: TextStyle(
                             fontSize: 14,
                             color: AppThemeTokens.of(context).textSecondary)),
-                    Icon(Icons.chevron_right_rounded,
+                    Icon(AppIcons.right,
                     size: 18,
                     color: AppThemeTokens.of(context).chevron),
                   ],
@@ -132,7 +132,7 @@ extension _Following on _ShuitieScreenState {
                         style: TextStyle(
                             fontSize: 14,
                             color: AppThemeTokens.of(context).textSecondary)),
-                    Icon(Icons.chevron_right_rounded,
+                    Icon(AppIcons.right,
                     size: 18,
                     color: AppThemeTokens.of(context).chevron),
                   ],
@@ -228,7 +228,7 @@ extension _Following on _ShuitieScreenState {
       child: Row(
         children: [
           IconButton(
-            icon: Icon(Icons.arrow_back_ios_new_rounded,
+            icon: Icon(AppIcons.back,
                 color: AppThemeTokens.of(context).textPrimary),
             onPressed: () => _redraw(() => _followingExpanded = false),
           ),
@@ -260,7 +260,7 @@ extension _Following on _ShuitieScreenState {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              Icons.login_rounded,
+              AppIcons.login,
               size: 64,
               color: AppThemeTokens.of(context).textTertiary,
             ),
@@ -284,7 +284,7 @@ extension _Following on _ShuitieScreenState {
             const SizedBox(height: 16),
             OutlinedButton.icon(
               onPressed: () => Navigator.pushNamed(context, '/login'),
-              icon: const Icon(Icons.login, size: 18),
+              icon: const Icon(AppIcons.login, size: 18),
               label: const Text('去登录'),
               style: OutlinedButton.styleFrom(
               ),
@@ -312,7 +312,7 @@ extension _Following on _ShuitieScreenState {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              Icons.people_outline_rounded,
+              AppIcons.me,
               size: 64,
               color: AppThemeTokens.of(context).textTertiary,
             ),
@@ -338,7 +338,7 @@ extension _Following on _ShuitieScreenState {
               onPressed: () {
                 _openHomeServicePanel();
               },
-              icon: const Icon(Icons.explore_outlined, size: 18),
+              icon: const Icon(AppIcons.compass, size: 18),
               label: const Text('探索版块'),
               style: OutlinedButton.styleFrom(
               ),

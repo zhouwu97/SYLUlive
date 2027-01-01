@@ -24,6 +24,7 @@ import 'package:shenliyuan/widgets/app_action_popup_menu.dart';
 import '../helpers/golden_test_app.dart';
 import '../helpers/golden_viewport.dart';
 import '../helpers/load_test_fonts.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 void main() {
   setUpAll(() async {
@@ -247,7 +248,7 @@ void main() {
           : find.widgetWithText(FilledButton, mode == '手动添加' ? '添加' : '导入');
       Future<void> submit() async {
         if (mode == '导入存档') {
-          await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+          await tester.tap(find.byIcon(AppIcons.more));
           await tester.pumpAndSettle();
         }
         await tester.ensureVisible(action);

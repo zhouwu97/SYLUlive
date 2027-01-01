@@ -4,6 +4,7 @@ import '../../../theme/app_colors.dart';
 import '../../../theme/app_palette.dart';
 import '../../../theme/app_text_styles.dart';
 import '../../../theme/app_theme_tokens.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class PublishSectionSelector extends StatelessWidget {
   const PublishSectionSelector({
@@ -56,12 +57,12 @@ class PublishSectionSelector extends StatelessWidget {
                           ?.copyWith(fontSize: 13, fontWeight: FontWeight.w600),
                     ),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      const Icon(Icons.place_outlined, size: 16),
+                      const Icon(AppIcons.map, size: 16),
                       const SizedBox(width: 4),
                       Flexible(
                           child: Text(title,
                               maxLines: 1, overflow: TextOverflow.ellipsis)),
-                      const Icon(Icons.arrow_drop_down_rounded, size: 18),
+                      const Icon(AppIcons.down, size: 18),
                     ]),
                   ),
                 ),
@@ -99,7 +100,7 @@ class _SensitiveNotice extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            Icons.info_outline_rounded,
+            AppIcons.info,
             size: 16,
             color: AppThemeTokens.of(context).warning,
           ),

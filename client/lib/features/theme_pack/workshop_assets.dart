@@ -116,17 +116,17 @@ extension _AssetEditor on _ThemeWorkshopScreenState {
           key: ValueKey('service-icon-${entry.key}'),
           title: entry.value,
           leading: icons?[entry.key] == null
-              ? _rowIcon(Icons.image_outlined)
+              ? _rowIcon(AppIcons.image)
               : Image.file(File(icons![entry.key] as String),
                   width: 30,
                   height: 30,
                   errorBuilder: (_, __, ___) =>
-                      _rowIcon(Icons.broken_image_outlined)),
+                      _rowIcon(AppIcons.imageOff)),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
             if (icons?[entry.key] != null)
               IconButton(
                 tooltip: '恢复${entry.value}图标',
-                icon: const Icon(Icons.close_rounded),
+                icon: const Icon(AppIcons.close),
                 onPressed: () => _editor._mutate(() {
                   final next = {...icons!}..remove(entry.key);
                   v.decorations['serviceIcons'] = next.isEmpty ? null : next;
@@ -195,7 +195,7 @@ extension _AssetEditor on _ThemeWorkshopScreenState {
       _settingRow(
         title: current == null ? '添加角饰' : '更换角饰',
         subtitle: '使用透明素材，避开按钮和文字',
-        leading: _rowIcon(Icons.add_photo_alternate_outlined),
+        leading: _rowIcon(AppIcons.imageAdd),
         trailing: _rowValue('选择'),
         onTap: () async {
           final path = await _pickDecorationAsset(ThemeAssetKind.sticker);
@@ -248,7 +248,7 @@ extension _AssetEditor on _ThemeWorkshopScreenState {
           ('dy', '纵向偏移', -96.0, 96.0),
         ])
           _sliderRow(
-            icon: Icons.open_with_rounded,
+            icon: AppIcons.move,
             title: label,
             value: '${(current[key] as num? ?? 0).round()} dp',
             slider: Slider(
@@ -258,7 +258,7 @@ extension _AssetEditor on _ThemeWorkshopScreenState {
                 onChanged: (n) => update({key: n.roundToDouble()})),
           ),
         _settingRow(
-          leading: _rowIcon(Icons.remove_circle_outline_rounded),
+          leading: _rowIcon(AppIcons.minusCircle),
           title: '移除此处角饰',
           onTap: () => _editor._mutate(() {
             final next = {...ornaments!}..remove(slot);
@@ -318,16 +318,16 @@ extension _AssetEditor on _ThemeWorkshopScreenState {
             _editor._mutate(() => _editor._state.iconTint = tint),
       ),
       _settingRow(
-        leading: _rowIcon(Icons.apps_rounded),
+        leading: _rowIcon(AppIcons.grid),
         title: '导航图标',
         subtitle: '选图后自动居中裁成 192×192 正方形',
       ),
       for (final (slot, name, icon) in const [
-        ('home', '首页', Icons.home_outlined),
-        ('market', '集市', Icons.storefront_outlined),
-        ('schedule', '课表', Icons.calendar_month_outlined),
-        ('campus', '校园', Icons.school_outlined),
-        ('me', '我', Icons.person_outline_rounded),
+        ('home', '首页', AppIcons.home),
+        ('market', '集市', AppIcons.market),
+        ('schedule', '课表', AppIcons.cal),
+        ('campus', '校园', AppIcons.campus),
+        ('me', '我', AppIcons.me),
       ])
         _settingRow(
           leading: _rowIcon(icon),
@@ -350,7 +350,7 @@ extension _AssetEditor on _ThemeWorkshopScreenState {
               if (_editor._state.navIcons[slot] != null)
                 IconButton(
                   tooltip: '恢复默认图标',
-                  icon: const Icon(Icons.close_rounded, size: 18),
+                  icon: const Icon(AppIcons.close, size: 18),
                   onPressed: () => _editor
                       ._mutate(() => _editor._state.navIcons[slot] = null),
                 ),
@@ -421,7 +421,7 @@ extension _AssetEditor on _ThemeWorkshopScreenState {
         .$2;
     return [
       _settingRow(
-        leading: _rowIcon(Icons.font_download_outlined),
+        leading: _rowIcon(AppIcons.text),
         title: '常规体',
         subtitle: fontMap?['regular'] == null
             ? '选择 .ttf / .otf 字体文件'
@@ -431,7 +431,7 @@ extension _AssetEditor on _ThemeWorkshopScreenState {
       ),
       if (fontMap?['title'] != null)
         _settingRow(
-          leading: _rowIcon(Icons.title_rounded),
+          leading: _rowIcon(AppIcons.text),
           title: '标题字体',
           subtitle: fontMap!['title']['name'] as String,
           trailing: _rowValue('移除'),
@@ -443,14 +443,14 @@ extension _AssetEditor on _ThemeWorkshopScreenState {
         ),
       if (fontMap != null && fontMap['regular'] != null) ...[
         _settingRow(
-          leading: _rowIcon(Icons.format_bold_rounded),
+          leading: _rowIcon(AppIcons.bold),
           title: '粗体',
           subtitle: fontMap['bold'] == null ? '可选，未设置时由常规体加粗' : '已设置',
           trailing: _rowValue(fontMap['bold'] == null ? '添加' : '更换'),
           onTap: () => _pickFontFile(bold: true),
         ),
         _settingRow(
-          leading: _rowIcon(Icons.verified_outlined),
+          leading: _rowIcon(AppIcons.seal),
           title: '字体许可',
           trailing: _rowValue(licenseLabel),
           onTap: () async {
@@ -468,7 +468,7 @@ extension _AssetEditor on _ThemeWorkshopScreenState {
           },
         ),
         _settingRow(
-          leading: _rowIcon(Icons.delete_outline_rounded),
+          leading: _rowIcon(AppIcons.trash),
           title: '移除自定义字体',
           subtitle: '恢复系统默认字体',
           onTap: () => _editor._mutate(() => _editor._state.font =
@@ -566,7 +566,7 @@ extension _AssetEditor on _ThemeWorkshopScreenState {
 
     return [
       _settingRow(
-        leading: _rowIcon(Icons.info_outline_rounded),
+        leading: _rowIcon(AppIcons.info),
         title: '随主题包分享的图标',
         subtitle: '本机桌面图标可在「主题包」分类中单独设置',
       ),
@@ -580,7 +580,7 @@ extension _AssetEditor on _ThemeWorkshopScreenState {
             _editor._mutate(() => _editor._state.builtinLauncherIcon = id),
       ),
       _settingRow(
-        leading: _rowIcon(Icons.add_photo_alternate_outlined),
+        leading: _rowIcon(AppIcons.imageAdd),
         title: '自定义图标',
         subtitle: '432–1024px 正方形不透明 PNG/WebP',
         trailing: _rowValue(custom == null ? '选择' : '更换'),
@@ -612,7 +612,7 @@ extension _AssetEditor on _ThemeWorkshopScreenState {
           ),
         ),
         _settingRow(
-          leading: _rowIcon(Icons.delete_outline_rounded),
+          leading: _rowIcon(AppIcons.trash),
           title: '移除自定义图标',
           onTap: () => _editor
               ._mutate(() => _editor._state.customLauncherIconPath = null),

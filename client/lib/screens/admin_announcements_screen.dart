@@ -18,6 +18,7 @@ import '../widgets/app_dialog.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
 import '../widgets/settings/settings_switch.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class AdminAnnouncementsScreen extends StatefulWidget {
   const AdminAnnouncementsScreen({super.key});
@@ -180,7 +181,7 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
                           IconButton(
                             tooltip: '关闭编辑器',
                             onPressed: () => Navigator.pop(ctx, false),
-                            icon: const Icon(Icons.close_rounded),
+                            icon: const Icon(AppIcons.close),
                           ),
                         ],
                       ),
@@ -320,7 +321,7 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
                                     : '立即发布'),
                                 trailing: publishAt != null
                                     ? IconButton(
-                                        icon: const Icon(Icons.clear),
+                                        icon: const Icon(AppIcons.close),
                                         onPressed: () => setDialogState(
                                             () => publishAt = null),
                                       )
@@ -350,7 +351,7 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
                                     : '永不过期'),
                                 trailing: expiresAt != null
                                     ? IconButton(
-                                        icon: const Icon(Icons.clear),
+                                        icon: const Icon(AppIcons.close),
                                         onPressed: () => setDialogState(
                                             () => expiresAt = null),
                                       )
@@ -600,7 +601,7 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
                         ),
                         fallbackBackground:
                             Theme.of(context).colorScheme.primary),
-                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    icon: const Icon(AppIcons.refresh, size: 18),
                     label: const Text('重新加载'),
                   ),
                 ],
@@ -633,7 +634,7 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
               ),
               child: FilledButton.icon(
                 onPressed: () => _showAnnouncementEditor(context),
-                icon: const Icon(Icons.add_rounded, size: 18),
+                icon: const Icon(AppIcons.plus, size: 18),
                 label: const Text('发布公告'),
                 style: appGlassButtonStyle(
                     context,
@@ -659,7 +660,7 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
                   if (snap.hasError) {
                     return _buildAnnouncementState(
                       isDark: isDark,
-                      icon: Icons.cloud_off_rounded,
+                      icon: AppIcons.offline,
                       title: '公告加载失败',
                       message: '网络或服务暂时不可用，可以重新加载。',
                       onPressed: _refresh,
@@ -669,7 +670,7 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
                   if (list.isEmpty) {
                     return _buildAnnouncementState(
                       isDark: isDark,
-                      icon: Icons.campaign_outlined,
+                      icon: AppIcons.horn,
                       title: '暂无公告',
                       message: '发布一条公告后，它会显示在这里统一管理。',
                     );
@@ -746,7 +747,7 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
                                                 const SizedBox(
                                                     width: AppSpacing.xs),
                                                 const Icon(
-                                                  Icons.push_pin_rounded,
+                                                  AppIcons.pinFill,
                                                   size: 15,
                                                   color: AppColors.brandPrimary,
                                                 ),
@@ -790,7 +791,7 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
                                     AppPopupMenuButton<String>(
                                       tooltip: '更多操作',
                                       padding: EdgeInsets.zero,
-                                      icon: const Icon(Icons.more_vert_rounded),
+                                      icon: const Icon(AppIcons.more),
                                       itemBuilder: (_) => [
                                         const PopupMenuItem(
                                           value: 'edit',

@@ -38,6 +38,7 @@ import 'theme_manifest.dart';
 import 'theme_pack_store.dart';
 import 'theme_store_repository.dart';
 import 'theme_workshop_samples.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 abstract final class ThemeShareLink {
   static final RegExp _uuidExpr = RegExp(
@@ -576,7 +577,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                     'official' => '官方',
                     _ => '全部'
                   }),
-              const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
+              const Icon(AppIcons.down, size: 18),
             ])),
       ]);
     }
@@ -589,7 +590,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
       },
       trailing: TextButton.icon(
         onPressed: _openOther,
-        icon: const Icon(Icons.inventory_2_outlined, size: 17),
+        icon: const Icon(AppIcons.box, size: 17),
         label: const Text('主题仓库'),
         style: TextButton.styleFrom(
             padding: const EdgeInsets.symmetric(horizontal: 5)),
@@ -653,7 +654,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                           color: t.primaryContainer,
                           borderRadius: BorderRadius.circular(14)),
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(Icons.motion_photos_on_outlined,
+                        Icon(AppIcons.playCircle,
                             size: 15, color: t.onPrimaryContainer),
                         const SizedBox(width: 4),
                         Text('动效',
@@ -702,10 +703,10 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
               const SizedBox(width: 3),
               Icon(
                   owned || ownWork
-                      ? Icons.check_rounded
+                      ? AppIcons.check
                       : known
-                          ? Icons.confirmation_number_outlined
-                          : Icons.chevron_right_rounded,
+                          ? AppIcons.coupon
+                          : AppIcons.right,
                   size: 17,
                   color: t.primary),
               const SizedBox(width: 4),
@@ -851,8 +852,8 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                   }
                 },
                 icon: Icon(_searchVisible
-                    ? Icons.close_rounded
-                    : Icons.search_rounded))
+                    ? AppIcons.close
+                    : AppIcons.search))
           else if (_balance != null)
             Padding(
                 padding: const EdgeInsets.only(right: 14),
@@ -863,7 +864,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                         color: t.primaryContainer,
                         borderRadius: BorderRadius.circular(22)),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(Icons.confirmation_number_outlined,
+                      Icon(AppIcons.coupon,
                           size: 17, color: t.onPrimaryContainer),
                       const SizedBox(width: 5),
                       Text(large > 1.3 ? '$_balance 张' : '$_balance 张补签卡',
@@ -923,7 +924,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                                               children: [
                                                 Text(_selectedTag!),
                                                 const SizedBox(width: 4),
-                                                Icon(Icons.close_rounded,
+                                                Icon(AppIcons.close,
                                                     size: 15, color: t.card),
                                               ]),
                                           onSelected: (_) {
@@ -935,14 +936,14 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                     if (widget.library && _librarySession == null)
                       _state(const StatePlaceholder(
                         compact: true,
-                        icon: Icons.person_outline_rounded,
+                        icon: AppIcons.me,
                         title: '登录后查看账号中的主题',
                         subtitle: '离线主题可以在「本机主题」中使用',
                       ))
                     else if (!_loading && _error != null)
                       _state(StatePlaceholder(
                         compact: true,
-                        icon: Icons.cloud_off_rounded,
+                        icon: AppIcons.offline,
                         title: _error!,
                         actionLabel: '重试',
                         onAction: _refreshAll,
@@ -954,7 +955,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                           ? const StatePlaceholder(
                               key: ValueKey('theme-library-empty'),
                               compact: true,
-                              icon: Icons.palette_outlined,
+                              icon: AppIcons.palette,
                               title: '还没有已购主题',
                               subtitle: '可以去主题商城选一款',
                             )
@@ -962,7 +963,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                               actionLabel: '清除筛选',
                               onAction: _clearFilters,
                               compact: true,
-                              icon: Icons.search_off_rounded,
+                              icon: AppIcons.search,
                               title: '暂无符合条件的主题',
                             )),
                     if (widget.library && libraryItems.isNotEmpty)
@@ -1052,7 +1053,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                                   const EdgeInsets.fromLTRB(16, 18, 16, 24),
                               child: FilledButton.tonalIcon(
                                   onPressed: _openOther,
-                                  icon: const Icon(Icons.storefront_outlined,
+                                  icon: const Icon(AppIcons.market,
                                       size: 19),
                                   style: FilledButton.styleFrom(
                                       minimumSize: const Size.fromHeight(48),
@@ -1142,7 +1143,7 @@ class _PreviewSkeleton extends StatelessWidget {
             right: 0,
             bottom: 16,
             child: Icon(
-              Icons.palette_outlined,
+              AppIcons.palette,
               size: 18,
               color: tokens.textTertiary,
             ),
@@ -1179,7 +1180,7 @@ class _ThemeCover extends StatelessWidget {
             errorBuilder: (context, _, __) => ColoredBox(
                 color: AppThemeTokens.of(context).surfaceMuted,
                 child: const Center(
-                    child: Icon(Icons.broken_image_outlined,
+                    child: Icon(AppIcons.imageOff,
                         semanticLabel: '封面加载失败，打开详情重试'))),
           );
     final local = installed;
@@ -1448,7 +1449,7 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
                           fontWeight: FontWeight.w700, fontSize: 21))),
               IconButton(
                   onPressed: () => Navigator.pop(ctx),
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(AppIcons.close),
                   tooltip: '关闭'),
             ]),
             const SizedBox(height: 10),
@@ -1475,7 +1476,7 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 13, color: t.textSecondary)),
                   ])),
-              Icon(Icons.confirmation_number_outlined,
+              Icon(AppIcons.coupon,
                   size: 20, color: t.primary),
               const SizedBox(width: 6),
               Text('${access.price} 张',
@@ -1680,7 +1681,7 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
                   urls[idx],
                   fit: BoxFit.contain,
                   errorBuilder: (_, __, ___) => const Icon(
-                    Icons.broken_image_outlined,
+                    AppIcons.imageOff,
                     color: Colors.white54,
                     size: 48,
                   ),
@@ -1707,7 +1708,7 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
           if (item != null)
             AppPopupMenuButton<String>(
               key: const ValueKey('theme-detail-more-menu'),
-              icon: const Icon(Icons.more_horiz_rounded),
+              icon: const Icon(AppIcons.more),
               onSelected: (action) {
                 if (action == 'share') {
                   unawaited(_shareLink(item));
@@ -1733,13 +1734,13 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
               ? const AppSolidSurfaceScope(
                   child: StatePlaceholder(
                   key: ValueKey('theme-detail-not-found'),
-                  icon: Icons.remove_circle_outline_rounded,
+                  icon: AppIcons.minusCircle,
                   title: '主题不存在或已下架',
                 ))
               : _error != null && item == null
                   ? AppSolidSurfaceScope(
                       child: StatePlaceholder(
-                      icon: Icons.cloud_off_rounded,
+                      icon: AppIcons.offline,
                       title: _error!,
                       actionLabel: '重试',
                       onAction: _loadDetail,
@@ -1883,8 +1884,8 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
                             Icon(
                                 owned
-                                    ? Icons.check_rounded
-                                    : Icons.confirmation_number_outlined,
+                                    ? AppIcons.check
+                                    : AppIcons.coupon,
                                 color: accent,
                                 size: 17),
                             const SizedBox(width: 6),
@@ -1920,7 +1921,7 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                         fontSize: 14, color: t.textSecondary))),
-                            Icon(Icons.chevron_right_rounded,
+                            Icon(AppIcons.right,
                                 size: 17, color: t.textSecondary),
                             if (item.isOfficial)
                               Text('官方主题',
@@ -2051,7 +2052,7 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
     if (!widget.library && !access!.owned && access.balance < access.price) {
       return Column(mainAxisSize: MainAxisSize.min, children: [
         Row(children: [
-          Icon(Icons.confirmation_number_outlined, color: t.primary, size: 21),
+          Icon(AppIcons.coupon, color: t.primary, size: 21),
           const SizedBox(width: 8),
           Expanded(
               child: Text('还差 ${access.price - access.balance} 张补签卡',
@@ -2072,7 +2073,7 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
               onPressed: reload,
               child: const Column(
                   mainAxisSize: MainAxisSize.min,
-                  children: [Icon(Icons.refresh_rounded), Text('刷新')])),
+                  children: [Icon(AppIcons.refresh), Text('刷新')])),
         ]),
       ]);
     }
@@ -2100,7 +2101,7 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
 
     if (!widget.library) {
       return FilledButton.icon(
-        icon: const Icon(Icons.inventory_2_outlined),
+        icon: const Icon(AppIcons.box),
         label: const Text('已拥有，前往主题仓库'),
         onPressed: () => Navigator.of(context).pushReplacement(
           MaterialPageRoute<void>(

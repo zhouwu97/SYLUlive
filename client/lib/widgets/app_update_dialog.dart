@@ -11,6 +11,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_theme_tokens.dart';
 import 'app_dialog.dart';
 import 'app_release_dialog.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 Future<void> showAppUpdateDialog(
     BuildContext context, AppUpdateCoordinator coordinator, AppUpdateInfo info,
@@ -179,14 +180,14 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
       ),
       icon: Icon(
           external
-              ? Icons.open_in_new_rounded
+              ? AppIcons.external
               : ready
-                  ? Icons.check_rounded
+                  ? AppIcons.check
                   : active
-                      ? Icons.check_rounded
+                      ? AppIcons.check
                       : failed
-                          ? Icons.refresh_rounded
-                          : Icons.download_outlined,
+                          ? AppIcons.refresh
+                          : AppIcons.download,
           size: 18),
       label: Text(_busy ? '正在打开…' : label,
           textAlign: TextAlign.center,
@@ -227,7 +228,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
           : widget.required
               ? '保持软件正常使用'
               : '发现更好的使用体验',
-      icon: ready ? Icons.check_rounded : Icons.download_outlined,
+      icon: ready ? AppIcons.check : AppIcons.download,
       title: title,
       onClose: widget.required ? null : _close,
       notice: _notice(colors, status, external),
@@ -271,7 +272,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
           TextButton.icon(
               onPressed: _busy ? null : () => _act(github: true),
               iconAlignment: IconAlignment.end,
-              icon: const Icon(Icons.north_east_rounded, size: 14),
+              icon: const Icon(AppIcons.external, size: 14),
               label: const Text('GitHub 下载', style: TextStyle(fontSize: 12))),
         ] else ...[
           const SizedBox(height: 16),
@@ -339,7 +340,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Icon(ready ? Icons.check_rounded : Icons.info_outline_rounded,
+              Icon(ready ? AppIcons.check : AppIcons.info,
                   size: 18, color: accent),
               const SizedBox(width: 8),
               Expanded(

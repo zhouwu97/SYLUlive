@@ -3,6 +3,7 @@ import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:flutter/material.dart';
 import '../../utils/edu_semester_utils.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// A tappable card that shows the current semester and last-update timestamp.
 /// On tap, opens a bottom sheet to pick a different semester.
@@ -88,7 +89,7 @@ class SemesterSelector extends StatelessWidget {
                           Padding(
                             padding: const EdgeInsets.only(left: 8),
                             child: Icon(
-                              Icons.check,
+                              AppIcons.check,
                               color: Theme.of(context).colorScheme.primary,
                             ),
                           ),
@@ -144,7 +145,7 @@ class SemesterSelector extends StatelessWidget {
                         ),
                         const SizedBox(width: 4),
                         Icon(
-                          Icons.keyboard_arrow_down,
+                          AppIcons.down,
                           size: 20,
                           color: AppThemeTokens.of(context).textSecondary,
                         ),

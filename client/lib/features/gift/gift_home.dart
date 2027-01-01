@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 import 'package:provider/provider.dart';
 
 import '../../platform/contracts/preferences_store.dart';
@@ -330,7 +331,7 @@ class _GiftPill extends StatelessWidget {
                 Image.memory(closed,
                     height: 47, cacheHeight: 141, excludeFromSemantics: true)
               else
-                const Icon(Icons.refresh, size: 22),
+                const Icon(AppIcons.refresh, size: 22),
               const SizedBox(width: 6),
               Flexible(
                   child: Text(title,

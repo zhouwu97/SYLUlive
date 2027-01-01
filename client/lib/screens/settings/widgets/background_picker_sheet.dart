@@ -20,6 +20,7 @@ import '../../../providers/theme_provider.dart';
 import '../../../services/wallpaper_prefetch_service.dart';
 import '../../../widgets/campus/campus_theme.dart';
 import '../../../widgets/settings/campus_segmented_control.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 精美极简风格壁纸选择底部面板
 class BackgroundPickerSheet extends StatefulWidget {
@@ -391,7 +392,7 @@ class _BackgroundPickerSheetState extends State<BackgroundPickerSheet> {
               ),
               const Spacer(),
               IconButton(
-                icon: const Icon(Icons.close_rounded),
+                icon: const Icon(AppIcons.close),
                 onPressed: () => Navigator.pop(context),
               ),
             ],
@@ -479,7 +480,7 @@ class _BackgroundPickerSheetState extends State<BackgroundPickerSheet> {
                                         : Colors.grey[
                                             200], // theme: fixed 图片错误占位色；契约第 3 节保留图片占位颜色
                                     child:
-                                        const Icon(Icons.image_not_supported),
+                                        const Icon(AppIcons.imageOff),
                                   ),
                                 ),
                                 if (_pending == assetName)
@@ -497,7 +498,7 @@ class _BackgroundPickerSheetState extends State<BackgroundPickerSheet> {
                                         shape: BoxShape.circle,
                                       ),
                                       child: Icon(
-                                        Icons.check_rounded,
+                                        AppIcons.check,
                                         size: 14,
                                         color: AppThemeTokens.of(context)
                                             .onPrimaryFill,
@@ -531,7 +532,7 @@ class _BackgroundPickerSheetState extends State<BackgroundPickerSheet> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(
-                              Icons.add_photo_alternate_rounded,
+                              AppIcons.imageAdd,
                               size: 20,
                               color: AppThemeTokens.of(context).primary,
                             ),
@@ -571,7 +572,7 @@ class _BackgroundPickerSheetState extends State<BackgroundPickerSheet> {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 const Icon(
-                                  Icons.delete_outline_rounded,
+                                  AppIcons.trash,
                                   size: 18,
                                   color: CampusTheme
                                       .red, // theme: fixed 裁剪失败、删除背景危险操作语义色
@@ -614,7 +615,7 @@ class _BackgroundPickerSheetState extends State<BackgroundPickerSheet> {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Icon(
-                                  Icons.cleaning_services_rounded,
+                                  AppIcons.broom,
                                   size: 18,
                                   color: CampusTheme
                                       .red, // theme: fixed 裁剪失败、删除背景危险操作语义色

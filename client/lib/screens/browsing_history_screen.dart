@@ -17,6 +17,7 @@ import 'campus_article_detail_screen.dart';
 import 'post_detail_screen.dart';
 import 'package:shenliyuan/widgets/motion/collapse_removal.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 浏览记录页面（BrowsingHistoryScreen）
 class BrowsingHistoryScreen extends StatefulWidget {
@@ -225,7 +226,7 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen>
         actions: [GlassCapsuleActions(children: [
           if (_allItems.isNotEmpty)
             IconButton(
-              icon: Icon(Icons.delete_sweep_outlined,
+              icon: Icon(AppIcons.trash,
                   color: tokens.textSecondary),
               tooltip: '清空记录',
               onPressed: _confirmClearAll,
@@ -249,7 +250,7 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen>
 
     if (items.isEmpty) {
       return const StatePlaceholder(
-        icon: Icons.history_rounded,
+        icon: AppIcons.history,
         title: '还没看过什么',
         subtitle: '看过的帖子和资讯会留在这里。',
       );
@@ -294,7 +295,7 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen>
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 20),
         color: tokens.error,
-        child: const Icon(Icons.delete_outline, color: Colors.white),
+        child: const Icon(AppIcons.trash, color: Colors.white),
       ),
       onDismissed: (_) => _deleteItem(item),
       child: InkWell(
@@ -338,7 +339,7 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen>
                 ),
               ),
               IconButton(
-                icon: Icon(Icons.close_rounded,
+                icon: Icon(AppIcons.close,
                     size: 18, color: tokens.textDisabled),
                 tooltip: '删除此条记录',
                 onPressed: () => _collapseAndDelete(item),

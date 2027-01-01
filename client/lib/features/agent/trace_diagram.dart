@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../theme/app_theme_tokens.dart';
 import 'agent_surface.dart' show agentSymbolFonts;
 import 'trace_lesson.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 只展示调用方提供的当前帧。布局不预读后续步骤的值或高亮位置。
 class TraceDiagram extends StatelessWidget {
@@ -50,7 +51,7 @@ class TraceDiagram extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 5,
           children: [
-            Icon(Icons.swap_horiz_rounded, size: 17, color: t.textSecondary),
+            Icon(AppIcons.swap, size: 17, color: t.textSecondary),
             Text('左右滑动查看更多',
                 style: TextStyle(fontSize: 13, color: t.textSecondary)),
           ]),

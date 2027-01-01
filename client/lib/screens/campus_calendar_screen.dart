@@ -22,6 +22,7 @@ import '../services/unified_timeline_service.dart';
 import '../widgets/campus/campus_theme.dart';
 import '../widgets/app_card.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CampusCalendarScreen extends StatefulWidget {
   const CampusCalendarScreen({super.key});
@@ -247,7 +248,7 @@ class _CampusCalendarScreenState extends State<CampusCalendarScreen> {
             ),
             IconButton(
               tooltip: '更多操作',
-              icon: const Icon(Icons.more_horiz_rounded),
+              icon: const Icon(AppIcons.more),
               onPressed: () => _showMoreActions(calendar),
             ),
           ]),
@@ -525,7 +526,7 @@ class _CampusCalendarScreenState extends State<CampusCalendarScreen> {
                   subtitle: Text(
                     '${DateFormat('yyyy 年 M 月 d 日').format(semester.startDate)} - ${DateFormat('yyyy 年 M 月 d 日').format(semester.endDate)}',
                   ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
+                  trailing: const Icon(AppIcons.right),
                   onTap: () {
                     Navigator.of(sheetContext).pop();
                     _selectDate(semester.startDate);
@@ -588,7 +589,7 @@ class _CalendarActionSheet extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               _CalendarActionTile(
-                icon: Icons.event_note_rounded,
+                icon: AppIcons.cal,
                 title: '本学期重要日程',
                 color: _CalendarPalette.primary,
                 isDark: isDark,
@@ -599,7 +600,7 @@ class _CalendarActionSheet extends StatelessWidget {
                 indent: 58,
               ),
               _CalendarActionTile(
-                icon: Icons.image_search_rounded,
+                icon: AppIcons.search,
                 title: '查看官方原图',
                 color: _CalendarPalette.warm,
                 isDark: isDark,
@@ -712,7 +713,7 @@ class _CalendarActionTile extends StatelessWidget {
                     ),
                   ),
                   Icon(
-                    Icons.chevron_right_rounded,
+                    AppIcons.right,
                     color: isDark ? Colors.white38 : _CalendarPalette.muted,
                   ),
                 ],
@@ -795,7 +796,7 @@ class _CalendarOverviewCard extends StatelessWidget {
             child: Row(
               children: [
                 Icon(
-                  Icons.calendar_today_rounded,
+                  AppIcons.cal,
                   size: 16,
                   color: isDark
                       ? _CalendarPalette.darkPrimary
@@ -870,7 +871,7 @@ class _SemesterButton extends StatelessWidget {
                 ),
                 const SizedBox(width: 2),
                 Icon(
-                  Icons.expand_more_rounded,
+                  AppIcons.down,
                   size: 17,
                   color: isDark
                       ? _CalendarPalette.darkPrimary
@@ -970,7 +971,7 @@ class _MonthNavigator extends StatelessWidget {
       children: [
         _MonthChangeButton(
           tooltip: '上个月',
-          icon: Icons.chevron_left_rounded,
+          icon: AppIcons.back,
           isDark: isDark,
           onPressed: onPrevious,
         ),
@@ -988,7 +989,7 @@ class _MonthNavigator extends StatelessWidget {
         ),
         _MonthChangeButton(
           tooltip: '下个月',
-          icon: Icons.chevron_right_rounded,
+          icon: AppIcons.right,
           isDark: isDark,
           onPressed: onNext,
         ),
@@ -1348,8 +1349,8 @@ class _DayDetailCard extends StatelessWidget {
                   ? _timelineTypeLabel(item.type)
                   : item.location,
               icon: item.type == CampusTimelineType.course
-                  ? Icons.school_outlined
-                  : Icons.emoji_events_outlined,
+                  ? AppIcons.campus
+                  : AppIcons.trophy,
               color: item.type == CampusTimelineType.course
                   ? _CalendarPalette.primary
                   : _CalendarPalette.warm,
@@ -1359,7 +1360,7 @@ class _DayDetailCard extends StatelessWidget {
         (event) => _DayDetailLine(
           title: event.title,
           description: event.location.isEmpty ? '我的日历' : event.location,
-          icon: Icons.event_note_rounded,
+          icon: AppIcons.cal,
           color: _CalendarPalette.primary,
         ),
       ),
@@ -1586,7 +1587,7 @@ class _ImportedExamTile extends StatelessWidget {
             color: color.withValues(alpha: 0.14),
             borderRadius: BorderRadius.circular(10),
           ),
-          child: Icon(Icons.edit_calendar_rounded, size: 19, color: color),
+          child: Icon(AppIcons.edit, size: 19, color: color),
         ),
         title: Text(
           exam.name,
@@ -1612,7 +1613,7 @@ class _CalendarLoading extends StatelessWidget {
             if (error == null)
               const CircularProgressIndicator(color: _CalendarPalette.primary)
             else
-              const Icon(Icons.calendar_month_outlined, size: 40),
+              const Icon(AppIcons.cal, size: 40),
             const SizedBox(height: 12),
             Text(
               error ?? '正在读取校历',
@@ -1704,7 +1705,7 @@ List<_DayDetailLine> _eventLines(CampusDayInfo info, List<ExamModel> exams) {
       _DayDetailLine(
         title: exam.name,
         description: _examScheduleLabel(exam, includeDate: false),
-        icon: Icons.edit_calendar_rounded,
+        icon: AppIcons.edit,
         color: _markerColor('exam'),
       ),
     );
@@ -1716,7 +1717,7 @@ List<_DayDetailLine> _eventLines(CampusDayInfo info, List<ExamModel> exams) {
       _DayDetailLine(
         title: '正常教学',
         description: '按正常课程安排上课。',
-        icon: Icons.school_rounded,
+        icon: AppIcons.campus,
         color: _CalendarPalette.primary,
       ),
     ];
@@ -1726,7 +1727,7 @@ List<_DayDetailLine> _eventLines(CampusDayInfo info, List<ExamModel> exams) {
       _DayDetailLine(
         title: '周末',
         description: '非学校明确放假日，不显示法定假期标记。',
-        icon: Icons.weekend_rounded,
+        icon: AppIcons.sofa,
         color: _CalendarPalette.warm,
       ),
     ];
@@ -1735,7 +1736,7 @@ List<_DayDetailLine> _eventLines(CampusDayInfo info, List<ExamModel> exams) {
     _DayDetailLine(
       title: '非教学周',
       description: '寒暑假或非当前校历范围。',
-      icon: Icons.event_available_rounded,
+      icon: AppIcons.calCheck,
       color: _CalendarPalette.primary,
     ),
   ];
@@ -1827,13 +1828,13 @@ IconData _detailIcon(String type) => switch (type) {
       'holiday' ||
       'winter_vacation' ||
       'summer_vacation' =>
-        Icons.beach_access_rounded,
-      'makeup_teaching' => Icons.swap_horiz_rounded,
-      'exam' => Icons.edit_calendar_rounded,
-      'registration' => Icons.how_to_reg_rounded,
-      'semester_start' => Icons.school_rounded,
-      'semester_end' => Icons.flag_rounded,
-      _ => Icons.event_note_rounded,
+        AppIcons.umbrella,
+      'makeup_teaching' => AppIcons.swap,
+      'exam' => AppIcons.edit,
+      'registration' => AppIcons.userAdd,
+      'semester_start' => AppIcons.campus,
+      'semester_end' => AppIcons.flag,
+      _ => AppIcons.cal,
     };
 
 Color _markerColor(String type) => switch (type) {

@@ -979,6 +979,7 @@ void main() {
                       pointer: Offset.zero,
                       labels: LiquidBottomNav.labels,
                       icons: LiquidBottomNav.icons,
+                      selectedIcons: LiquidBottomNav.selectedIcons,
                       badges: const {},
                       accent: Colors.green,
                       enabled: false,

@@ -6,6 +6,7 @@ import '../theme/app_theme_tokens.dart';
 import 'app_bottom_sheet.dart';
 import 'app_card.dart';
 import 'feed/feed_post_layout.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 列表顶部的置顶帖一行，多条时点开选择。
 class PinnedPostSummaryBar extends StatelessWidget {
@@ -62,8 +63,8 @@ class PinnedPostSummaryBar extends StatelessWidget {
                 ],
                 Icon(
                   posts.length > 1
-                      ? Icons.keyboard_arrow_down_rounded
-                      : Icons.chevron_right_rounded,
+                      ? AppIcons.down
+                      : AppIcons.right,
                   size: 20,
                   color: tokens.textTertiary,
                 ),

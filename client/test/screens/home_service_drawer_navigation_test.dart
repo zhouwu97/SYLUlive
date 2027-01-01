@@ -14,6 +14,7 @@ import 'package:shenliyuan/screens/login_screen.dart';
 import 'package:shenliyuan/screens/shuitie_screen.dart';
 import 'package:shenliyuan/widgets/home_service_drawer.dart';
 import 'package:visibility_detector/visibility_detector.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class _StubAuthProvider extends ChangeNotifier implements AuthProvider {
   _StubAuthProvider({required this.client});
@@ -121,7 +122,7 @@ Future<_Harness> _pumpHome(
 }
 
 Future<void> _openPanel(WidgetTester tester) async {
-  await tester.tap(find.byIcon(Icons.menu_rounded).first);
+  await tester.tap(find.byIcon(AppIcons.menu).first);
   await tester.pumpAndSettle();
   expect(find.text('帮助'), findsOneWidget);
 }

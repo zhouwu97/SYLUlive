@@ -29,6 +29,7 @@ import 'package:shenliyuan/widgets/edu_grade/grade_empty_state.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import '../helpers/golden_viewport.dart';
 import '../helpers/load_test_fonts.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 enum _LoadMode { data, empty, error, loading }
 
@@ -835,7 +836,7 @@ void main() {
     expect(find.text('测试网络暂不可用'), findsOneWidget);
     repository.restoreError = null;
     await session.login(studentId: '20240001', password: 'fixture');
-    await tester.tap(find.byIcon(Icons.refresh_rounded));
+    await tester.tap(find.byIcon(AppIcons.refresh));
     await tester.pumpAndSettle();
     expect(edu.fetchDetailCallCount, 1);
     expect(find.text('测试详情响应'), findsOneWidget);
@@ -883,7 +884,7 @@ void main() {
     expect(find.text('测试网络暂不可用'), findsOneWidget);
     repository.restoreError = null;
     await session.login(studentId: '20240001', password: 'fixture');
-    await tester.tap(find.byIcon(Icons.refresh_rounded));
+    await tester.tap(find.byIcon(AppIcons.refresh));
     await tester.pumpAndSettle();
     expect(edu.fetchDetailCallCount, 2);
     expect(find.text('测试详情响应'), findsOneWidget);
@@ -903,7 +904,7 @@ void main() {
       await tester.tap(find.byTooltip('成绩管理'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      await tester.tap(find.byIcon(Icons.calendar_month_outlined).last);
+      await tester.tap(find.byIcon(AppIcons.cal).last);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(find.widgetWithText(ListTile, '第一学期').at(1));

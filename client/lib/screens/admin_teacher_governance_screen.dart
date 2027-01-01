@@ -29,6 +29,7 @@ import 'teacher_governance/teacher_merge_sheet.dart';
 import '../theme/app_theme_tokens.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 part 'teacher_governance/alias_target_picker.dart';
 part 'teacher_governance/aliases_tab.dart';
@@ -295,7 +296,7 @@ class _GovernanceWorkspaceState extends State<_GovernanceWorkspace>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.cloud_sync_outlined,
+                const Icon(AppIcons.sync,
                     size: 56, color: Colors.orange),
                 const SizedBox(height: AppSpacing.md),
                 Text(
@@ -319,7 +320,7 @@ class _GovernanceWorkspaceState extends State<_GovernanceWorkspace>
                 const SizedBox(height: AppSpacing.lg),
                 FilledButton.icon(
                   onPressed: _checkServerCapabilities,
-                  icon: const Icon(Icons.refresh),
+                  icon: const Icon(AppIcons.refresh),
                   label: const Text('重新检测能力'),
                   style: appGlassButtonStyle(
                       context,

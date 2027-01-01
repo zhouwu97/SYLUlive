@@ -8,6 +8,7 @@ import '../../theme/app_theme_tokens.dart';
 import '../../widgets/app_bottom_sheet.dart';
 import 'agent_motion.dart';
 import '../../widgets/app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 part 'agent_photo_library.dart';
 part 'agent_photo_preview.dart';
@@ -295,8 +296,7 @@ class _AgentPhotoPickerState extends State<AgentPhotoPicker> {
                                                         color: t.textPrimary))),
                                             const SizedBox(width: 2),
                                             Icon(
-                                                Icons
-                                                    .keyboard_arrow_down_rounded,
+                                                AppIcons.down,
                                                 size: 20,
                                                 color: t.textSecondary)
                                           ]))))),
@@ -308,7 +308,7 @@ class _AgentPhotoPickerState extends State<AgentPhotoPicker> {
                             foregroundColor: t.textSecondary,
                             minimumSize: const Size.square(36)),
                         onPressed: () => Navigator.pop(context),
-                        icon: const Icon(Icons.close_rounded, size: 20))
+                        icon: const Icon(AppIcons.close, size: 20))
                   else if (access != PhotoAccess.denied) ...[
                     Text(
                         picked.length >= widget.limit
@@ -459,7 +459,7 @@ class _AgentPhotoPickerState extends State<AgentPhotoPicker> {
               child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.photo_camera_outlined,
+                    Icon(AppIcons.camera,
                         size: 26, color: t.textPrimary),
                     const SizedBox(height: 4),
                     Text('拍照',

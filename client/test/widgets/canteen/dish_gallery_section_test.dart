@@ -10,6 +10,7 @@ import '../../helpers/mock_public_image_http.dart';
 import '../../helpers/golden_test_app.dart';
 import '../../helpers/golden_viewport.dart';
 import '../../helpers/load_test_fonts.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 CanteenDish _dish(
   int id,
@@ -135,7 +136,7 @@ void main() {
 
     expect(find.text('抖动图菜'), findsOneWidget);
     expect(find.text('正常菜'), findsOneWidget);
-    expect(find.byIcon(Icons.cloud_off_rounded), findsOneWidget);
+    expect(find.byIcon(AppIcons.offline), findsOneWidget);
   });
 
   testWidgets('统计回传菜品数并区分有实拍菜品数', (tester) async {

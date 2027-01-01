@@ -11,6 +11,7 @@ import 'dashed_outline.dart';
 import '../../../widgets/app_card.dart';
 import 'package:provider/provider.dart';
 import '../../../providers/theme_provider.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 发布表单图片网格（C-2 统一模型）。
 ///
@@ -178,7 +179,7 @@ class PublishImageGrid extends StatelessWidget {
                   fit: BoxFit.cover,
                   errorWidget: (_, __, ___) => Container(
                     color: Colors.grey[300],
-                    child: const Icon(Icons.broken_image),
+                    child: const Icon(AppIcons.imageOff),
                   ),
                 ),
               PublishImageSource.local => Image(
@@ -187,7 +188,7 @@ class PublishImageGrid extends StatelessWidget {
                   fit: BoxFit.cover,
                   errorBuilder: (_, __, ___) => Container(
                     color: Colors.grey[300],
-                    child: const Icon(Icons.broken_image),
+                    child: const Icon(AppIcons.imageOff),
                   ),
                 ),
             },
@@ -373,7 +374,7 @@ class PublishImageGrid extends StatelessWidget {
             const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
         child: Padding(
           padding: const EdgeInsets.all(4),
-          child: Icon(Icons.close,
+          child: Icon(AppIcons.close,
               size: 16, color: canRemove ? Colors.white : Colors.white54),
         ),
       ),
@@ -427,10 +428,10 @@ class PublishImageGrid extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (failed)
-                      const Icon(Icons.refresh_rounded,
+                      const Icon(AppIcons.refresh,
                           color: Colors.white, size: 24)
                     else if (state == PublishImageUploadState.waiting)
-                      const Icon(Icons.schedule, color: Colors.white, size: 22)
+                      const Icon(AppIcons.clock, color: Colors.white, size: 22)
                     else
                       SizedBox(
                           width: 22,
@@ -478,7 +479,7 @@ class PublishImageGrid extends StatelessWidget {
               ],
             ),
             child: Icon(
-              Icons.photo_camera_rounded,
+              AppIcons.camera,
               size: 29,
               color: _marketAccent(isDark),
             ),
@@ -511,7 +512,7 @@ class PublishImageGrid extends StatelessWidget {
   Widget _buildBrokenImage() {
     return Container(
       color: Colors.grey[300],
-      child: const Icon(Icons.broken_image),
+      child: const Icon(AppIcons.imageOff),
     );
   }
 
@@ -528,7 +529,7 @@ class PublishImageGrid extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.add_photo_alternate_rounded,
+            Icon(AppIcons.imageAdd,
                 size: 28, color: tokens.textSecondary),
             const SizedBox(height: 6),
             Text(

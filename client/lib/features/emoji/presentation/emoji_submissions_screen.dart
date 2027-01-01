@@ -16,6 +16,7 @@ import 'emoji_session_state.dart';
 import 'emoji_creation_editor_screen.dart';
 import 'emoji_submission_image.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class EmojiSubmissionsScreen extends StatefulWidget {
   const EmojiSubmissionsScreen({super.key, this.store, this.admin = false});
@@ -146,7 +147,7 @@ class _EmojiSubmissionsScreenState
                               ? null
                               : OutlinedButton.icon(
                                   onPressed: _upload,
-                                  icon: const Icon(Icons.cloud_upload_outlined),
+                                  icon: const Icon(AppIcons.upload),
                                   label: const Text('上传表情包'))),
                     for (final item in _items ?? <EmojiSubmission>[])
                       ListTile(
@@ -156,7 +157,7 @@ class _EmojiSubmissionsScreenState
                           subtitle: Text(
                               '${emojiSubmissionStatus(item.status)} · v${item.version} · ${item.assetCount} 个表情'
                               '${item.reviewReason.isEmpty ? '' : '\n${item.reviewReason}'}'),
-                          trailing: Icon(Icons.chevron_right_rounded,
+                          trailing: Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
                           onTap: () => _open(item)),

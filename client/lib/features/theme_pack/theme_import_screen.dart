@@ -28,6 +28,7 @@ import 'theme_pack_store.dart';
 import 'theme_trial_banner.dart';
 import 'theme_workshop_samples.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 
 class ThemeImportScreen extends StatefulWidget {
@@ -414,7 +415,7 @@ class _ThemeImportScreenState extends State<ThemeImportScreen> {
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Icon(
-                                Icons.folder_open_outlined,
+                                AppIcons.folder,
                                 color: theme.colorScheme.onPrimaryContainer,
                               ),
                             ),
@@ -436,7 +437,7 @@ class _ThemeImportScreenState extends State<ThemeImportScreen> {
                         FilledButton.tonalIcon(
                           style: AppThemeTokens.of(context).tonalButton,
                           onPressed: _reading || _saving ? null : _pick,
-                          icon: const Icon(Icons.file_open_outlined),
+                          icon: const Icon(AppIcons.folder),
                           label: const Text('选择主题文件'),
                         ),
                       ],
@@ -447,7 +448,7 @@ class _ThemeImportScreenState extends State<ThemeImportScreen> {
                     alignment: AlignmentDirectional.centerEnd,
                     child: TextButton.icon(
                       onPressed: _reading || _saving ? null : _pick,
-                      icon: const Icon(Icons.file_open_outlined, size: 18),
+                      icon: const Icon(AppIcons.folder, size: 18),
                       label: const Text('重新选择文件'),
                     ),
                   ),
@@ -489,7 +490,7 @@ class _ThemeImportScreenState extends State<ThemeImportScreen> {
                   MaterialPageRoute<void>(
                       builder: (_) => const AboutAppScreen()),
                 ),
-                    icon: const Icon(Icons.system_update),
+                    icon: const Icon(AppIcons.download),
                     label: const Text('检查更新'),
                   ),
                 if (manifest != null) ...[
@@ -510,12 +511,12 @@ class _ThemeImportScreenState extends State<ThemeImportScreen> {
                       ButtonSegment(
                         value: Brightness.light,
                         label: Text('浅色预览'),
-                        icon: Icon(Icons.light_mode_outlined),
+                        icon: Icon(AppIcons.sun),
                       ),
                       ButtonSegment(
                         value: Brightness.dark,
                         label: Text('深色预览'),
-                        icon: Icon(Icons.dark_mode_outlined),
+                        icon: Icon(AppIcons.moon),
                       ),
                     ],
                     selected: {_brightness},
@@ -533,7 +534,7 @@ class _ThemeImportScreenState extends State<ThemeImportScreen> {
                   if (issues.isNotEmpty)
                     ExpansionTile(
                       tilePadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.contrast),
+                      leading: const Icon(AppIcons.contrast),
                       title: Text('${issues.length} 项对比度提醒'),
                       subtitle: const Text('本机主题仍可应用，请确认文字清晰可读'),
                       children: [
@@ -598,7 +599,7 @@ class _ThemeImportScreenState extends State<ThemeImportScreen> {
                             _saving || _reading || _selected.isEmpty
                                 ? null
                                 : _startTrial,
-                        icon: const Icon(Icons.visibility_outlined),
+                        icon: const Icon(AppIcons.eye),
                         label: const Text('试用'),
                       ),
                       const SizedBox(width: 12),
@@ -614,7 +615,7 @@ class _ThemeImportScreenState extends State<ThemeImportScreen> {
                                   child:
                                       CircularProgressIndicator(strokeWidth: 2),
                                 )
-                              : const Icon(Icons.check),
+                              : const Icon(AppIcons.check),
                           label: Text(
                             _saving
                                 ? '正在保存…'

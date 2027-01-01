@@ -25,6 +25,7 @@ import '../widgets/campus/campus_theme.dart';
 import 'legal_documents_screen.dart';
 import '../widgets/app_card.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class PrivacyCenterScreen extends StatefulWidget {
   final bool restricted;
@@ -321,7 +322,7 @@ class _PrivacyCenterScreenState extends State<PrivacyCenterScreen> {
               IconButton(
                 tooltip: '退出登录',
                 onPressed: auth.logout,
-                icon: const Icon(Icons.logout),
+                icon: const Icon(AppIcons.logout),
               ),
           ])
         ],
@@ -420,7 +421,7 @@ class _RestrictedNotice extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.block_outlined, size: 20, color: errorColor),
+          Icon(AppIcons.block, size: 20, color: errorColor),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -543,7 +544,7 @@ class _PersonalDataScreenState extends State<_PersonalDataScreen> {
                       dimension: 20,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.download_outlined),
+                  : const Icon(AppIcons.download),
             ),
           ])
         ],
@@ -581,8 +582,8 @@ class _PersonalDataScreenState extends State<_PersonalDataScreen> {
                       '版本 ${consent['version'] ?? '-'} · ${revoked ? '已撤销' : '已同意'}',
                   trailing: Icon(
                     revoked
-                        ? Icons.remove_circle_outline
-                        : Icons.check_circle_outline,
+                        ? AppIcons.minusCircle
+                        : AppIcons.ok,
                     size: 20,
                     color: revoked
                         ? Theme.of(context).colorScheme.error

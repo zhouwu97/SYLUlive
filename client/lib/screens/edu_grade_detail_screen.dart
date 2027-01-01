@@ -9,6 +9,7 @@ import '../providers/edu_provider.dart';
 import '../widgets/app_card.dart';
 import '../theme/app_colors.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 enum _TagTone { neutral, danger }
 
@@ -295,7 +296,7 @@ class _EduGradeDetailScreenState extends State<EduGradeDetailScreen> {
         ),
         child: Row(
           children: [
-            Icon(Icons.info_outline, size: 16, color: _subColor(isDark)),
+            Icon(AppIcons.info, size: 16, color: _subColor(isDark)),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -627,7 +628,7 @@ class _EduGradeDetailScreenState extends State<EduGradeDetailScreen> {
                   child: SizedBox(
                     width: 34,
                     height: 34,
-                    child: Icon(Icons.refresh_rounded,
+                    child: Icon(AppIcons.refresh,
                         size: 18, color: _accentColor(isDark)),
                   ),
                 ),

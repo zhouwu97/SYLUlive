@@ -9,6 +9,7 @@ import '../../widgets/global_background_wrapper.dart';
 import 'theme_presentation.dart';
 import 'theme_motion.dart';
 import 'theme_workshop_samples.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 设置和仓库以同一份生效外观展示预览。纯色主题用首页样例，避免出现空白手机框。
 class ThemeCurrentBanner extends StatelessWidget {
@@ -156,7 +157,7 @@ class ThemeCurrentBanner extends StatelessWidget {
                     children: [
                       Row(children: [
                         if (library) ...[
-                          Icon(Icons.check_rounded, color: t.primary, size: 17),
+                          Icon(AppIcons.check, color: t.primary, size: 17),
                           const SizedBox(width: 4)
                         ],
                         Expanded(
@@ -219,7 +220,7 @@ class ThemeCurrentBanner extends StatelessWidget {
                                 padding:
                                     const EdgeInsets.symmetric(horizontal: 14)),
                             onPressed: onEdit,
-                            icon: const Icon(Icons.edit_outlined, size: 16),
+                            icon: const Icon(AppIcons.edit, size: 16),
                             label: const Text('编辑主题'))
                       else
                         TextButton(
@@ -230,7 +231,7 @@ class ThemeCurrentBanner extends StatelessWidget {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Text('查看详情'),
-                                  Icon(Icons.chevron_right_rounded, size: 17)
+                                  Icon(AppIcons.right, size: 17)
                                 ])),
                     ]),
               ),
@@ -245,7 +246,7 @@ class ThemeCurrentBanner extends StatelessWidget {
                 style: IconButton.styleFrom(
                     backgroundColor: t.card.withValues(alpha: .9),
                     foregroundColor: t.primary),
-                icon: const Icon(Icons.fullscreen_rounded, size: 21),
+                icon: const Icon(AppIcons.expand, size: 21),
               )),
       ]),
     );

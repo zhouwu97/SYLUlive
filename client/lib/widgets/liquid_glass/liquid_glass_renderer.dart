@@ -10,6 +10,7 @@ import '../opacity_safe_backdrop_filter.dart';
 
 import 'liquid_glass_runtime.dart';
 import 'liquid_glass_scene.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 Future<ui.FragmentProgram>? _program;
 
@@ -43,6 +44,7 @@ class LiquidGlassRenderer extends StatefulWidget {
     required this.pointer,
     required this.labels,
     required this.icons,
+    required this.selectedIcons,
     required this.badges,
     required this.accent,
     this.compare = false,
@@ -67,6 +69,9 @@ class LiquidGlassRenderer extends StatefulWidget {
   final Offset pointer;
   final List<String> labels;
   final List<IconData> icons;
+
+  /// 镜片里那一层（选中的标签）用的图标。
+  final List<IconData> selectedIcons;
   final Map<int, bool> badges;
   final Color accent;
   final bool compare;
@@ -468,8 +473,8 @@ class _GlassPainter extends CustomPainter {
                 : ColorFilter.mode(color, BlendMode.srcIn));
       } else {
         final icon = resources.failedIcons.contains(i * 2 + (accent ? 1 : 0))
-            ? Icons.broken_image_outlined
-            : settings.icons[i];
+            ? AppIcons.imageOff
+            : (accent ? settings.selectedIcons : settings.icons)[i];
         final iconPainter = TextPainter(
           text: TextSpan(
             text: String.fromCharCode(icon.codePoint),

@@ -19,6 +19,7 @@ import 'exam_paper_admin_editor_screen.dart';
 import 'exam_paper_preview_screen.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class AdminExamPapersScreen extends StatefulWidget {
   final ExamPaperService? service;
@@ -269,7 +270,7 @@ class _AdminExamPapersScreenState extends State<AdminExamPapersScreen>
                   onChanged: _onFilterChanged,
                   decoration: const InputDecoration(
                     hintText: '搜索课程',
-                    prefixIcon: Icon(Icons.search, size: 20),
+                    prefixIcon: Icon(AppIcons.search, size: 20),
                   ),
                 ),
               ),
@@ -281,7 +282,7 @@ class _AdminExamPapersScreenState extends State<AdminExamPapersScreen>
                   onChanged: _onFilterChanged,
                   decoration: const InputDecoration(
                     hintText: '搜索投稿人',
-                    prefixIcon: Icon(Icons.person_search_outlined, size: 20),
+                    prefixIcon: Icon(AppIcons.userSearch, size: 20),
                   ),
                 ),
               ),
@@ -319,7 +320,7 @@ class _AdminExamPapersScreenState extends State<AdminExamPapersScreen>
     if (loading) return const ExamPaperListSkeleton();
     if (error != null && items.isEmpty) {
       return ExamPaperEmptyState(
-        icon: Icons.cloud_off_outlined,
+        icon: AppIcons.offline,
         title: '管理列表加载失败',
         message: error,
         primaryActionLabel: '重试',
@@ -336,8 +337,8 @@ class _AdminExamPapersScreenState extends State<AdminExamPapersScreen>
               height: 420,
               child: ExamPaperEmptyState(
                 icon: pending
-                    ? Icons.task_alt_outlined
-                    : Icons.library_books_outlined,
+                    ? AppIcons.ok
+                    : AppIcons.book,
                 title: pending ? '当前没有待处理投稿' : '暂无已发布试卷',
                 message: pending ? '新的投稿会显示在这里。' : '发布后的试卷会显示在这里。',
               ),
@@ -394,7 +395,7 @@ class _AdminExamPapersScreenState extends State<AdminExamPapersScreen>
           TextButton.icon(
             style: buttonStyle,
             onPressed: () => _preview(paper),
-            icon: const Icon(Icons.visibility_outlined, size: 18),
+            icon: const Icon(AppIcons.eye, size: 18),
             label: const Text('预览'),
           ),
           TextButton.icon(
@@ -402,8 +403,8 @@ class _AdminExamPapersScreenState extends State<AdminExamPapersScreen>
             onPressed: () => _openEditor(paper),
             icon: Icon(
               paper.isPending
-                  ? Icons.rate_review_outlined
-                  : Icons.edit_outlined,
+                  ? AppIcons.review
+                  : AppIcons.edit,
               size: 18,
             ),
             label: Text(paper.isPending ? '审核' : '管理'),
@@ -413,7 +414,7 @@ class _AdminExamPapersScreenState extends State<AdminExamPapersScreen>
               onPressed: _approving.contains(paper.id)
                   ? null
                   : () => _quickApprove(paper),
-              icon: const Icon(Icons.check, size: 18),
+              icon: const Icon(AppIcons.check, size: 18),
               label: const Text('通过'),
             ),
         ],

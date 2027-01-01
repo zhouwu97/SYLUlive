@@ -56,6 +56,7 @@ import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../widgets/app_art_icon.dart';
 import '../../widgets/fading_app_bar.dart';
 import '../../widgets/settings/settings_switch.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 part 'competition_center_controller.dart';
 part 'competition_overview.dart';
@@ -129,7 +130,7 @@ class _CompetitionCenterScreenState extends State<CompetitionCenterScreen> {
                 IconButton(
                   tooltip: '管理',
                   onPressed: _openAdminCenter,
-                  icon: const Icon(Icons.admin_panel_settings_rounded),
+                  icon: const Icon(AppIcons.gear),
                 ),
               ]),
           ],
@@ -226,7 +227,7 @@ class _CompetitionCenterScreenState extends State<CompetitionCenterScreen> {
             constraints: const BoxConstraints(maxWidth: 170),
             child: TextButton.icon(
               onPressed: _openFilters,
-              icon: const Icon(Icons.tune_rounded, size: 19),
+              icon: const Icon(AppIcons.filter, size: 19),
               label: Text(
                 _model._categoriesLoading
                     ? '分类…'
@@ -263,7 +264,7 @@ class _CompetitionCenterScreenState extends State<CompetitionCenterScreen> {
             child: Row(
               children: [
                 Icon(
-                  Icons.search_rounded,
+                  AppIcons.search,
                   color: CompetitionUiTokens.subColor(isDark),
                   size: 21,
                 ),
@@ -297,7 +298,7 @@ class _CompetitionCenterScreenState extends State<CompetitionCenterScreen> {
                       _model._submitSearch();
                     },
                     icon: Icon(
-                      Icons.close_rounded,
+                      AppIcons.close,
                       size: 18,
                       color: CompetitionUiTokens.subColor(isDark),
                     ),
@@ -311,7 +312,7 @@ class _CompetitionCenterScreenState extends State<CompetitionCenterScreen> {
               child: AppContentSurface.reading(
                   child: TextButton.icon(
                 onPressed: _model._loadCategories,
-                icon: const Icon(Icons.refresh_rounded, size: 16),
+                icon: const Icon(AppIcons.refresh, size: 16),
                 label: Text(_model._categoriesError!),
               )),
             ),
@@ -594,7 +595,7 @@ class _CompetitionCenterScreenState extends State<CompetitionCenterScreen> {
           if (_model._eventsError != null && _model._events.isNotEmpty)
             TextButton.icon(
               onPressed: () => _model._loadEvents(reset: false),
-              icon: const Icon(Icons.refresh_rounded),
+              icon: const Icon(AppIcons.refresh),
               label: Text('下一页加载失败，点击重试：${_model._eventsError}'),
             ),
         ],

@@ -14,6 +14,7 @@ import '../../utils/post_media_access.dart';
 import '../motion/image_viewer_route.dart';
 import '../post_content_link_text.dart';
 import '../post_media/post_media_view.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 供发布前预览与详情页共用的图片解析来源。
 class ArticleImageSource {
@@ -335,7 +336,7 @@ class _ArticlePhotoState extends State<_ArticlePhoto> {
         height: 160,
         color: tokens.background,
         alignment: Alignment.center,
-        child: Icon(Icons.broken_image_outlined, color: tokens.textSecondary),
+        child: Icon(AppIcons.imageOff, color: tokens.textSecondary),
       ),
     );
     if (ratio == null) return image;

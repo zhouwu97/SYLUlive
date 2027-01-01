@@ -4,6 +4,7 @@ import '../../models/canteen_home.dart';
 import '../app_card.dart';
 import 'canteen_status_image.dart';
 import 'canteen_theme.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 热门菜品卡：实拍封面 + 菜名 + 所属商家 + 评分与人数。
 ///
@@ -52,7 +53,7 @@ class CanteenHotDishCard extends StatelessWidget {
                           color: CanteenTheme.surfaceMutedBg(isDark),
                           alignment: Alignment.center,
                           child: Icon(
-                            Icons.ramen_dining_rounded,
+                            AppIcons.bowl,
                             color: CanteenTheme.textTertiaryColor(isDark),
                           ),
                         ),
@@ -109,7 +110,7 @@ class CanteenHotDishCard extends StatelessWidget {
                       const SizedBox(height: 4),
                       Row(
                         children: [
-                          const Icon(Icons.star_rounded,
+                          const Icon(AppIcons.starFill,
                               size: 14,
                               color: CanteenTheme.star),
                           const SizedBox(width: 2),

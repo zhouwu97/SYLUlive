@@ -22,6 +22,7 @@ import 'cat_location.dart';
 import 'cat_layout.dart';
 import 'cat_community.dart' show CatReceipts;
 import '../../widgets/settings/settings_switch.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 const _maximumPhotoBytes = 20 << 20;
 const _maxPollAttempts = 60;
@@ -486,7 +487,7 @@ class _CatRecognitionState extends State<CatRecognition> {
     if (!_account.active) {
       return const CatScaffold(
           title: '拍照识猫',
-          body: CatStateView(title: '登录状态已变化', icon: Icons.lock_outline));
+          body: CatStateView(title: '登录状态已变化', icon: AppIcons.lock));
     }
     if (_job?.running == true || _sending || _expired) {
       final progress = _job?.state == 'queued' ? '照片已提交，正在排队' : '正在识别照片';
@@ -501,7 +502,7 @@ class _CatRecognitionState extends State<CatRecognition> {
               ]))
             : CatStateView(
                 title: _error!,
-                icon: Icons.cloud_off_outlined,
+                icon: AppIcons.offline,
                 action: _expired ? '从相册选图' : '重试',
                 onAction: _expired
                     ? () => _pick(ImageSource.gallery)
@@ -514,7 +515,7 @@ class _CatRecognitionState extends State<CatRecognition> {
         footer: _expired && _canTakePhoto
             ? OutlinedButton.icon(
                 onPressed: _reading ? null : () => _pick(ImageSource.camera),
-                icon: const Icon(Icons.photo_camera_outlined),
+                icon: const Icon(AppIcons.camera),
                 label: const Text('重新拍照'),
               )
             : null,
@@ -554,7 +555,7 @@ class _CatRecognitionState extends State<CatRecognition> {
           else
             CatCard(
               padding: const EdgeInsets.symmetric(vertical: 37),
-              child: Icon(Icons.add_a_photo_outlined,
+              child: Icon(AppIcons.camera,
                   size: 42, color: tokens.primary),
             ),
           const SizedBox(height: 12),
@@ -563,7 +564,7 @@ class _CatRecognitionState extends State<CatRecognition> {
               Expanded(
                   child: OutlinedButton.icon(
                 onPressed: _reading ? null : () => _pick(ImageSource.camera),
-                icon: const Icon(Icons.photo_camera_outlined),
+                icon: const Icon(AppIcons.camera),
                 label: Text(photo == null ? '拍照' : '重新拍照'),
               )),
               const SizedBox(width: 10),
@@ -571,7 +572,7 @@ class _CatRecognitionState extends State<CatRecognition> {
             Expanded(
                 child: OutlinedButton.icon(
               onPressed: _reading ? null : () => _pick(ImageSource.gallery),
-              icon: const Icon(Icons.photo_library_outlined),
+              icon: const Icon(AppIcons.images),
               label: Text(photo == null ? '从相册选图' : '从相册换图'),
             )),
           ]),
@@ -580,7 +581,7 @@ class _CatRecognitionState extends State<CatRecognition> {
                 onPressed: _reading
                     ? null
                     : () => _pick(ImageSource.gallery, originalFile: true),
-                icon: const Icon(Icons.folder_open),
+                icon: const Icon(AppIcons.folder),
                 label: const Text('从文件选择原图')),
           const Text(
               '仅收录沈阳理工大学浑南校区的猫。继续识别即同意向本站提交约百米的拍摄地点以核验校界；坐标不发给 AI，默认不公开。'),
@@ -621,7 +622,7 @@ class _CatRecognitionState extends State<CatRecognition> {
             const CatCard(
               selected: true,
               child: ListTile(
-                leading: Icon(Icons.lock_outline),
+                leading: Icon(AppIcons.lock),
                 title: Text('本次识别仅自己可见'),
                 subtitle: Text('继续即同意将这张照片发送至沈理校园的统一 AI 服务。'),
               ),
@@ -643,7 +644,7 @@ class _CatRecognitionState extends State<CatRecognition> {
         title: '识猫结果',
         body: CatStateView(
           title: '未找到猫咪',
-          icon: Icons.pets_rounded,
+          icon: AppIcons.paw,
           description: '换一张主体更清晰的猫咪照片。',
           action: '从相册换图',
           onAction: _reading ? null : () => _pick(ImageSource.gallery),
@@ -651,7 +652,7 @@ class _CatRecognitionState extends State<CatRecognition> {
         footer: _canTakePhoto
             ? OutlinedButton.icon(
                 onPressed: _reading ? null : () => _pick(ImageSource.camera),
-                icon: const Icon(Icons.photo_camera_outlined),
+                icon: const Icon(AppIcons.camera),
                 label: const Text('重新拍照'),
               )
             : null,
@@ -679,7 +680,7 @@ class _CatRecognitionState extends State<CatRecognition> {
               Text('找到 ${regions.length} 只猫',
                   style: Theme.of(context).textTheme.headlineSmall),
               const Chip(
-                  avatar: Icon(Icons.lock_outline, size: 17),
+                  avatar: Icon(AppIcons.lock, size: 17),
                   label: Text('仅自己可见')),
             ],
           ),
@@ -708,7 +709,7 @@ class _CatRecognitionState extends State<CatRecognition> {
                             _resumeCrops[_selected] =
                                 _account.crop(job.id, _selected, _cancel);
                           }),
-                          icon: const Icon(Icons.refresh),
+                          icon: const Icon(AppIcons.refresh),
                           label: const Text('重试加载裁剪预览'),
                         ),
                       ),
@@ -766,7 +767,7 @@ class _CatRecognitionState extends State<CatRecognition> {
                   ),
                   title: Text(match.name),
                   subtitle: const Text('可能是同一只猫'),
-                  trailing: Icon(Icons.chevron_right_rounded,
+                  trailing: Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
                 ),
@@ -991,7 +992,7 @@ class _CatPublicationState extends State<_CatPublication> {
           child: SafeArea(
               child: CatStateView(
                   title: '登录状态已变化',
-                  icon: Icons.lock_outline,
+                  icon: AppIcons.lock,
                   action: '关闭',
                   onAction: () => Navigator.pop(context))));
     }
@@ -1039,7 +1040,7 @@ class _CatPublicationState extends State<_CatPublication> {
                                 child: NavigationToolbar(
                                   leading: IconButton(
                                       tooltip: '收起编辑页',
-                                      icon: const Icon(Icons.close, size: 20),
+                                      icon: const Icon(AppIcons.close, size: 20),
                                       onPressed: _saving
                                           ? null
                                           : () => Navigator.pop(context)),
@@ -1085,7 +1086,7 @@ class _CatPublicationState extends State<_CatPublication> {
                                     ),
                                   const SizedBox(height: 18),
                                   Row(children: [
-                                    Icon(Icons.photo_library_outlined,
+                                    Icon(AppIcons.images,
                                         size: 18, color: tokens.textSecondary),
                                     const SizedBox(width: 8),
                                     Text('投稿照片',
@@ -1101,7 +1102,7 @@ class _CatPublicationState extends State<_CatPublication> {
                                           ? null
                                           : _changeTime,
                                       leading: const Icon(
-                                          Icons.schedule_rounded,
+                                          AppIcons.clock,
                                           size: 19),
                                       minLeadingWidth: 20,
                                       title: const Text('目击时间'),
@@ -1111,7 +1112,7 @@ class _CatPublicationState extends State<_CatPublication> {
                                             Text(catTime(_time, clock: true),
                                                 style:
                                                     theme.textTheme.bodySmall),
-                                            Icon(Icons.chevron_right_rounded,
+                                            Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
                                           ])),
@@ -1230,7 +1231,7 @@ class _CatPublicationState extends State<_CatPublication> {
                                               : tokens.textSecondary,
                                           width: 1.5)),
                                   child: selected
-                                      ? Icon(Icons.check,
+                                      ? Icon(AppIcons.check,
                                           size: 16, color: tokens.onPrimaryFill)
                                       : null)))),
                 ]);

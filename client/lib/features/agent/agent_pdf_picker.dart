@@ -131,7 +131,7 @@ class _PdfPickerState extends State<_PdfPicker> {
       maximumDpi: thumbnail ? 96 : 300,
       decorationBuilder: (_, __, ___, image) => Center(
           child: image == null
-              ? Icon(Icons.hourglass_empty_rounded,
+              ? Icon(AppIcons.hourglass,
                   semanticLabel: '正在加载第 $page 页')
               : ColoredBox(color: Colors.white, child: image)));
 
@@ -194,8 +194,8 @@ class _PdfPickerState extends State<_PdfPicker> {
                         BoxDecoration(color: t.card, shape: BoxShape.circle),
                     child: Icon(
                         checked
-                            ? Icons.check_circle_rounded
-                            : Icons.circle_outlined,
+                            ? AppIcons.okFill
+                            : AppIcons.radioOff,
                         color: enabled(page) ? t.primaryFill : t.textDisabled,
                         size: 25))),
             Semantics(
@@ -219,7 +219,7 @@ class _PdfPickerState extends State<_PdfPicker> {
                             chosen ? FontWeight.w700 : FontWeight.w500))),
             IconButton(
                 tooltip: '预览第 $page 页',
-                icon: const Icon(Icons.zoom_in_rounded),
+                icon: const Icon(AppIcons.zoomIn),
                 onPressed: () => preview(page))
           ])
         ]));
@@ -296,8 +296,8 @@ class _PdfPickerState extends State<_PdfPicker> {
                       if (narrow)
                         IconButton(
                             tooltip: '少字页 ${sparse.length}',
-                            icon: const Icon(Icons.filter_alt_outlined),
-                            selectedIcon: const Icon(Icons.filter_alt_rounded),
+                            icon: const Icon(AppIcons.filter),
+                            selectedIcon: const Icon(AppIcons.filter),
                             isSelected: filtered,
                             onPressed: () => filter(!filtered))
                       else

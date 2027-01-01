@@ -15,6 +15,7 @@ import '../widgets/settings/settings_section.dart';
 import '../widgets/settings/settings_tile.dart';
 import '../widgets/app_art_icon.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class WaterSectionDirectoryScreen extends StatefulWidget {
   const WaterSectionDirectoryScreen({super.key});
@@ -155,7 +156,7 @@ class _WaterSectionDirectoryScreenState
           contentPadding: EdgeInsets.zero,
           prefixIconConstraints: BoxConstraints(minWidth: 44, minHeight: 44),
           hintText: '搜索版块、关键词',
-          prefixIcon: Icon(Icons.search, size: 20),
+          prefixIcon: Icon(AppIcons.search, size: 20),
         ),
       ),
     );

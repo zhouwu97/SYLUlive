@@ -7,6 +7,7 @@ import '../../theme/app_motion.dart';
 import '../../theme/app_theme_tokens.dart';
 import 'agent_surface.dart';
 import 'lesson.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class LessonQuiz extends StatefulWidget {
   const LessonQuiz({
@@ -225,7 +226,7 @@ class _LessonQuizState extends State<LessonQuiz> {
               tooltip: '选择题目',
               color: t.card,
               surfaceTintColor: Colors.transparent,
-              icon: Icon(Icons.format_list_numbered_rounded,
+              icon: Icon(AppIcons.numberList,
                   color: t.textPrimary),
               initialValue: _position,
               onSelected: (position) => _show(_mode, position),
@@ -354,8 +355,8 @@ class _LessonQuizState extends State<LessonQuiz> {
             style: _secondaryButton(t),
             icon: Icon(
                 hint
-                    ? Icons.lightbulb_outline_rounded
-                    : Icons.chat_bubble_outline_rounded,
+                    ? AppIcons.bulb
+                    : AppIcons.comment,
                 size: 17),
             label: Text(hint ? '给我提示' : '追问本题'),
             onPressed: () => ask(index, hint, choice),
@@ -382,7 +383,7 @@ class _LessonQuizState extends State<LessonQuiz> {
           child: TextButton.icon(
             style: TextButton.styleFrom(foregroundColor: t.textSecondary),
             onPressed: () => setState(() => _previousOpen = !_previousOpen),
-            icon: Icon(_previousOpen ? Icons.expand_less : Icons.expand_more),
+            icon: Icon(_previousOpen ? AppIcons.up : AppIcons.down),
             label: Text(_previousOpen ? '收起前题题干' : '查看前题题干'),
           ),
         ),
@@ -482,8 +483,8 @@ class _LessonQuizState extends State<LessonQuiz> {
                     iconAlignment: IconAlignment.end,
                     icon: Icon(
                         _expanded
-                            ? Icons.expand_less_rounded
-                            : Icons.expand_more_rounded,
+                            ? AppIcons.up
+                            : AppIcons.down,
                         size: 18),
                     label: Text(_expanded ? '收起解析' : '展开解析'),
                   ),
@@ -580,10 +581,10 @@ class _LessonQuizState extends State<LessonQuiz> {
                   height: fontSize * 1.5,
                   child: Icon(
                       _paper
-                          ? Icons.radio_button_checked
+                          ? AppIcons.radioOn
                           : correct
-                              ? Icons.check_rounded
-                              : Icons.close_rounded,
+                              ? AppIcons.check
+                              : AppIcons.close,
                       size: 22,
                       color: mark),
                 ),

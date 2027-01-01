@@ -10,6 +10,7 @@ import '../../widgets/app_choice_chip.dart';
 import '../../widgets/competition/competition_page_scaffold.dart';
 import '../../widgets/competition/competition_ui_tokens.dart';
 import '../../widgets/app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CompetitionPreferenceScreen extends StatefulWidget {
   final CompetitionRepository repository;
@@ -307,7 +308,7 @@ class _CompetitionPreferenceScreenState
                           const SizedBox(height: 12),
                           FilledButton.icon(
                             onPressed: _load,
-                            icon: const Icon(Icons.refresh_rounded),
+                            icon: const Icon(AppIcons.refresh),
                             label: const Text('重试'),
                           ),
                         ],
@@ -648,7 +649,7 @@ class _CompetitionPreferenceScreenState
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.info_outline_rounded,
+          Icon(AppIcons.info,
               size: 18, color: CompetitionUiTokens.warningColor(isDark)),
           const SizedBox(width: 8),
           const Expanded(child: Text('“毕业补齐”仅表示你的参赛目标，不代表比赛一定可以获得毕业学分。')),

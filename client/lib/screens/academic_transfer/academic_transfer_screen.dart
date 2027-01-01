@@ -17,6 +17,7 @@ import '../../widgets/app_page_background.dart';
 import '../../widgets/campus/campus_theme.dart';
 import '../../widgets/fading_app_bar.dart';
 import '../scan_screen.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 enum _Phase { scanning, claiming, confirm, uploading, done, failed }
 
@@ -357,13 +358,13 @@ class _AcademicTransferScreenState extends State<AcademicTransferScreen> {
     final items = <(AcademicTransferPart, IconData, String, String)>[
       (
         AcademicTransferPart.schedules,
-        Icons.calendar_month_outlined,
+        AppIcons.cal,
         '课表',
         scheduleSubtitle()
       ),
       (
         AcademicTransferPart.grades,
-        Icons.bar_chart_outlined,
+        AppIcons.views,
         '成绩',
         bundle.grades.isEmpty
             ? '手机上还没有成绩，可先在成绩页读取'
@@ -371,19 +372,19 @@ class _AcademicTransferScreenState extends State<AcademicTransferScreen> {
       ),
       (
         AcademicTransferPart.exams,
-        Icons.event_note_outlined,
+        AppIcons.cal,
         '考试安排',
         bundle.exams.isEmpty ? '没有考试安排' : '${bundle.exams.length} 场'
       ),
       (
         AcademicTransferPart.erke,
-        Icons.workspace_premium_outlined,
+        AppIcons.medal,
         '二课',
         bundle.erke == null ? '手机上还没有二课资料，可先在二课页读取' : '学分汇总与 $activities 条活动'
       ),
       (
         AcademicTransferPart.physical,
-        Icons.directions_run_outlined,
+        AppIcons.run,
         '体测',
         bundle.count(AcademicTransferPart.physical) == 0
             ? '手机上还没有体测成绩，可先在体测页读取'
@@ -403,7 +404,7 @@ class _AcademicTransferScreenState extends State<AcademicTransferScreen> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.computer_outlined, color: accent),
+              Icon(AppIcons.monitor, color: accent),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -464,7 +465,7 @@ class _AcademicTransferScreenState extends State<AcademicTransferScreen> {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.lock_outline,
+            Icon(AppIcons.lock,
                 size: 16, color: Theme.of(context).hintColor),
             const SizedBox(width: 8),
             Expanded(
@@ -481,7 +482,7 @@ class _AcademicTransferScreenState extends State<AcademicTransferScreen> {
         const SizedBox(height: 22),
         FilledButton.icon(
           onPressed: _selected.isEmpty ? null : _upload,
-          icon: const Icon(Icons.send_outlined),
+          icon: const Icon(AppIcons.send),
           label: Text(_selected.isEmpty
               ? '请至少选择一项'
               : _error.isNotEmpty
@@ -503,7 +504,7 @@ class _AcademicTransferScreenState extends State<AcademicTransferScreen> {
 
   Widget _buildDone() {
     return _ResultView(
-      icon: Icons.check_circle_rounded,
+      icon: AppIcons.okFill,
       color: CampusTheme.green,
       title: '资料已发送',
       message: '请回到电脑查看课表。资料只在那个网页里显示，刷新或关闭网页后需要重新同步。',
@@ -514,7 +515,7 @@ class _AcademicTransferScreenState extends State<AcademicTransferScreen> {
 
   Widget _buildFailed() {
     return _ResultView(
-      icon: Icons.error_outline_rounded,
+      icon: AppIcons.warn,
       color: CampusTheme.orange,
       title: '同步没有完成',
       message: _error,

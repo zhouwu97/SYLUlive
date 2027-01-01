@@ -9,6 +9,7 @@ import 'agent_effort.dart' show effortColor;
 import 'agent_icon.dart';
 import 'agent_motion.dart';
 import 'agent_surface.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class AttachmentMenu extends StatelessWidget {
   const AttachmentMenu({
@@ -98,7 +99,7 @@ class AgentComposer extends StatelessWidget {
                       child: CircleAvatar(
                           radius: 11,
                           backgroundColor: t.textPrimary.withValues(alpha: .8),
-                          child: Icon(Icons.close_rounded,
+                          child: Icon(AppIcons.close,
                               size: 15, color: t.card)))))
         ]);
     return SingleChildScrollView(
@@ -114,7 +115,7 @@ class AgentComposer extends StatelessWidget {
                     fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => const SizedBox.square(
                         dimension: 58,
-                        child: Icon(Icons.broken_image_outlined)))),
+                        child: Icon(AppIcons.imageOff)))),
           if (file case final f?) ...[
             for (final (i, page) in f.pageImages.keys.indexed)
               tile(photos.length + i, AgentPdfTile(f, page, size: 58)),
@@ -238,7 +239,7 @@ class AgentComposer extends StatelessWidget {
                                             color: t.textPrimary
                                                 .withValues(alpha: .08 * v)),
                                         child: menu
-                                            ? const Icon(Icons.close_rounded,
+                                            ? const Icon(AppIcons.close,
                                                 size: 21)
                                             : AgentIcon(AgentIcons.plus,
                                                 color: enabled
@@ -271,7 +272,7 @@ class AgentComposer extends StatelessWidget {
                                     return IconButton.filledTonal(
                                       tooltip: '回到最新消息',
                                       icon: const Icon(
-                                          Icons.arrow_downward_rounded),
+                                          AppIcons.arrowDown),
                                       onPressed: () => scroll.jumpTo(
                                           scroll.position.maxScrollExtent),
                                     );
@@ -294,7 +295,7 @@ class AgentComposer extends StatelessWidget {
                                               color: active
                                                   ? t.onPrimaryFill
                                                   : t.textTertiary)
-                                          : Icon(Icons.stop_rounded,
+                                          : Icon(AppIcons.stop,
                                               size: 21, color: t.onPrimaryFill),
                                     ),
                                   )),

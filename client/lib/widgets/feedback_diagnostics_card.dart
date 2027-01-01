@@ -8,6 +8,7 @@ import '../theme/app_radius.dart';
 import '../utils/app_feedback.dart';
 import '../utils/app_time.dart';
 import 'app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 管理端与预览弹窗共用的工单诊断快照展示组件。
 ///
@@ -94,7 +95,7 @@ class _FeedbackDiagnosticsCardState extends State<FeedbackDiagnosticsCard> {
           tilePadding: EdgeInsets.zero,
           childrenPadding: const EdgeInsets.only(bottom: 10),
           leading: Icon(
-            Icons.monitor_heart_outlined,
+            AppIcons.pulse,
             size: 18,
             color: Theme.of(context).colorScheme.primary,
           ),
@@ -134,13 +135,13 @@ class _FeedbackDiagnosticsCardState extends State<FeedbackDiagnosticsCard> {
               if (parsed.prettyJson != null)
                 IconButton(
                   tooltip: '复制完整诊断 JSON',
-                  icon: const Icon(Icons.copy_all_outlined, size: 18),
+                  icon: const Icon(AppIcons.copy, size: 18),
                   onPressed: () {
                     Clipboard.setData(ClipboardData(text: parsed.prettyJson!));
                     AppFeedback.showSnackBar(context, '已复制完整诊断 JSON');
                   },
                 ),
-              const Icon(Icons.expand_more),
+              const Icon(AppIcons.down),
             ],
           ),
           children: [
@@ -180,7 +181,7 @@ class _FeedbackDiagnosticsCardState extends State<FeedbackDiagnosticsCard> {
       ),
       child: const Row(
         children: [
-          Icon(Icons.warning_amber_rounded, size: 16, color: Color(0xFFD97706)),
+          Icon(AppIcons.warn, size: 16, color: Color(0xFFD97706)),
           SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -261,7 +262,7 @@ class _FeedbackDiagnosticsCardState extends State<FeedbackDiagnosticsCard> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const Icon(
-                    Icons.error_outline,
+                    AppIcons.warn,
                     size: 13,
                     color: Color(0xFFDC2626),
                   ),
@@ -454,7 +455,7 @@ class _FeedbackDiagnosticsCardState extends State<FeedbackDiagnosticsCard> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.copy,
+                          Icon(AppIcons.copy,
                               size: 12,
                               color: Theme.of(context).colorScheme.primary),
                           const SizedBox(width: 3),

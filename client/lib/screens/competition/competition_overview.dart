@@ -145,10 +145,10 @@ extension _CompetitionOverview on _CompetitionCenterScreenState {
           children: [
             Icon(
               warning
-                  ? Icons.cloud_off_outlined
+                  ? AppIcons.offline
                   : (_model._profileReady
-                      ? Icons.auto_awesome_outlined
-                      : Icons.badge_outlined),
+                      ? AppIcons.spark
+                      : AppIcons.idCard),
               size: 18,
               color: accent,
             ),

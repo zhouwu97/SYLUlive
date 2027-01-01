@@ -20,6 +20,7 @@ import '../motion/long_press_menu.dart';
 import '../post_content_link_text.dart';
 import 'reply_image_media.dart';
 import 'visible_reply_body.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 投票详情里回复的点赞，列表和点开后的回复页共用同一份状态。
 class PostReplyLikes extends ChangeNotifier {
@@ -157,7 +158,7 @@ class PostReplyEmpty extends StatelessWidget {
       child: Center(
         child: Column(
           children: [
-            Icon(Icons.chat_bubble_outline, size: 36, color: color),
+            Icon(AppIcons.comment, size: 36, color: color),
             const SizedBox(height: 10),
             Text('还没有回复，来说点什么吧', style: TextStyle(fontSize: 13, color: color)),
           ],
@@ -291,7 +292,7 @@ class PostReplyThread extends StatelessWidget {
                       ),
                     ),
                   ),
-                  Icon(Icons.keyboard_arrow_right_rounded,
+                  Icon(AppIcons.right,
                       size: 17, color: color),
                 ],
               ),
@@ -384,7 +385,7 @@ class PostReplyItem extends StatelessWidget {
             CircleAvatar(
               radius: _radius,
               backgroundColor: tokens.surfaceMuted,
-              child: Icon(Icons.person_off_outlined,
+              child: Icon(AppIcons.userRemove,
                   size: _radius, color: tokens.textTertiary),
             ),
             SizedBox(width: _gap),
@@ -456,7 +457,7 @@ class PostReplyItem extends StatelessWidget {
             if (reply.hasTextContent)
               LongPressMenuItem(
                 label: '选择文字',
-                icon: Icons.text_fields_rounded,
+                icon: AppIcons.text,
                 onTap: () => showSelectTextDialog(context, reply.bodyContent),
               ),
             ...items.skip(1),
@@ -692,7 +693,7 @@ class _ReplyContentState extends State<_ReplyContent> {
                 ? const SizedBox(
                     width: _stickerSize,
                     height: _stickerSize,
-                    child: Icon(Icons.broken_image_outlined),
+                    child: Icon(AppIcons.imageOff),
                   )
                 : Image.asset(
                     sticker.thumbnailAsset,
@@ -807,8 +808,8 @@ class _ReplyLikeButton extends StatelessWidget {
       count: reply.likeCount,
       onTap: pending ? null : onTap,
       iconKey: ValueKey('reply-like-icon-${reply.id}-${reply.isLiked}'),
-      activeIcon: Icons.favorite,
-      idleIcon: Icons.favorite_border,
+      activeIcon: AppIcons.heartFill,
+      idleIcon: AppIcons.heart,
       idleColor: Theme.of(context).colorScheme.onSurfaceVariant,
       size: 17,
       gap: 4,

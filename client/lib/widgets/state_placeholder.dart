@@ -4,6 +4,7 @@ import '../theme/app_theme_tokens.dart';
 
 import '../theme/app_motion.dart';
 import 'app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 统一空态 / 加载态 / 错误态占位组件。
 ///
@@ -45,13 +46,10 @@ class StatePlaceholder extends StatelessWidget {
   final bool compact;
 
   /// 只给普通等待、失败和空态使用主题插画，访问限制保留原图标。
-  bool get _looksLikeError => <IconData?>[
-        Icons.error_outline,
-        Icons.error_outline_rounded,
-        Icons.cloud_off_outlined,
-        Icons.cloud_off_rounded,
-        Icons.wifi_off,
-        Icons.wifi_off_rounded,
+  bool get _looksLikeError => const [
+        AppIcons.warn,
+        AppIcons.offline,
+        AppIcons.wifiOff,
       ].contains(icon);
 
   @override
@@ -85,12 +83,7 @@ class StatePlaceholder extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   ThemeStateArt(
-                    enabled: !{
-                      Icons.lock_outline,
-                      Icons.lock_outline_rounded,
-                      Icons.lock_rounded,
-                      Icons.lock
-                    }.contains(icon),
+                    enabled: icon != AppIcons.lock,
                     loading: loading,
                     error: _looksLikeError,
                     size: tight ? 64 : compact ? 96 : 132,

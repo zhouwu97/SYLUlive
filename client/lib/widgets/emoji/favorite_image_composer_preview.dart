@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../config/api_constants.dart';
 import '../../services/emoji_favorite_service.dart';
 import '../../utils/private_message_media_cache.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class FavoriteImageComposerPreview extends StatelessWidget {
   const FavoriteImageComposerPreview({
@@ -46,7 +47,7 @@ class FavoriteImageComposerPreview extends StatelessWidget {
               errorWidget: (_, __, ___) => const SizedBox(
                 width: 60,
                 height: 60,
-                child: Icon(Icons.broken_image_outlined),
+                child: Icon(AppIcons.imageOff),
               ),
             ),
           ),
@@ -61,7 +62,7 @@ class FavoriteImageComposerPreview extends StatelessWidget {
             key: const ValueKey('remove-selected-favorite-image'),
             tooltip: '移除收藏图片',
             onPressed: enabled ? onRemove : null,
-            icon: const Icon(Icons.close_rounded),
+            icon: const Icon(AppIcons.close),
           ),
         ],
       ),

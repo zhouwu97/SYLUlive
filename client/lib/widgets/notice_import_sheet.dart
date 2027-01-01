@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '../providers/auth_provider.dart';
 import '../services/schedule/notice_import.dart';
 import '../theme/app_theme_tokens.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class NoticeImportSheet<T, R> extends StatefulWidget {
   const NoticeImportSheet({
@@ -313,7 +314,7 @@ class _NoticeImportSheetState<T, R> extends State<NoticeImportSheet<T, R>> {
           child: IconButton(
             tooltip: '关闭',
             onPressed: _saving ? null : () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.close_rounded),
+            icon: const Icon(AppIcons.close),
           ),
         ),
       ],
@@ -349,7 +350,7 @@ class _NoticeImportSheetState<T, R> extends State<NoticeImportSheet<T, R>> {
                     minimumSize: const Size(0, 48),
                   ),
                   icon:
-                      const Icon(Icons.add_photo_alternate_outlined, size: 20),
+                      const Icon(AppIcons.imageAdd, size: 20),
                   label: const Text('选择图片'),
                 ),
               )
@@ -360,7 +361,7 @@ class _NoticeImportSheetState<T, R> extends State<NoticeImportSheet<T, R>> {
                     _photoPreview(context, bytes, width: 64, height: 38)
                   else
                     Icon(
-                      Icons.image_outlined,
+                      AppIcons.image,
                       size: 20,
                       color: theme.colorScheme.primary,
                     ),
@@ -382,7 +383,7 @@ class _NoticeImportSheetState<T, R> extends State<NoticeImportSheet<T, R>> {
                                 _contentChanged();
                               }),
                       tooltip: '移除图片',
-                      icon: const Icon(Icons.close_rounded, size: 20),
+                      icon: const Icon(AppIcons.close, size: 20),
                     ),
                   ),
                 ],
@@ -594,7 +595,7 @@ class _NoticeImportSheetState<T, R> extends State<NoticeImportSheet<T, R>> {
             Row(
               children: [
                 Icon(
-                  Icons.info_outline_rounded,
+                  AppIcons.info,
                   size: 16,
                   color: tokens.textSecondary,
                 ),

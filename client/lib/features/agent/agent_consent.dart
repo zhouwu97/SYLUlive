@@ -8,6 +8,7 @@ import '../../theme/app_theme_tokens.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/motion/loading_motion.dart';
 import 'agent_surface.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 enum PermissionChoice { once, conversation, always, deny }
 
@@ -121,13 +122,13 @@ class ConsentCard extends StatelessWidget {
               AgentAskTitle('允许助手读取你的$name？', '用来$purpose。'),
               const SizedBox(height: 12),
               if (request.refresh)
-                const AgentFact(Icons.sync_rounded, '先从学校拉最新数据',
+                const AgentFact(AppIcons.sync, '先从学校拉最新数据',
                     note: '失败或超时时用本机缓存'),
               if (request.receiver case final receiver?)
-                AgentFact(Icons.send_rounded, '直接发送至 $receiver',
+                AgentFact(AppIcons.send, '直接发送至 $receiver',
                     note: '由你选择的服务商处理，按该服务商的政策留存')
               else
-                const AgentFact(Icons.send_rounded, '内容经本站转发给模型',
+                const AgentFact(AppIcons.send, '内容经本站转发给模型',
                     note: '本站代理不保存对话正文'),
               const SizedBox(height: 16),
               option(PermissionChoice.once, '仅此一次'),

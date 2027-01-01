@@ -8,6 +8,7 @@ import '../../theme/app_theme_tokens.dart';
 import '../../utils/image_decode_size.dart';
 import '../../utils/post_image_cache.dart';
 import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 回复图片的分层预览组件。
 ///
@@ -178,7 +179,7 @@ class ReplyImageMedia extends StatelessWidget {
       return SizedBox(
         width: width,
         height: height,
-        child: const Icon(Icons.broken_image_outlined),
+        child: const Icon(AppIcons.imageOff),
       );
     }
     return CachedNetworkImage(
@@ -207,7 +208,7 @@ class ReplyImageMedia extends StatelessWidget {
               : SizedBox(
                   width: width,
                   height: height,
-                  child: const Icon(Icons.broken_image_outlined),
+                  child: const Icon(AppIcons.imageOff),
                 ),
     );
   }

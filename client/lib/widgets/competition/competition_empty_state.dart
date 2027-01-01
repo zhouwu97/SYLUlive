@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'competition_ui_tokens.dart';
 import '../app_card.dart';
 import '../../theme/app_colors.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CompetitionEmptyState extends StatelessWidget {
   final VoidCallback onPrimaryTap;
@@ -34,7 +35,7 @@ class CompetitionEmptyState extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            Icons.inbox_rounded,
+            AppIcons.inbox,
             size: 42,
             color: CompetitionUiTokens.subColor(isDark).withValues(alpha: 0.5),
           ),

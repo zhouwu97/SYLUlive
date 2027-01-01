@@ -11,6 +11,7 @@ import '../../widgets/team/team_ui_tokens.dart';
 import '../../widgets/app_card.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class TeamApplicationManageScreen extends StatefulWidget {
   final TeamRecruitment recruitment;
@@ -206,7 +207,7 @@ class _TeamApplicationManageScreenState
                         physics: const AlwaysScrollableScrollPhysics(),
                         children: [
                           const SizedBox(height: 120),
-                          Icon(Icons.wifi_off_rounded,
+                          Icon(AppIcons.wifiOff,
                               size: 34, color: TeamUiTokens.subtitle(isDark)),
                           const SizedBox(height: 12),
                           Center(child: AppContentSurface.reading(child: Text(loadError))),
@@ -232,7 +233,7 @@ class _TeamApplicationManageScreenState
                                       color: TeamUiTokens.accentSoft(isDark),
                                       borderRadius: BorderRadius.circular(20),
                                     ),
-                                    child: Icon(Icons.inbox_outlined,
+                                    child: Icon(AppIcons.inbox,
                                         size: 30,
                                         color: TeamUiTokens.accent(isDark)),
                                   ),
@@ -335,7 +336,7 @@ class _ApplicationCard extends StatelessWidget {
                       side: const BorderSide(color: Color(0xFFC93434)),
                     ),
                     onPressed: reviewing ? null : () => onRemove(application),
-                    icon: const Icon(Icons.person_remove_outlined),
+                    icon: const Icon(AppIcons.userRemove),
                     label: Text(reviewing ? '处理中…' : '移除成员'),
                   ),
                 ),

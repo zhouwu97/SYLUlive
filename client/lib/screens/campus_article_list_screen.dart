@@ -17,6 +17,7 @@ import '../theme/app_haptics.dart';
 import 'package:shenliyuan/widgets/motion/loading_motion.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 全部校园资讯列表页。
 ///
@@ -394,7 +395,7 @@ class _CampusArticleListScreenState extends State<CampusArticleListScreen> {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
-            Icons.inbox_rounded,
+            AppIcons.inbox,
             size: 56,
             color: isDark ? Colors.white30 : CampusTheme.subText,
           ),
@@ -427,7 +428,7 @@ class _CampusArticleListScreenState extends State<CampusArticleListScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
-              Icons.cloud_off_rounded,
+              AppIcons.offline,
               size: 56,
               color: isDark ? Colors.white30 : CampusTheme.subText,
             ),

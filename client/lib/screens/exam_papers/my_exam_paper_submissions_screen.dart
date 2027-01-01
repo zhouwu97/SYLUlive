@@ -17,6 +17,7 @@ import 'exam_paper_upload_screen.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import 'package:shenliyuan/widgets/motion/loading_motion.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class MyExamPaperSubmissionsScreen extends StatefulWidget {
   final ExamPaperService service;
@@ -302,7 +303,7 @@ class _MyExamPaperSubmissionsScreenState
     if (_loading) return const ExamPaperListSkeleton();
     if (_error != null) {
       return ExamPaperEmptyState(
-        icon: Icons.cloud_off_outlined,
+        icon: AppIcons.offline,
         title: '投稿记录加载失败',
         message: _error!,
         primaryActionLabel: '重试',
@@ -319,7 +320,7 @@ class _MyExamPaperSubmissionsScreenState
             SizedBox(
               height: 430,
               child: ExamPaperEmptyState(
-                icon: Icons.upload_file_outlined,
+                icon: AppIcons.fileUp,
                 title: filtered ? '该状态下没有投稿' : '还没有试卷投稿',
                 message: filtered ? '可以切换其他状态查看投稿记录。' : '投稿通过管理员审核后会收录到试卷库。',
                 primaryActionLabel: filtered ? null : '去投稿',
@@ -389,7 +390,7 @@ class _MyExamPaperSubmissionsScreenState
     if (paper.isPending) {
       return Row(
         children: [
-          Icon(Icons.schedule, size: 16, color: Colors.orange.shade700),
+          Icon(AppIcons.clock, size: 16, color: Colors.orange.shade700),
           const SizedBox(width: 6),
           const Expanded(child: Text('管理员审核中')),
           TextButton(
@@ -408,7 +409,7 @@ class _MyExamPaperSubmissionsScreenState
     if (paper.isPublished) {
       return Row(
         children: [
-          Icon(Icons.check_circle_outline,
+          Icon(AppIcons.ok,
               size: 16, color: Colors.green.shade700),
           const SizedBox(width: 6),
           const Expanded(child: Text('已收录至试卷库')),
@@ -417,7 +418,7 @@ class _MyExamPaperSubmissionsScreenState
                 _deleting.contains(paper.id) ? null : () => _delete(paper),
             style:
                 TextButton.styleFrom(foregroundColor: theme.colorScheme.error),
-            icon: const Icon(Icons.delete_outline, size: 18),
+            icon: const Icon(AppIcons.trash, size: 18),
             label: const Text('删除'),
           ),
         ],
@@ -442,7 +443,7 @@ class _MyExamPaperSubmissionsScreenState
             children: [
               TextButton.icon(
                 onPressed: () => _openUpload(paper),
-                icon: const Icon(Icons.refresh, size: 18),
+                icon: const Icon(AppIcons.refresh, size: 18),
                 label: const Text('重新投稿'),
               ),
               TextButton.icon(
@@ -451,7 +452,7 @@ class _MyExamPaperSubmissionsScreenState
                 style: TextButton.styleFrom(
                   foregroundColor: theme.colorScheme.error,
                 ),
-                icon: const Icon(Icons.delete_outline, size: 18),
+                icon: const Icon(AppIcons.trash, size: 18),
                 label: const Text('删除'),
               ),
             ],

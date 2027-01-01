@@ -14,6 +14,7 @@ import '../widgets/canteen/canteen_status_image.dart';
 import 'canteen_dish_detail_screen.dart';
 import '../widgets/app_card.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 商家菜品列表页。
 class CanteenDishListScreen extends StatefulWidget {
@@ -37,7 +38,7 @@ class _CanteenDishListScreenState extends State<CanteenDishListScreen> {
   bool _isLoading = true;
   bool _loadFailed = false;
   String? _errorSubtitle;
-  IconData _errorIcon = Icons.cloud_off_rounded;
+  IconData _errorIcon = AppIcons.offline;
 
   @override
   void initState() {
@@ -61,8 +62,8 @@ class _CanteenDishListScreenState extends State<CanteenDishListScreen> {
         _loadFailed = dishes == null;
         _errorSubtitle = errorMsg;
         _errorIcon = errorMsg.contains('网络')
-            ? Icons.wifi_off_rounded
-            : Icons.cloud_off_rounded;
+            ? AppIcons.wifiOff
+            : AppIcons.offline;
       });
     }
   }
@@ -89,20 +90,20 @@ class _CanteenDishListScreenState extends State<CanteenDishListScreen> {
   CanteenEmptyState _buildEmptyState() {
     if (widget.offline) {
       return const CanteenEmptyState(
-        icon: Icons.restaurant_menu_rounded,
+        icon: AppIcons.bowl,
         title: '暂无收录菜品',
         subtitle: '所属商家已下架',
       );
     }
     if (_dishes.isEmpty) {
       return const CanteenEmptyState(
-        icon: Icons.restaurant_menu_rounded,
+        icon: AppIcons.bowl,
         title: '暂无收录菜品',
         subtitle: '发表食堂评价时填写菜品名称即可自动收录',
       );
     }
     return const CanteenEmptyState(
-      icon: Icons.photo_camera_back_rounded,
+      icon: AppIcons.image,
       title: '暂无菜品实拍',
       subtitle: '发表评价时关联菜品并上传实拍即可展示在这里',
     );
@@ -136,7 +137,7 @@ class _CanteenDishListScreenState extends State<CanteenDishListScreen> {
               context.watch<AuthProvider?>()?.user?.isSuperAdmin == true)
             IconButton(
               tooltip: '菜品管理',
-              icon: const Icon(Icons.edit_note_rounded),
+              icon: const Icon(AppIcons.edit),
               onPressed: () async {
                 await Navigator.push(
                   context,
@@ -264,7 +265,7 @@ class _GridDishCard extends StatelessWidget {
       color: CanteenTheme.surfaceMutedBg(isDark),
       alignment: Alignment.center,
       child: Icon(
-        Icons.restaurant_rounded,
+        AppIcons.bowl,
         size: 30,
         color: CanteenTheme.textTertiaryColor(isDark),
       ),

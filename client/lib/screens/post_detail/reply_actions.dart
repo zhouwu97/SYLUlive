@@ -227,7 +227,7 @@ extension _ReplyActions on _PostDetailScreenState {
     return [
       LongPressMenuItem(
         label: '复制',
-        icon: Icons.copy_outlined,
+        icon: AppIcons.copy,
         onTap: () {
           Clipboard.setData(ClipboardData(text: r.content));
           AppFeedback.showSnackBar(context, '已复制');
@@ -236,14 +236,14 @@ extension _ReplyActions on _PostDetailScreenState {
       if (!isOwn)
         LongPressMenuItem(
           label: '举报',
-          icon: Icons.flag_outlined,
+          icon: AppIcons.flag,
           onTap: () =>
               showReportSheet(context, targetId: r.id, targetType: 'reply'),
         ),
       if (isOwn || user?.isAdmin == true)
         LongPressMenuItem(
           label: '删除',
-          icon: Icons.delete_outline,
+          icon: AppIcons.trash,
           danger: true,
           onTap: () => _deleteReply(r, onDeleted: onDeleted),
         ),
@@ -260,7 +260,7 @@ extension _ReplyActions on _PostDetailScreenState {
       builder: (context) => SafeArea(
         child: ListTile(
           leading: Icon(
-            isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+            isFavorite ? AppIcons.heartFill : AppIcons.heart,
           ),
           title: Text(isFavorite ? '取消收藏' : '收藏'),
           onTap: () => Navigator.pop(context, true),
@@ -289,7 +289,7 @@ extension _ReplyActions on _PostDetailScreenState {
       builder: (context) => SafeArea(
         child: ListTile(
           leading: Icon(
-            isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+            isFavorite ? AppIcons.heartFill : AppIcons.heart,
           ),
           title: Text(isFavorite ? '取消收藏' : '收藏'),
           onTap: () => Navigator.pop(context, true),

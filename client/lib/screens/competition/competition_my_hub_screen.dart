@@ -17,6 +17,7 @@ import 'competition_preference_screen.dart';
 import '../../widgets/app_card.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../widgets/settings/settings_switch.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CompetitionMyHubScreen extends StatefulWidget {
   final CompetitionRepository repository;
@@ -421,7 +422,7 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
           trailing: IconButton(
             tooltip: '重试',
             onPressed: _loadAIAccess,
-            icon: const Icon(Icons.refresh_rounded),
+            icon: const Icon(AppIcons.refresh),
           ),
         ),
       ]);
@@ -458,7 +459,7 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
           IconButton(
             tooltip: '重试',
             onPressed: onRetry,
-            icon: const Icon(Icons.refresh_rounded),
+            icon: const Icon(AppIcons.refresh),
           ),
         ],
       ),

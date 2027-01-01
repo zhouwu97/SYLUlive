@@ -28,6 +28,7 @@ import 'blocks.dart';
 import 'language.dart';
 import 'svg_painter.dart';
 import 'svg_shapes.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 part 'layout.dart';
 part 'layout_content.dart';
@@ -350,7 +351,7 @@ class _FigureViewState extends State<FigureView> {
             final enabled = host?.onAsk != null && n.props['disabled'] != true;
             return OutlinedButton.icon(
               onPressed: enabled ? () => _ask(context, question) : null,
-              icon: const Icon(Icons.chat_bubble_outline_rounded, size: 17),
+              icon: const Icon(AppIcons.comment, size: 17),
               label: Text(question),
             );
         }
@@ -459,7 +460,7 @@ class _RevisionPlanState extends State<_RevisionPlan> {
           if (widget.ask != null && TickerMode.valuesOf(context).enabled)
             IconButton(
                 tooltip: '学习第 ${i + 1} 项',
-                icon: const Icon(Icons.play_arrow_rounded),
+                icon: const Icon(AppIcons.play),
                 onPressed: () => widget.ask!(i)),
         ]),
     ]);

@@ -15,6 +15,7 @@ import '../user_home_screen.dart';
 import '../../widgets/app_card.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class PollCenterScreen extends StatefulWidget {
   final String initialSort;
@@ -103,7 +104,7 @@ class _PollCenterScreenState extends State<PollCenterScreen>
           GlassCapsuleActions(children: [
             IconButton(
               tooltip: '我的投票',
-              icon: const Icon(Icons.person_outline),
+              icon: const Icon(AppIcons.me),
               onPressed: () => Navigator.push(context,
                   MaterialPageRoute(builder: (_) => const MyPollsScreen())),
             ),

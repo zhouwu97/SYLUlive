@@ -26,6 +26,7 @@ import '../theme/app_colors.dart';
 import '../widgets/motion/segment_switch.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CampusRankingScreen extends StatefulWidget {
   const CampusRankingScreen({super.key});
@@ -109,7 +110,7 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
                 context.watch<AuthProvider>().user?.isAdmin == true)
               IconButton(
                 tooltip: '管理',
-                icon: const Icon(Icons.tune_rounded),
+                icon: const Icon(AppIcons.filter),
                 onPressed: () async {
                   await Navigator.of(context).push(
                     MaterialPageRoute(
@@ -121,7 +122,7 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
               ),
             IconButton(
               tooltip: _tabCtrl.index == 0 ? '添加授课教师' : '添加专业',
-              icon: const Icon(Icons.add_rounded),
+              icon: const Icon(AppIcons.plus),
               onPressed: _showAddDialog,
             ),
           ]),
@@ -174,7 +175,7 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Icon(
-              Icons.info_outline,
+              AppIcons.info,
               size: 18,
               color: RankingTokens.teacherAccent(isDark),
             ),
@@ -196,7 +197,7 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
                 final prefs = await AppPreferencesStore.getInstance();
                 await prefs.setBool('has_shown_teacher_disclaimer', true);
               },
-              child: Icon(Icons.close,
+              child: Icon(AppIcons.close,
                   size: 16, color: RankingTokens.subColor(isDark)),
             ),
           ],
@@ -227,7 +228,7 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
                 color: RankingTokens.mutedColor(isDark),
               ),
               prefixIcon: Icon(
-                Icons.search_rounded,
+                AppIcons.search,
                 size: 20,
                 color: RankingTokens.subColor(isDark),
               ),
@@ -270,7 +271,7 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
                     const SizedBox(height: 12),
                     OutlinedButton.icon(
                       onPressed: () => provider.loadSubjects(force: true),
-                      icon: const Icon(Icons.refresh, size: 16),
+                      icon: const Icon(AppIcons.refresh, size: 16),
                       label: const Text('重试'),
                     ),
                   ],
@@ -658,7 +659,7 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
                         isDark: isDark,
                         accent: accent,
                         accentSoft: accentSoft,
-                        icon: Icons.school_rounded,
+                        icon: AppIcons.campus,
                         title: '添加授课教师',
                         subtitle: '同名同课程不可重复；不同课程可分别添加',
                       ),
@@ -671,7 +672,7 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
                           isDark: isDark,
                           accent: accent,
                           hint: '教师姓名',
-                          icon: Icons.person_rounded,
+                          icon: AppIcons.meFill,
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -687,7 +688,7 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
                           isDark: isDark,
                           accent: accent,
                           hint: '搜索课程，例如 高等数学A2',
-                          icon: Icons.book_rounded,
+                          icon: AppIcons.book,
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -705,7 +706,7 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
                           ),
                           child: Row(
                             children: [
-                              Icon(Icons.error_outline_rounded,
+                              Icon(AppIcons.warn,
                                   size: 18, color: warningColor),
                               const SizedBox(width: 8),
                               Expanded(
@@ -768,35 +769,35 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
                           isDark,
                           accent,
                           '将添加到「$selectedCourse」',
-                          Icons.check_circle_rounded,
+                          AppIcons.okFill,
                         )
                       else if (hasSimilar && !createNew)
                         _addSheetStatusChip(
                           isDark,
                           warningColor,
                           '请选择已有课程，避免重复创建',
-                          Icons.warning_amber_rounded,
+                          AppIcons.warn,
                         )
                       else if (trimmed.isEmpty)
                         _addSheetStatusChip(
                           isDark,
                           null,
                           '输入课程名以搜索已有学科',
-                          Icons.info_outline_rounded,
+                          AppIcons.info,
                         )
                       else if (!hasSimilar && !createNew)
                         _addSheetStatusChip(
                           isDark,
                           null,
                           '没有匹配，可点下方创建新课程',
-                          Icons.info_outline_rounded,
+                          AppIcons.info,
                         )
                       else if (createNew)
                         _addSheetStatusChip(
                           isDark,
                           accent,
                           '将创建新课程「$trimmed」',
-                          Icons.check_circle_rounded,
+                          AppIcons.okFill,
                         ),
                       Flexible(
                         child: SingleChildScrollView(
@@ -844,7 +845,7 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
                                             borderRadius:
                                                 BorderRadius.circular(10),
                                           ),
-                                          child: Icon(Icons.book_rounded,
+                                          child: Icon(AppIcons.book,
                                               size: 18, color: accent),
                                         ),
                                         const SizedBox(width: 10),
@@ -880,7 +881,7 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
                                           ),
                                         ),
                                         if (selectedCourse == s.name)
-                                          Icon(Icons.check_circle_rounded,
+                                          Icon(AppIcons.okFill,
                                               size: 20, color: accent),
                                       ],
                                     ),
@@ -909,7 +910,7 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
                                     ),
                                     child: Row(
                                       children: [
-                                        Icon(Icons.add_circle_outline_rounded,
+                                        Icon(AppIcons.plusCircle,
                                             size: 20, color: accent),
                                         const SizedBox(width: 10),
                                         Expanded(
@@ -1029,7 +1030,7 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
                         isDark: isDark,
                         accent: accent,
                         accentSoft: accentSoft,
-                        icon: Icons.workspace_premium_rounded,
+                        icon: AppIcons.medal,
                         title: '添加专业',
                         subtitle: '搜索已有专业并选择标准名，避免重复',
                       ),
@@ -1046,7 +1047,7 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
                           isDark: isDark,
                           accent: accent,
                           hint: '搜索专业，例如 机械',
-                          icon: Icons.school_rounded,
+                          icon: AppIcons.campus,
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -1083,35 +1084,35 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
                           isDark,
                           accent,
                           '将添加到「$selectedMajor」',
-                          Icons.check_circle_rounded,
+                          AppIcons.okFill,
                         )
                       else if (hasSimilar && !createNew)
                         _addSheetStatusChip(
                           isDark,
                           warningColor,
                           '请选择已有专业，避免重复创建',
-                          Icons.warning_amber_rounded,
+                          AppIcons.warn,
                         )
                       else if (trimmed.isEmpty)
                         _addSheetStatusChip(
                           isDark,
                           null,
                           '输入专业名以搜索',
-                          Icons.info_outline_rounded,
+                          AppIcons.info,
                         )
                       else if (!hasSimilar && !createNew)
                         _addSheetStatusChip(
                           isDark,
                           null,
                           '没有匹配，可点下方创建新专业',
-                          Icons.info_outline_rounded,
+                          AppIcons.info,
                         )
                       else if (createNew)
                         _addSheetStatusChip(
                           isDark,
                           accent,
                           '将创建新专业「$trimmed」',
-                          Icons.check_circle_rounded,
+                          AppIcons.okFill,
                         ),
                       Flexible(
                         child: SingleChildScrollView(
@@ -1160,7 +1161,7 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
                                                 BorderRadius.circular(10),
                                           ),
                                           child: Icon(
-                                              Icons.workspace_premium_rounded,
+                                              AppIcons.medal,
                                               size: 18,
                                               color: accent),
                                         ),
@@ -1197,7 +1198,7 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
                                           ),
                                         ),
                                         if (selectedMajor == s.name)
-                                          Icon(Icons.check_circle_rounded,
+                                          Icon(AppIcons.okFill,
                                               size: 20, color: accent),
                                       ],
                                     ),
@@ -1226,7 +1227,7 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
                                     ),
                                     child: Row(
                                       children: [
-                                        Icon(Icons.add_circle_outline_rounded,
+                                        Icon(AppIcons.plusCircle,
                                             size: 20, color: accent),
                                         const SizedBox(width: 10),
                                         Expanded(

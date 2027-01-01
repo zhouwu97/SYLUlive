@@ -26,6 +26,7 @@ import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import 'package:shenliyuan/widgets/motion/loading_motion.dart';
 import 'package:shenliyuan/theme/app_haptics.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 typedef ExamPaperServiceFactory = ExamPaperService Function(AuthProvider auth);
 
@@ -423,12 +424,12 @@ class _ExamPaperLibraryScreenState extends State<ExamPaperLibraryScreen> {
                 IconButton(
                   tooltip: '我的投稿',
                   onPressed: _openMySubmissions,
-                  icon: const Icon(Icons.inventory_2_outlined),
+                  icon: const Icon(AppIcons.box),
                 ),
                 IconButton(
                   tooltip: '投稿',
                   onPressed: _openUpload,
-                  icon: const Icon(Icons.upload_outlined),
+                  icon: const Icon(AppIcons.upload),
                 ),
               ],
             ])
@@ -506,7 +507,7 @@ class _ExamPaperLibraryScreenState extends State<ExamPaperLibraryScreen> {
     if (_loading) return const ExamPaperListSkeleton();
     if (_error != null && _items.isEmpty) {
       return ExamPaperEmptyState(
-        icon: Icons.cloud_off_outlined,
+        icon: AppIcons.offline,
         title: '试卷加载失败',
         message: _error!,
         primaryActionLabel: '重试',
@@ -522,7 +523,7 @@ class _ExamPaperLibraryScreenState extends State<ExamPaperLibraryScreen> {
             SizedBox(
               height: 430,
               child: ExamPaperEmptyState(
-                icon: Icons.library_books_outlined,
+                icon: AppIcons.book,
                 title: _hasQuery ? '没有找到匹配的试卷' : '还没有试卷',
                 message: _hasQuery ? '可以清除当前条件，或投稿这门课的试卷。' : '分享历年试卷，帮助更多同学复习。',
                 primaryActionLabel: _hasQuery ? '清除筛选' : '投稿第一份试卷',
@@ -544,7 +545,7 @@ class _ExamPaperLibraryScreenState extends State<ExamPaperLibraryScreen> {
         if (_error != null)
           MaterialBanner(
             content: Text(_error!),
-            leading: const Icon(Icons.cloud_off_outlined),
+            leading: const Icon(AppIcons.offline),
             actions: [
               TextButton(
                 onPressed: () => _load(refresh: true),

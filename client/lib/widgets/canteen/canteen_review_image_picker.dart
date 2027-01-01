@@ -14,6 +14,7 @@ import '../../services/canteen_review_draft_repository.dart';
 import 'canteen_theme.dart';
 import 'canteen_status_image.dart';
 import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 商家评价图片选择与草稿暂存组件。
 ///
@@ -137,7 +138,7 @@ class _CanteenReviewImagePickerState extends State<CanteenReviewImagePicker> {
             child: Wrap(
               children: [
                 ListTile(
-                  leading: const Icon(Icons.photo_library_outlined),
+                  leading: const Icon(AppIcons.images),
                   title: const Text('从相册选择'),
                   onTap: () {
                     Navigator.pop(sheetContext);
@@ -145,7 +146,7 @@ class _CanteenReviewImagePickerState extends State<CanteenReviewImagePicker> {
                   },
                 ),
                 ListTile(
-                  leading: const Icon(Icons.camera_alt_outlined),
+                  leading: const Icon(AppIcons.camera),
                   title: const Text('拍照'),
                   onTap: () {
                     Navigator.pop(sheetContext);
@@ -265,7 +266,7 @@ class _CanteenReviewImagePickerState extends State<CanteenReviewImagePicker> {
         ),
         errorWidget: (_, __, ___) => Container(
           color: CanteenTheme.surfaceMutedBg(isDark),
-          child: const Icon(Icons.broken_image, color: Colors.grey),
+          child: const Icon(AppIcons.imageOff, color: Colors.grey),
         ),
       );
     } else if (image.localPath != null) {
@@ -276,13 +277,13 @@ class _CanteenReviewImagePickerState extends State<CanteenReviewImagePicker> {
           fit: BoxFit.cover,
           errorBuilder: (_, __, ___) => Container(
             color: CanteenTheme.surfaceMutedBg(isDark),
-            child: const Icon(Icons.broken_image, color: Colors.grey),
+            child: const Icon(AppIcons.imageOff, color: Colors.grey),
           ),
         );
       } else {
         content = Container(
           color: CanteenTheme.surfaceMutedBg(isDark),
-          child: const Icon(Icons.broken_image, color: Colors.grey),
+          child: const Icon(AppIcons.imageOff, color: Colors.grey),
         );
       }
     } else {
@@ -318,7 +319,7 @@ class _CanteenReviewImagePickerState extends State<CanteenReviewImagePicker> {
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
-                    Icons.close,
+                    AppIcons.close,
                     color: Colors.white,
                     size: 14,
                   ),
@@ -363,7 +364,7 @@ class _CanteenReviewImagePickerState extends State<CanteenReviewImagePicker> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Icon(
-                      Icons.add_rounded,
+                      AppIcons.plus,
                       size: 26,
                       color: CanteenTheme.textSecondaryColor(isDark),
                     ),

@@ -8,6 +8,7 @@ import 'water_section_manage_screen.dart';
 import '../widgets/app_card.dart';
 import '../widgets/state_placeholder.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class AdminWaterSectionsScreen extends StatefulWidget {
   const AdminWaterSectionsScreen({super.key});
@@ -50,8 +51,8 @@ class _AdminWaterSectionsScreenState extends State<AdminWaterSectionsScreen> {
                         constraints: const BoxConstraints(minHeight: 240),
                       child: StatePlaceholder(
                         icon: provider.error == null
-                            ? Icons.forum_outlined
-                            : Icons.cloud_off_outlined,
+                            ? AppIcons.chats
+                            : AppIcons.offline,
                         title: provider.error ?? '暂无可管理版块',
                         actionLabel: '重新加载',
                         onAction: provider.refreshSections,

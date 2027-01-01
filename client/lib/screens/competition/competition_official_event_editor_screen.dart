@@ -11,6 +11,7 @@ import '../../widgets/app_card.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/fading_app_bar.dart';
 import '../../widgets/settings/settings_switch.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CompetitionOfficialEventEditorScreen extends StatefulWidget {
   final Map<String, dynamic>? initialData;
@@ -315,7 +316,7 @@ class _CompetitionOfficialEventEditorScreenState
           children: [
             _section(
               '基础信息',
-              Icons.article_outlined,
+              AppIcons.file,
               isDark,
               [
                 _input(_titleController, '比赛名称', isDark, required: true),
@@ -333,7 +334,7 @@ class _CompetitionOfficialEventEditorScreenState
             ),
             _section(
               '推荐与认定',
-              Icons.workspace_premium_outlined,
+              AppIcons.medal,
               isDark,
               [
                 Row(
@@ -445,7 +446,7 @@ class _CompetitionOfficialEventEditorScreenState
             ),
             _section(
               '时间安排',
-              Icons.event_note_outlined,
+              AppIcons.cal,
               isDark,
               [
                 Row(
@@ -542,7 +543,7 @@ class _CompetitionOfficialEventEditorScreenState
             ),
             _section(
               '来源与发布',
-              Icons.source_outlined,
+              AppIcons.fileUp,
               isDark,
               [
                 _input(_organizerController, '主办方', isDark),
@@ -687,7 +688,7 @@ class _CompetitionOfficialEventEditorScreenState
     if (_categoryLoadFailed && _categories.isEmpty) {
       return OutlinedButton.icon(
         onPressed: _loadingCategories ? null : _loadCategories,
-        icon: const Icon(Icons.refresh_rounded, size: 18),
+        icon: const Icon(AppIcons.refresh, size: 18),
         label: const Text('重新加载分类'),
         style: OutlinedButton.styleFrom(
           minimumSize: const Size.fromHeight(44),

@@ -15,6 +15,7 @@ import 'canteen_detail_screen.dart';
 import 'admin_canteen_operations_screen.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 下架食堂的独立存档；按下架时间展示，不显示名次或综合排行分。
 class CanteenNostalgiaScreen extends StatefulWidget {
@@ -136,9 +137,9 @@ class _CanteenNostalgiaScreenState extends State<CanteenNostalgiaScreen> {
                                         offline: true,
                                         fit: BoxFit.cover,
                                         errorWidget: (_, __, ___) => const Icon(
-                                            Icons.storefront_outlined),
+                                            AppIcons.market),
                                         placeholder: (_, __) => const Icon(
-                                            Icons.storefront_outlined),
+                                            AppIcons.market),
                                       )),
                                   title: Text(item.name),
                                   subtitle: Text([
@@ -146,7 +147,7 @@ class _CanteenNostalgiaScreenState extends State<CanteenNostalgiaScreen> {
                                     if (item.ratingCount > 0)
                                       '历史评分 ${item.averageStar.toStringAsFixed(1)} · ${item.ratingCount} 人评价',
                                   ].where((s) => s.isNotEmpty).join('\n')),
-                                  trailing: Icon(Icons.chevron_right_rounded,
+                                  trailing: Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
                                   onTap: () async {

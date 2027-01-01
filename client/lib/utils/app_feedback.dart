@@ -5,6 +5,7 @@ import '../services/idempotency_key.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme_tokens.dart';
 import 'app_navigator.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class AppFeedback {
   const AppFeedback._();
@@ -325,9 +326,9 @@ class AppFeedback {
 
 enum _FeedbackKind {
   info(null),
-  success(Icons.check_circle_rounded),
-  warning(Icons.error_rounded),
-  error(Icons.cancel_rounded),
+  success(AppIcons.okFill),
+  warning(AppIcons.warn),
+  error(AppIcons.closeCircleFill),
   action(null);
 
   const _FeedbackKind(this.icon);

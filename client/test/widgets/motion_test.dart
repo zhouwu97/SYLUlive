@@ -8,6 +8,7 @@ import 'package:shenliyuan/screens/image_viewer_screen.dart';
 import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
 import 'package:shenliyuan/widgets/motion/like_button.dart';
 import 'package:shenliyuan/widgets/motion/long_press_menu.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 final _png = base64Decode(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
@@ -69,7 +70,7 @@ void main() {
           alignEnd: true,
           items: () async => [
             LongPressMenuItem(
-                label: '复制', icon: Icons.copy, onTap: () => copied++),
+                label: '复制', icon: AppIcons.copy, onTap: () => copied++),
           ],
           child: const Text('一条消息'),
         ),

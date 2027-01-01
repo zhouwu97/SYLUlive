@@ -16,6 +16,7 @@ import '../widgets/app_bottom_sheet.dart';
 import '../widgets/app_page_background.dart';
 import '../widgets/lottery/lottery_widgets.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 发布或编辑抽奖活动的全屏页。保存成功后 pop(true)。
 ///
@@ -304,7 +305,7 @@ class _LotteryPublishScreenState extends State<LotteryPublishScreen> {
       appBar: FadingAppBar(child: AppBar(
         leading: IconButton(
           tooltip: '关闭',
-          icon: const Icon(Icons.close_rounded),
+          icon: const Icon(AppIcons.close),
           onPressed: _submitting ? null : () => Navigator.of(context).pop(),
         ),
         title: Text(_isEdit ? '编辑抽奖' : '发布抽奖',),
@@ -374,7 +375,7 @@ class _LotteryPublishScreenState extends State<LotteryPublishScreen> {
           BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
       child: Row(
         children: [
-          Icon(Icons.warning_amber_rounded, size: 18, color: fg),
+          Icon(AppIcons.warn, size: 18, color: fg),
           const SizedBox(width: 8),
           Expanded(
             child: Text(text,
@@ -406,9 +407,9 @@ class _LotteryPublishScreenState extends State<LotteryPublishScreen> {
             bottom: 10,
             child: Row(
               children: [
-                _overlayButton(Icons.swap_horiz_rounded, '更换', _pickImage),
+                _overlayButton(AppIcons.swap, '更换', _pickImage),
                 const SizedBox(width: 8),
-                _overlayButton(Icons.delete_outline_rounded, '移除',
+                _overlayButton(AppIcons.trash, '移除',
                     () => setState(() {
                           _prizeImage = '';
                           _localImageBytes = null;
@@ -428,7 +429,7 @@ class _LotteryPublishScreenState extends State<LotteryPublishScreen> {
             CircleAvatar(
               radius: 28,
               backgroundColor: tokens.primaryContainer,
-              child: Icon(Icons.add_photo_alternate_outlined,
+              child: Icon(AppIcons.imageAdd,
                   size: 28, color: tokens.onPrimaryContainer),
             ),
             const SizedBox(height: 12),
@@ -536,7 +537,7 @@ class _LotteryPublishScreenState extends State<LotteryPublishScreen> {
                 tooltip: '减少中奖人数',
                 onPressed:
                     canDecrement ? () => setState(() => _winnerCount--) : null,
-                icon: const Icon(Icons.remove_rounded),
+                icon: const Icon(AppIcons.minus),
               ),
               Expanded(
                 child: Text(
@@ -553,7 +554,7 @@ class _LotteryPublishScreenState extends State<LotteryPublishScreen> {
                 tooltip: '增加中奖人数',
                 onPressed:
                     canIncrement ? () => setState(() => _winnerCount++) : null,
-                icon: const Icon(Icons.add_rounded),
+                icon: const Icon(AppIcons.plus),
               ),
             ],
           ),
@@ -640,7 +641,7 @@ class _LotteryPublishScreenState extends State<LotteryPublishScreen> {
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Row(
                 children: [
-                  Icon(Icons.event_outlined, size: 20, color: tokens.primary),
+                  Icon(AppIcons.cal, size: 20, color: tokens.primary),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(_wallLabel(_drawTime),
@@ -687,7 +688,7 @@ class _LotteryPublishScreenState extends State<LotteryPublishScreen> {
               height: 52,
               child: OutlinedButton.icon(
                 onPressed: busy ? null : _preview,
-                icon: const Icon(Icons.visibility_outlined, size: 18),
+                icon: const Icon(AppIcons.eye, size: 18),
                 label: const Text('预览'),
                 style: OutlinedButton.styleFrom(
                   shape: shape,

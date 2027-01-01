@@ -27,7 +27,7 @@ class _ScheduleArchiveTile extends StatelessWidget {
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 20),
         color: Colors.red.withValues(alpha: 0.15),
-        child: const Icon(Icons.delete_outline, color: Colors.red),
+        child: const Icon(AppIcons.trash, color: Colors.red),
       ),
       confirmDismiss: (_) async {
         // 删除成功由存档列表移除这一行，失败时保留原位。
@@ -45,7 +45,7 @@ class _ScheduleArchiveTile extends StatelessWidget {
                 child: CircularProgressIndicator(strokeWidth: 2),
               )
             : IconButton(
-                icon: const Icon(Icons.ios_share_rounded, size: 20),
+                icon: const Icon(AppIcons.share, size: 20),
                 tooltip: '导出此存档',
                 onPressed: busy ? null : onExport,
               ),

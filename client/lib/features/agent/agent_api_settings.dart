@@ -16,6 +16,7 @@ import 'agent_api.dart';
 import 'agent_library.dart';
 import 'agent_repository.dart';
 import 'agent_surface.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class AgentApiSettings extends StatefulWidget {
   const AgentApiSettings(
@@ -263,8 +264,8 @@ class _AgentApiSettingsState extends State<AgentApiSettings> {
             maxSubtitleLines: 4,
             trailing: Icon(
                 custom == own
-                    ? Icons.check_circle_rounded
-                    : Icons.circle_outlined,
+                    ? AppIcons.okFill
+                    : AppIcons.radioOff,
                 color: custom == own ? t.textPrimary : t.textSecondary),
             onTap: busy
                 ? null
@@ -340,12 +341,12 @@ class _AgentApiSettingsState extends State<AgentApiSettings> {
                           TextButton.icon(
                               onPressed:
                                   busy ? null : () => probe(context, true),
-                              icon: const Icon(Icons.list_alt_rounded),
+                              icon: const Icon(AppIcons.list),
                               label: const Text('获取模型')),
                           TextButton.icon(
                               onPressed:
                                   busy ? null : () => probe(context, false),
-                              icon: const Icon(Icons.wifi_tethering_rounded),
+                              icon: const Icon(AppIcons.wifi),
                               label: const Text('测试连接')),
                         ])),
                     if (client != null)
@@ -468,7 +469,7 @@ class _ModelListState extends State<_ModelList> {
                                       filled: true,
                                       fillColor: t.surfaceMuted,
                                       hintText: '搜索模型',
-                                      prefixIcon: const Icon(Icons.search),
+                                      prefixIcon: const Icon(AppIcons.search),
                                       border: const OutlineInputBorder(
                                         borderSide: BorderSide.none,
                                         borderRadius: BorderRadius.all(

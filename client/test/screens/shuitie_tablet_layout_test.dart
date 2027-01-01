@@ -25,6 +25,7 @@ import 'package:shenliyuan/widgets/community_post_card.dart';
 import 'package:shenliyuan/widgets/global_background_wrapper.dart';
 import 'package:shenliyuan/widgets/glass_capsule.dart';
 import 'package:visibility_detector/visibility_detector.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class _FeedAuthProvider extends ChangeNotifier implements AuthProvider {
   _FeedAuthProvider({required this.client});
@@ -531,7 +532,7 @@ void main() {
     final detail = find.byType(PostDetailScreen);
     final more = find.descendant(
       of: detail,
-      matching: find.byIcon(Icons.more_horiz_rounded),
+      matching: find.byIcon(AppIcons.more),
     );
     expect(more, findsOneWidget);
     await tester.tap(more);

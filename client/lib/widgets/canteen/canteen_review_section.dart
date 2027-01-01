@@ -17,6 +17,7 @@ import 'canteen_empty_state.dart';
 import 'canteen_status_image.dart';
 import 'canteen_theme.dart';
 import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 商家评价区（presentational）。
 /// 所有评价状态（sort/filter/data/loading）由父级持有，本组件只渲染并回调。
@@ -240,7 +241,7 @@ class CanteenReviewSection extends StatelessWidget {
                                     foregroundColor:
                                         CanteenTheme.accentStrongColor(isDark),
                                   ),
-                                  icon: const Icon(Icons.expand_more_rounded,
+                                  icon: const Icon(AppIcons.down,
                                       size: 18),
                                   label: const Text('加载更多评价'),
                                 ),
@@ -448,7 +449,7 @@ class _ReviewItemContent extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              const Icon(Icons.star_rounded,
+              const Icon(AppIcons.starFill,
                   size: 17, color: CanteenTheme.star),
               const SizedBox(width: 3),
               Text(
@@ -576,8 +577,8 @@ class _ReviewItemContent extends StatelessWidget {
                 ),
               if (!isOwn) ...[
                 _buildVoteButton(
-                  icon: Icons.thumb_up_alt_outlined,
-                  iconSelected: Icons.thumb_up_alt_rounded,
+                  icon: AppIcons.thumbUp,
+                  iconSelected: AppIcons.thumbUpFill,
                   label: '有用',
                   count: helpfulCount,
                   selected: myVote == 'up',
@@ -591,8 +592,8 @@ class _ReviewItemContent extends StatelessWidget {
                 ),
                 const SizedBox(width: 14),
                 _buildVoteButton(
-                  icon: Icons.thumb_down_alt_outlined,
-                  iconSelected: Icons.thumb_down_alt_rounded,
+                  icon: AppIcons.thumbDown,
+                  iconSelected: AppIcons.thumbDownFill,
                   label: '没用',
                   count: unhelpfulCount,
                   selected: myVote == 'down',
@@ -692,7 +693,7 @@ class _ReviewItemContent extends StatelessWidget {
           ),
           errorWidget: (context, url, error) => Container(
             color: CanteenTheme.surfaceMutedBg(isDark),
-            child: const Icon(Icons.broken_image, color: Colors.grey),
+            child: const Icon(AppIcons.imageOff, color: Colors.grey),
           ),
         ),
       ),
@@ -753,7 +754,7 @@ class _ReviewItemContent extends StatelessWidget {
               ),
               errorWidget: (context, url, error) => Container(
                 color: CanteenTheme.surfaceMutedBg(isDark),
-                child: const Icon(Icons.broken_image, color: Colors.grey),
+                child: const Icon(AppIcons.imageOff, color: Colors.grey),
               ),
             ),
           ),
@@ -819,7 +820,7 @@ class _ReviewItemContent extends StatelessWidget {
           : null,
       child: avatar.isEmpty
           ? Icon(
-              Icons.person_rounded,
+              AppIcons.meFill,
               size: 20,
               color: CanteenTheme.textTertiaryColor(isDark),
             )

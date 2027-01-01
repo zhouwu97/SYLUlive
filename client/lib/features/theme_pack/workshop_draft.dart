@@ -22,21 +22,21 @@ enum WorkshopTab {
 }
 
 enum _WorkshopCategory {
-  colors('颜色', '种子色、配色方案与课表色板', Icons.colorize_outlined,
+  colors('颜色', '种子色、配色方案与课表色板', AppIcons.palette,
       [WorkshopTab.colors, WorkshopTab.courses]),
-  wallpapers('背景', '壁纸、遮罩与动态背景', Icons.wallpaper_outlined,
+  wallpapers('背景', '壁纸、遮罩与动态背景', AppIcons.image,
       [WorkshopTab.wallpapers, WorkshopTab.ambient]),
   material(
-      '卡片材质', '透明度、毛玻璃与描边阴影', Icons.layers_outlined, [WorkshopTab.material]),
-  cards('页头装饰', '页头布局、贴纸动效与状态插画', Icons.dashboard_customize_outlined,
+      '卡片材质', '透明度、毛玻璃与描边阴影', AppIcons.layers, [WorkshopTab.material]),
+  cards('页头装饰', '页头布局、贴纸动效与状态插画', AppIcons.grid,
       [WorkshopTab.layout, WorkshopTab.decoration, WorkshopTab.states]),
-  navigation('导航图标', '底栏、服务入口与角饰', Icons.space_bar_rounded,
+  navigation('导航图标', '底栏、服务入口与角饰', AppIcons.minus,
       [WorkshopTab.icons, WorkshopTab.serviceIcons, WorkshopTab.ornaments]),
-  typography('字体', '标题与正文字体', Icons.text_fields_rounded, [WorkshopTab.font]),
-  desktop('桌面组件', '桌面图标与小部件', Icons.widgets_outlined,
+  typography('字体', '标题与正文字体', AppIcons.text, [WorkshopTab.font]),
+  desktop('桌面组件', '桌面图标与小部件', AppIcons.grid,
       [WorkshopTab.launcherIcon, WorkshopTab.widgets]),
   packages(
-      '主题包', '导入、导出与管理主题包', Icons.inventory_2_outlined, [WorkshopTab.packages]);
+      '主题包', '导入、导出与管理主题包', AppIcons.box, [WorkshopTab.packages]);
 
   const _WorkshopCategory(this.label, this.description, this.icon, this.tabs);
   final String label;

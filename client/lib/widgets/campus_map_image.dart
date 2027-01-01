@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../config/api_constants.dart';
 import '../services/wallpaper_prefetch_service.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 Future<ImageProvider> _loadMap() async {
   final url = '${ApiConstants.appAssets}/map.png';
@@ -61,7 +62,7 @@ class _CampusMapImageState extends State<CampusMapImage> {
                   onPressed: () => setState(() {
                     _image = widget.load();
                   }),
-                  icon: const Icon(Icons.refresh),
+                  icon: const Icon(AppIcons.refresh),
                   label: const Text('重试'),
                 ),
               ],

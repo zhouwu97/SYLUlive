@@ -7,6 +7,7 @@ import '../../theme/app_motion.dart';
 import '../../theme/app_theme_tokens.dart';
 import 'rolling_count.dart';
 import 'spring.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 全 App 共用的点赞：点上去心形弹回、散开几个小点、数字滚动，并轻轻震一下。
 /// 取消点赞只变回空心，不弹也不震。
@@ -18,8 +19,8 @@ class LikeButton extends StatefulWidget {
     required this.onTap,
     this.size = 18,
     this.iconKey,
-    this.activeIcon = Icons.favorite_rounded,
-    this.idleIcon = Icons.favorite_border_rounded,
+    this.activeIcon = AppIcons.heartFill,
+    this.idleIcon = AppIcons.heart,
     this.idleColor,
     this.textStyle,
     this.gap = 5,

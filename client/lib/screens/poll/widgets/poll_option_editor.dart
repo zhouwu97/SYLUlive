@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../theme/app_theme_tokens.dart';
 import '../../../widgets/app_card.dart';
 import '../../../widgets/settings/settings_field.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 投票选项的一行：输入框、删除、拖动排序。
 class PollOptionEditor extends StatelessWidget {
@@ -50,7 +51,7 @@ class PollOptionEditor extends StatelessWidget {
                   IconButton(
                     tooltip: '删除选项',
                     onPressed: onDelete,
-                    icon: Icon(Icons.close_rounded,
+                    icon: Icon(AppIcons.close,
                         size: 20, color: tokens.textTertiary),
                   ),
                 if (enabled)
@@ -58,7 +59,7 @@ class PollOptionEditor extends StatelessWidget {
                     index: index,
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(4, 12, 16, 12),
-                      child: Icon(Icons.drag_handle_rounded,
+                      child: Icon(AppIcons.drag,
                           size: 22, color: tokens.textTertiary),
                     ),
                   )

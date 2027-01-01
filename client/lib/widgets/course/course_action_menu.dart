@@ -3,6 +3,7 @@ import 'package:timetable/timetable_theme.dart';
 import 'package:timetable/timetable_week.dart' as timetable;
 
 import '../app_popup_menu.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 export 'package:timetable/timetable_week.dart' show CourseMenuAction;
 
@@ -18,7 +19,7 @@ class CourseActionMenu extends timetable.CourseActionMenu {
   Widget build(BuildContext context) {
     final colors = TimetableColors.of(context);
     return AppPopupMenuButton<timetable.CourseMenuAction>(
-      icon: Icon(Icons.more_horiz_rounded, color: colors.textPrimary),
+      icon: Icon(AppIcons.more, color: colors.textPrimary),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       color: colors.card,
       elevation: 8,

@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class LegacyCourseJsonPanel extends StatelessWidget {
   const LegacyCourseJsonPanel(
@@ -62,7 +63,7 @@ $classFilterRule
             Row(
               children: [
                 Icon(
-                  Icons.lightbulb_outline,
+                  AppIcons.bulb,
                   size: 16,
                   color: Theme.of(context).colorScheme.secondary,
                 ),
@@ -126,7 +127,7 @@ $classFilterRule
       ),
       const SizedBox(height: 16),
       ElevatedButton.icon(
-        icon: const Icon(Icons.copy, size: 18),
+        icon: const Icon(AppIcons.copy, size: 18),
         label: const Text('一键复制 AI 提示词'),
         style: ElevatedButton.styleFrom(
           backgroundColor: Theme.of(

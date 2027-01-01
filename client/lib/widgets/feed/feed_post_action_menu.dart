@@ -2,6 +2,7 @@ import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:flutter/material.dart';
 
 import '../app_action_popup_menu.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 帖子卡片右上角操作（FEED-3）。
 ///
@@ -36,12 +37,12 @@ class FeedPostActionMenu extends StatelessWidget {
         const AppPopupAction(
           value: 'edit',
           label: '编辑',
-          icon: Icons.edit_outlined,
+          icon: AppIcons.edit,
         ),
         const AppPopupAction(
           value: 'delete',
           label: '删除',
-          icon: Icons.delete_outline_rounded,
+          icon: AppIcons.trash,
           danger: true,
         ),
       ] else ...[
@@ -49,13 +50,13 @@ class FeedPostActionMenu extends StatelessWidget {
           const AppPopupAction(
             value: 'not_interested',
             label: '不感兴趣',
-            icon: Icons.block_rounded,
+            icon: AppIcons.block,
           ),
         if (allowHideAuthor)
           const AppPopupAction(
             value: 'hide_author',
             label: '不看 TA',
-            icon: Icons.visibility_off_outlined,
+            icon: AppIcons.eyeOff,
           ),
         if ((allowNotInterested || allowHideAuthor) && allowReport)
           const AppCardDivider(),
@@ -63,14 +64,14 @@ class FeedPostActionMenu extends StatelessWidget {
           const AppPopupAction(
             value: 'report',
             label: '举报',
-            icon: Icons.flag_outlined,
+            icon: AppIcons.flag,
           ),
       ],
     ];
 
     return AppActionPopupMenu(
       icon: Icon(
-        Icons.more_horiz_rounded,
+        AppIcons.more,
         size: 20,
         color: colors.onSurfaceVariant,
       ),

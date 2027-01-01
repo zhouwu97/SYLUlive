@@ -11,6 +11,7 @@ import '../../widgets/state_placeholder.dart';
 import 'competition_catalog_package_detail_screen.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CompetitionCatalogAdminScreen extends StatefulWidget {
   const CompetitionCatalogAdminScreen({super.key, required this.dio});
@@ -97,8 +98,8 @@ class _CompetitionCatalogAdminScreenState
                         constraints: const BoxConstraints(minHeight: 240),
                         child: StatePlaceholder(
                           icon: _loadError == null
-                              ? Icons.inventory_2_outlined
-                              : Icons.cloud_off_outlined,
+                              ? AppIcons.box
+                              : AppIcons.offline,
                           title: _loadError ?? '暂无目录包',
                           subtitle: _loadError == null ? '导入目录包后会显示在这里。' : null,
                           actionLabel: '重新加载',
@@ -149,8 +150,8 @@ class _CompetitionCatalogAdminScreenState
         ),
         leading: Icon(
           package.isActive
-              ? Icons.check_circle_rounded
-              : Icons.inventory_2_outlined,
+              ? AppIcons.okFill
+              : AppIcons.box,
           color: package.isActive
               ? Colors.green.shade600
               : CompetitionUiTokens.subColor(isDark),
@@ -166,7 +167,7 @@ class _CompetitionCatalogAdminScreenState
             '${_statusLabel(package)} · ${_shortHash(package.packageHash)}',
           ),
         ),
-        trailing: Icon(Icons.chevron_right_rounded,
+        trailing: Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
       ),

@@ -116,7 +116,7 @@ extension _PostActions on _ShuitieScreenState {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
-            Icons.forum_outlined,
+            AppIcons.chats,
             size: 80,
             color: isDark ? Colors.white24 : Colors.black12,
           ),

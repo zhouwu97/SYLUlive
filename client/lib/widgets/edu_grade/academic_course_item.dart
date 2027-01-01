@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../models/edu_academic_situation.dart';
 import '../../theme/app_theme_tokens.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class AcademicCourseItem extends StatelessWidget {
   final EduAcademicCourse course;
@@ -75,7 +76,7 @@ class AcademicCourseItem extends StatelessWidget {
                 ),
               ),
               if (onTap != null)
-                Icon(Icons.chevron_right_rounded,
+                Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
             ],

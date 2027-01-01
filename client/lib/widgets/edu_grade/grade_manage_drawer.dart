@@ -6,6 +6,7 @@ import '../../theme/app_theme_tokens.dart';
 import '../app_card.dart';
 import '../app_page_background.dart';
 import '../global_background_wrapper.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 enum _DrawerPage { menu, semesterList }
 
@@ -147,7 +148,7 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
         IconButton(
           tooltip: '关闭',
           onPressed: () => Scaffold.of(context).closeEndDrawer(),
-          icon: const Icon(Icons.close_rounded),
+          icon: const Icon(AppIcons.close),
         ),
       ],
     );
@@ -296,7 +297,7 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
                   color: colors.primaryContainer,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(Icons.calendar_month_outlined,
+                child: Icon(AppIcons.cal,
                     size: 18, color: colors.onPrimaryContainer),
               ),
               const SizedBox(width: 12),
@@ -310,7 +311,7 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
                       color: titleColor),
                 ),
               ),
-              Icon(Icons.chevron_right_rounded,
+              Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
             ],
@@ -323,7 +324,7 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
   Widget _buildActionRow() {
     if (widget.onRefreshAcademic == null) {
       return _actionButton(
-        icon: Icons.refresh_rounded,
+        icon: AppIcons.refresh,
         label: '刷新当前成绩',
         onTap: _handleRefreshGrades,
         loading: _isRefreshingGrades,
@@ -334,7 +335,7 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
       children: [
         Expanded(
           child: _actionButton(
-            icon: Icons.refresh_rounded,
+            icon: AppIcons.refresh,
             label: '刷新成绩',
             onTap: _handleRefreshGrades,
             loading: _isRefreshingGrades,
@@ -343,7 +344,7 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
         const SizedBox(width: 12),
         Expanded(
           child: _actionButton(
-            icon: Icons.sync_rounded,
+            icon: AppIcons.sync,
             label: '刷新总览',
             onTap: _handleRefreshAcademic,
             loading: _isRefreshingAcademic || widget.isAcademicRefreshing,
@@ -535,7 +536,7 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
                               ),
                             ),
                           if (isSelected && !isLoading)
-                            Icon(Icons.check_rounded, size: 20, color: accent),
+                            Icon(AppIcons.check, size: 20, color: accent),
                         ],
                       ),
                       onTap: () => _handleSemesterTap(s.year, s.semester),

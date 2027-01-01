@@ -24,7 +24,7 @@ extension _ReplyComposer on _PostDetailScreenState {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.info_outline,
+              Icon(AppIcons.info,
                   size: 16, color: isDark ? Colors.white54 : Colors.black54),
               const SizedBox(width: 6),
               Text(

@@ -25,6 +25,7 @@ import '../widgets/canteen/canteen_theme.dart';
 import '../widgets/app_card.dart';
 import '../theme/app_colors.dart';
 import 'package:shenliyuan/theme/app_haptics.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 const List<({String key, String label})> kCanteenTagOptions = [
   (key: 'taste_good', label: '味道不错'),
@@ -1319,7 +1320,7 @@ class _CanteenReviewEditorScreenState extends State<CanteenReviewEditorScreen>
   Widget _buildCreateNotice(bool isDark) {
     return _buildNoticeSurface(
       isDark,
-      icon: Icons.verified_user_outlined,
+      icon: AppIcons.shield,
       title: '可以再次评价',
       message: '历史评价会保留，但商家总分中每位同学最多贡献一个有效样本，避免重复刷分。',
     );
@@ -1526,7 +1527,7 @@ class _CanteenReviewEditorScreenState extends State<CanteenReviewEditorScreen>
                 width: 40,
                 height: 44,
                 child: Icon(
-                  Icons.star_rounded,
+                  AppIcons.starFill,
                   size: 28,
                   color: score <= selected
                       ? CanteenTheme.star
@@ -1929,7 +1930,7 @@ class _CanteenReviewEditorScreenState extends State<CanteenReviewEditorScreen>
         children: [
           Row(
             children: [
-              Icon(Icons.restaurant_menu_rounded, size: 15, color: accent),
+              Icon(AppIcons.bowl, size: 15, color: accent),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -2157,7 +2158,7 @@ class _CanteenReviewEditorScreenState extends State<CanteenReviewEditorScreen>
                           BorderRadius.circular(CanteenTheme.radiusSm),
                     ),
                     child: Icon(
-                      Icons.add_rounded,
+                      AppIcons.plus,
                       size: 18,
                       color: accent,
                     ),
@@ -2285,7 +2286,7 @@ class _CanteenReviewEditorScreenState extends State<CanteenReviewEditorScreen>
                       GestureDetector(
                         onTap: () => _removeRecommendedDish(i),
                         child: Icon(
-                          Icons.close_rounded,
+                          AppIcons.close,
                           size: 15,
                           color: CanteenTheme.accentStrongColor(isDark),
                         ),
@@ -2340,7 +2341,7 @@ class _CanteenReviewEditorScreenState extends State<CanteenReviewEditorScreen>
                         ),
                         const SizedBox(width: 4),
                         Icon(
-                          Icons.add_rounded,
+                          AppIcons.plus,
                           size: 13,
                           color: CanteenTheme.textSecondaryColor(isDark),
                         ),
@@ -2362,7 +2363,7 @@ class _CanteenReviewEditorScreenState extends State<CanteenReviewEditorScreen>
     final weightStr = weight == 1.0 ? '1.0' : weight.toStringAsFixed(2);
     return _buildNoticeSurface(
       isDark,
-      icon: Icons.verified_user_rounded,
+      icon: AppIcons.shield,
       title: '你的诚信度 $creditScore · 权重约 $weightStr',
       message: '评价会公开展示校园昵称和头像。若发现异常评价，可在评价菜单中举报。',
     );

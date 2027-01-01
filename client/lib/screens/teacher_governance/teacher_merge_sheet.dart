@@ -17,6 +17,7 @@ import '../../widgets/app_card.dart';
 import '../../widgets/app_glass_button_style.dart';
 import 'merge_impact.dart';
 import '../../widgets/settings/settings_switch.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class TeacherMergeBottomSheet extends StatefulWidget {
   final List<TeacherGovernanceTeacherItem> teachers;
@@ -232,7 +233,7 @@ class _TeacherMergeBottomSheetState extends State<TeacherMergeBottomSheet> {
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
             child: Row(
               children: [
-                const Icon(Icons.merge_type_rounded,
+                const Icon(AppIcons.merge,
                     color: AppColors.brandPrimary),
                 const SizedBox(width: 8),
                 Text(
@@ -244,7 +245,7 @@ class _TeacherMergeBottomSheetState extends State<TeacherMergeBottomSheet> {
                 ),
                 const Spacer(),
                 IconButton(
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(AppIcons.close),
                   onPressed: () => Navigator.pop(context),
                 ),
               ],
@@ -327,7 +328,7 @@ class _TeacherMergeBottomSheetState extends State<TeacherMergeBottomSheet> {
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(AppRadius.md),
                       ),
-                      prefixIcon: const Icon(Icons.person, size: 20),
+                      prefixIcon: const Icon(AppIcons.me, size: 20),
                     ),
                     onChanged: (_) {
                       _schedulePreviewRefresh();
@@ -438,7 +439,7 @@ class _TeacherMergeBottomSheetState extends State<TeacherMergeBottomSheet> {
                           Row(
                             children: [
                               Icon(
-                                Icons.alt_route_rounded,
+                                AppIcons.branch,
                                 size: 18,
                                 color: _crossSubjectDecision ==
                                         CrossSubjectDecision.unselected

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../models/edu_grade.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class GradeCourseItem extends StatelessWidget {
   final EduGrade grade;
@@ -112,7 +113,7 @@ class GradeCourseItem extends StatelessWidget {
             ),
             if (onTap != null) ...[
               const SizedBox(width: 2),
-              Icon(Icons.chevron_right_rounded,
+              Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron),
             ],

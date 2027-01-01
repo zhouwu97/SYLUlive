@@ -18,6 +18,7 @@ import 'package:shenliyuan/widgets/emoji/app_emoji_panel.dart';
 import 'package:shenliyuan/widgets/emoji/sticker_catalog.dart';
 import 'package:shenliyuan/widgets/emoji/sticker_composer_preview.dart';
 import 'package:shenliyuan/config/private_chat_policy.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class _FakeAuthProvider extends ChangeNotifier implements AuthProvider {
   _FakeAuthProvider(this.currentUser);
@@ -53,7 +54,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('chat-send-button')),
-        matching: find.byIcon(Icons.send_rounded),
+        matching: find.byIcon(AppIcons.send),
       ),
       findsOneWidget,
     );
@@ -103,7 +104,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('chat-send-button')),
-        matching: find.byIcon(Icons.send_rounded),
+        matching: find.byIcon(AppIcons.send),
       ),
       findsOneWidget,
     );
@@ -695,7 +696,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('chat-send-button')),
-        matching: find.byIcon(Icons.send_rounded),
+        matching: find.byIcon(AppIcons.send),
       ),
       findsOneWidget,
     );

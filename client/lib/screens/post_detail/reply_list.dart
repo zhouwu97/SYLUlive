@@ -22,8 +22,8 @@ extension _ReplyList on _PostDetailScreenState {
         offset: Offset.zero,
         entries: [
           for (final (value, icon) in const [
-            ('hot', Icons.local_fire_department_outlined),
-            ('latest', Icons.schedule_rounded),
+            ('hot', AppIcons.fire),
+            ('latest', AppIcons.clock),
           ])
             AppPopupAction(
               value: value,
@@ -41,7 +41,7 @@ extension _ReplyList on _PostDetailScreenState {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(labels[_timeline.sort]!, style: style),
-                Icon(Icons.keyboard_arrow_down_rounded,
+                Icon(AppIcons.down,
                     size: 18, color: style.color),
                 if (_timeline.loading && _timeline.roots.isNotEmpty)
                   const Padding(
@@ -71,7 +71,7 @@ extension _ReplyList on _PostDetailScreenState {
       if (_timeline.failed)
         TextButton.icon(
           onPressed: () => _loadReplies(loadMore: _timeline.failedMore),
-          icon: const Icon(Icons.refresh),
+          icon: const Icon(AppIcons.refresh),
           label: const Text('回复加载失败，点击重试'),
         )
       else if (!compact && _timeline.hasMore)

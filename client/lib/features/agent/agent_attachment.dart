@@ -21,6 +21,7 @@ import '../../services/schedule/notice_import.dart';
 import 'agent_document.dart';
 import 'agent_photo_picker.dart';
 import 'agent_surface.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 export 'agent_document.dart' show AgentFile;
 
@@ -56,7 +57,7 @@ Future<AgentFile?> selectAgentColumns(BuildContext context, AgentFile file,
                               IconButton(
                                   tooltip: '取消选列',
                                   onPressed: () => Navigator.pop(ctx),
-                                  icon: const Icon(Icons.close_rounded))
+                                  icon: const Icon(AppIcons.close))
                             ])),
                         Expanded(
                             child: ListView(children: [

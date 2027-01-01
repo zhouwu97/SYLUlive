@@ -17,6 +17,7 @@ import 'competition_preference_screen.dart';
 import '../../widgets/app_card.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../widgets/settings/settings_switch.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CompetitionCapabilityProfileScreen extends StatefulWidget {
   final CompetitionRepository repository;
@@ -191,7 +192,7 @@ class _CompetitionCapabilityProfileScreenState
               const SizedBox(height: 12),
               FilledButton.icon(
                 onPressed: _loadProfile,
-                icon: const Icon(Icons.refresh_rounded),
+                icon: const Icon(AppIcons.refresh),
                 label: const Text('重试'),
               ),
             ],
@@ -300,8 +301,8 @@ class _CompetitionCapabilityProfileScreenState
                 children: [
                   Icon(
                     item.$2
-                        ? Icons.check_circle_outline_rounded
-                        : Icons.radio_button_unchecked_rounded,
+                        ? AppIcons.ok
+                        : AppIcons.radioOff,
                     size: 17,
                     color: item.$2
                         ? CompetitionUiTokens.accent(isDark)
@@ -331,7 +332,7 @@ class _CompetitionCapabilityProfileScreenState
       child: Column(
         children: [
           Icon(
-            Icons.diamond_outlined,
+            AppIcons.diamond,
             size: 40,
             color: CompetitionUiTokens.accent(isDark),
           ),

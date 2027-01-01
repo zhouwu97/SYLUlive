@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../theme/app_theme_tokens.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class ExamPaperUploadStepHeader extends StatelessWidget {
   final bool infoCompleted;
@@ -42,7 +43,7 @@ class ExamPaperUploadStepHeader extends StatelessWidget {
                   alignment: Alignment.center,
                   child: completed[index]
                       ? Icon(
-                          Icons.check,
+                          AppIcons.check,
                           size: 16,
                           color: AppThemeTokens.of(context).onPrimaryFill,
                         )

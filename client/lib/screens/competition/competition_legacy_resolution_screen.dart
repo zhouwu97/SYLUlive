@@ -7,6 +7,7 @@ import '../../utils/app_feedback.dart';
 import '../../widgets/competition/competition_ui_tokens.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class CompetitionLegacyResolutionScreen extends StatefulWidget {
   const CompetitionLegacyResolutionScreen({super.key, required this.dio});
@@ -97,7 +98,7 @@ class _CompetitionLegacyResolutionScreenState
                       final item = _items[index - 1];
                       return ListTile(
                         contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.history_rounded),
+                        leading: const Icon(AppIcons.history),
                         title: Text(
                             '${item['canonical_title'] ?? 'canonical 记录不存在'}'),
                         subtitle: Text(

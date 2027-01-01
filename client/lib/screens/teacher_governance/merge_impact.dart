@@ -4,6 +4,7 @@ import '../../models/teacher_governance.dart';
 import '../../theme/app_radius.dart';
 import '../../theme/app_spacing.dart';
 import '../../widgets/app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 Widget buildMergeMetric(String label, String value, bool isDark,
     {Color? color}) {
@@ -120,7 +121,7 @@ Widget buildTeacherMergeImpact(
             children: [
               Row(
                 children: [
-                  const Icon(Icons.warning_amber_rounded,
+                  const Icon(AppIcons.warn,
                       color: Colors.amber, size: 20),
                   const SizedBox(width: 8),
                   Expanded(
@@ -155,7 +156,7 @@ Widget buildTeacherMergeImpact(
           ),
           child: Row(
             children: [
-              const Icon(Icons.block_rounded, color: Colors.red, size: 20),
+              const Icon(AppIcons.block, color: Colors.red, size: 20),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(

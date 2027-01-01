@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shenliyuan/models/reply.dart';
 import 'package:shenliyuan/widgets/motion/long_press_menu.dart';
 import 'package:shenliyuan/widgets/post_reply/post_reply_list.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 Reply buildLikeTestReply({
   int id = 1,
@@ -69,8 +70,8 @@ void main() {
 
   testWidgets('isLiked=false 显示 favorite_border', (tester) async {
     await pumpReplyItem(tester, reply: buildLikeTestReply(), onLike: () {});
-    expect(find.byIcon(Icons.favorite_border), findsOneWidget);
-    expect(find.byIcon(Icons.favorite), findsNothing);
+    expect(find.byIcon(AppIcons.heart), findsOneWidget);
+    expect(find.byIcon(AppIcons.heartFill), findsNothing);
   });
 
   testWidgets('isLiked=true 显示 favorite', (tester) async {
@@ -79,8 +80,8 @@ void main() {
       reply: buildLikeTestReply(isLiked: true),
       onLike: () {},
     );
-    expect(find.byIcon(Icons.favorite), findsOneWidget);
-    expect(find.byIcon(Icons.favorite_border), findsNothing);
+    expect(find.byIcon(AppIcons.heartFill), findsOneWidget);
+    expect(find.byIcon(AppIcons.heart), findsNothing);
   });
 
   testWidgets('likeCount=12 显示 12', (tester) async {
@@ -96,7 +97,7 @@ void main() {
       reply: buildLikeTestReply(),
       onLike: () => likeCalls++,
     );
-    await tester.tap(find.byIcon(Icons.favorite_border));
+    await tester.tap(find.byIcon(AppIcons.heart));
     await tester.pump();
     expect(likeCalls, 1);
   });
@@ -109,7 +110,7 @@ void main() {
       onLike: () => likeCalls++,
       likePending: true,
     );
-    await tester.tap(find.byIcon(Icons.favorite_border));
+    await tester.tap(find.byIcon(AppIcons.heart));
     await tester.pump();
     expect(likeCalls, 0);
   });
@@ -142,7 +143,7 @@ void main() {
       onReply: () => replyCalls++,
       onLike: () {},
     );
-    await tester.tap(find.byIcon(Icons.favorite_border));
+    await tester.tap(find.byIcon(AppIcons.heart));
     await tester.pump();
     expect(replyCalls, 0);
   });
@@ -165,8 +166,8 @@ void main() {
       tester,
       reply: buildLikeTestReply(),
       menu: () => [
-        LongPressMenuItem(label: '复制', icon: Icons.copy, onTap: () {}),
-        LongPressMenuItem(label: '举报', icon: Icons.flag, onTap: () {}),
+        LongPressMenuItem(label: '复制', icon: AppIcons.copy, onTap: () {}),
+        LongPressMenuItem(label: '举报', icon: AppIcons.flag, onTap: () {}),
       ],
     );
 
@@ -183,7 +184,7 @@ void main() {
   testWidgets('onLike 为 null 时不渲染点赞按钮', (tester) async {
     await pumpReplyItem(tester, reply: buildLikeTestReply());
     // 不传 onLike → 无点赞图标
-    expect(find.byIcon(Icons.favorite_border), findsNothing);
-    expect(find.byIcon(Icons.favorite), findsNothing);
+    expect(find.byIcon(AppIcons.heart), findsNothing);
+    expect(find.byIcon(AppIcons.heartFill), findsNothing);
   });
 }

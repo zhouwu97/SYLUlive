@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shenliyuan/widgets/competition/competition_student_event_card.dart';
 import 'package:shenliyuan/models/competition.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 void main() {
   testWidgets('CompetitionStudentEventCard basic render',
@@ -138,7 +139,7 @@ void main() {
 
     // 徽标必须同时有文字与图标：只靠颜色无法表达档位（ACCESSIBILITY §Dark）。
     expect(find.text('高度匹配'), findsOneWidget);
-    expect(find.byIcon(Icons.auto_awesome_rounded), findsOneWidget);
+    expect(find.byIcon(AppIcons.spark), findsOneWidget);
     expect(find.text('计算机类、软件工程 · 专业直接相关'), findsOneWidget);
   });
 
@@ -158,6 +159,6 @@ void main() {
 
     expect(find.text('高度匹配'), findsNothing);
     expect(find.text('可以探索'), findsNothing);
-    expect(find.byIcon(Icons.auto_awesome_rounded), findsNothing);
+    expect(find.byIcon(AppIcons.spark), findsNothing);
   });
 }

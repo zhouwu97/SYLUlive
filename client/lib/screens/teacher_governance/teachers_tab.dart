@@ -64,7 +64,7 @@ class _TeachersTabState
                 child: TextField(
                   decoration: InputDecoration(
                     hintText: '搜索教师姓名或课程学科...',
-                    prefixIcon: const Icon(Icons.search, size: 20),
+                    prefixIcon: const Icon(AppIcons.search, size: 20),
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(
                         vertical: 10, horizontal: 12),
@@ -195,7 +195,7 @@ class _TeachersTabState
                         widget.onMerge(
                             context, _selectedTeachers.values.toList());
                       },
-                      icon: const Icon(Icons.merge_type_rounded, size: 16),
+                      icon: const Icon(AppIcons.merge, size: 16),
                       label: const Text('发起合并治理'),
                     ),
                   ],
@@ -223,7 +223,7 @@ class _TeachersTabState
                             '${t.name} (${t.subjectName.isNotEmpty ? t.subjectName : t.course})',
                             style: const TextStyle(fontSize: 12),
                           ),
-                          deleteIcon: const Icon(Icons.close, size: 14),
+                          deleteIcon: const Icon(AppIcons.close, size: 14),
                           onDeleted: () {
                             setState(() {
                               _selectedTeachers.remove(t.id);

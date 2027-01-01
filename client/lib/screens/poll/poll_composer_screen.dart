@@ -28,6 +28,7 @@ import 'widgets/poll_option_editor.dart';
 import '../../providers/theme_provider.dart';
 import '../../widgets/fading_app_bar.dart';
 import '../../widgets/settings/settings_switch.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class PollComposerScreen extends StatefulWidget {
   final Post? editingPost;
@@ -329,7 +330,7 @@ class _PollComposerScreenState extends State<PollComposerScreen> {
               .map((controller) => Padding(
                     padding: const EdgeInsets.symmetric(vertical: 5),
                     child: Row(children: [
-                      const Icon(Icons.radio_button_off,
+                      const Icon(AppIcons.radioOff,
                           size: 19, color: _accent),
                       const SizedBox(width: 8),
                       Expanded(
@@ -465,7 +466,7 @@ class _PollComposerScreenState extends State<PollComposerScreen> {
                       height: 50,
                       child: Row(children: [
                         const SizedBox(width: 16),
-                        Icon(Icons.add_rounded,
+                        Icon(AppIcons.plus,
                             size: 22, color: tokens.primary),
                         const SizedBox(width: 8),
                         Text('添加选项',
@@ -512,7 +513,7 @@ class _PollComposerScreenState extends State<PollComposerScreen> {
                                 onTap: _pickImages,
                                 child: SizedBox.square(
                                   dimension: 88,
-                                  child: Icon(Icons.add_photo_alternate_rounded,
+                                  child: Icon(AppIcons.imageAdd,
                                       size: 26, color: tokens.textSecondary),
                                 ),
                               ),
@@ -653,7 +654,7 @@ class _PollComposerScreenState extends State<PollComposerScreen> {
         title: title,
         subtitle: subtitle,
         value: value,
-        trailing: Icon(Icons.unfold_more_rounded,
+        trailing: Icon(AppIcons.unfold,
             size: 18, color: AppThemeTokens.of(context).textTertiary),
       ),
     );
@@ -734,7 +735,7 @@ class _ImageFrame extends StatelessWidget {
               customBorder: const CircleBorder(),
               child: const Padding(
                   padding: EdgeInsets.all(4),
-                  child: Icon(Icons.close, size: 16, color: Colors.white)),
+                  child: Icon(AppIcons.close, size: 16, color: Colors.white)),
             ),
           ),
         ),

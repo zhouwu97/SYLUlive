@@ -31,6 +31,7 @@ import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
 import 'package:shenliyuan/widgets/motion/loading_motion.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 文章详情页。
 ///
@@ -409,7 +410,7 @@ class _CampusArticleDetailScreenState extends State<CampusArticleDetailScreen> {
       child: Column(
         children: [
           Icon(
-            Icons.cloud_off_rounded,
+            AppIcons.offline,
             size: 40,
             color: isDark ? Colors.white38 : Colors.black38,
           ),
@@ -437,7 +438,7 @@ class _CampusArticleDetailScreenState extends State<CampusArticleDetailScreen> {
     return Center(
       child: TextButton.icon(
         onPressed: _loadDetail,
-        icon: const Icon(Icons.refresh_rounded, size: 18),
+        icon: const Icon(AppIcons.refresh, size: 18),
         label: const Text('重新加载'),
       ),
     );
@@ -521,7 +522,7 @@ class _CampusArticleDetailScreenState extends State<CampusArticleDetailScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            Icons.info_outline_rounded,
+            AppIcons.info,
             size: 20,
             color: isDark ? Colors.white54 : Colors.black54,
           ),
@@ -563,7 +564,7 @@ class _CampusArticleDetailScreenState extends State<CampusArticleDetailScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Icon(
-          Icons.info_outline_rounded,
+          AppIcons.info,
           size: 20,
           color: isDark ? Colors.white54 : Colors.black54,
         ),
@@ -615,7 +616,7 @@ class _CampusArticleDetailScreenState extends State<CampusArticleDetailScreen> {
           child: Row(
             children: [
               Icon(
-                Icons.verified_user_outlined,
+                AppIcons.shield,
                 size: 16,
                 color: isDark ? Colors.amber.shade300 : AppThemeTokens.of(context).warning,
               ),
@@ -698,7 +699,7 @@ class _CampusArticleDetailScreenState extends State<CampusArticleDetailScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              Icon(Icons.open_in_new_rounded,
+              Icon(AppIcons.external,
                   size: 18, color: tokens.textTertiary),
             ],
           ),
@@ -732,7 +733,7 @@ class _CampusArticleDetailScreenState extends State<CampusArticleDetailScreen> {
           ),
         ),
         icon: Icon(
-          Icons.link_rounded,
+          AppIcons.link,
           size: 18,
           color:
               isUrlSafe ? primary : (isDark ? Colors.white24 : Colors.black26),

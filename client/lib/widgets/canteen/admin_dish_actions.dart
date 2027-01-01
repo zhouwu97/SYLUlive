@@ -8,6 +8,7 @@ import '../../providers/canteen_discovery_provider.dart';
 import '../../providers/canteen_provider.dart';
 import '../app_dialog.dart';
 import 'canteen_theme.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 管理员菜品治理动作（改名 / 隐藏或恢复 / 合并）的共享弹窗。
 ///
@@ -218,7 +219,7 @@ class _MergeTargetSheetState extends State<_MergeTargetSheet> {
                 onChanged: (value) => setState(() => _query = value.trim()),
                 decoration: const InputDecoration(
                   hintText: '搜索目标菜品',
-                  prefixIcon: Icon(Icons.search_rounded),
+                  prefixIcon: Icon(AppIcons.search),
                   isDense: true,
                 ),
               ),

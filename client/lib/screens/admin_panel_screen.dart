@@ -30,6 +30,7 @@ import '../widgets/glass_container.dart';
 import '../features/emoji/presentation/emoji_submissions_screen.dart';
 import '../features/emoji/presentation/emoji_creator_screen.dart';
 import '../features/theme_pack/admin_theme_review_screen.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class AdminPanelScreen extends StatefulWidget {
   const AdminPanelScreen({super.key});
@@ -238,7 +239,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                       isDark: isDark,
                       children: [
                         _AdminActionPill(
-                          icon: Icons.balance_outlined,
+                          icon: AppIcons.scale,
                           iconColor: Colors.blueGrey,
                           title: '历史申诉复核',
                           subtitle: '收尾退役前未结案的历史申诉',
@@ -251,7 +252,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                               .then((_) => _loadCounts()),
                         ),
                         _AdminActionPill(
-                          icon: Icons.restaurant_outlined,
+                          icon: AppIcons.bowl,
                           iconColor: Colors.green,
                           title: '食堂管理',
                           subtitle: '商家资料、展示标签、菜品与投稿审核',
@@ -264,7 +265,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                           ).then((_) => _loadCounts()),
                         ),
                         _AdminActionPill(
-                          icon: Icons.gavel,
+                          icon: AppIcons.gavel,
                           iconColor: Colors.orange,
                           title: '举报处理',
                           subtitle: '内容投诉与违规处理',
@@ -277,7 +278,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                               .then((_) => _loadCounts()),
                         ),
                         _AdminActionPill(
-                          icon: Icons.forum_outlined,
+                          icon: AppIcons.chats,
                           iconColor: Colors.blue,
                           title: '水帖版块',
                           subtitle: '版主、标签、禁言与日志',
@@ -290,7 +291,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                               .then((_) => _loadCounts()),
                         ),
                         _AdminActionPill(
-                          icon: Icons.star_border,
+                          icon: AppIcons.star,
                           iconColor: Colors.amber,
                           title: '精华申请',
                           subtitle: '内容推荐与审核',
@@ -303,7 +304,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                               .then((_) => _loadCounts()),
                         ),
                         _AdminActionPill(
-                          icon: Icons.image_search,
+                          icon: AppIcons.search,
                           iconColor: Colors.deepPurple,
                           title: '版块图标审核',
                           subtitle: '版主上传图标审核',
@@ -316,7 +317,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                               .then((_) => _loadCounts()),
                         ),
                         _AdminActionPill(
-                          icon: Icons.history,
+                          icon: AppIcons.history,
                           iconColor: Colors.teal,
                           title: '操作日志',
                           subtitle: '管理员处理记录',
@@ -334,7 +335,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                       isDark: isDark,
                       children: [
                         _AdminActionPill(
-                          icon: Icons.palette_outlined,
+                          icon: AppIcons.palette,
                           iconColor: Theme.of(context).colorScheme.primary,
                           title: '主题审核',
                           subtitle: _isLoading && _themeCount == null
@@ -353,7 +354,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                           ).then((_) => _loadCounts()),
                         ),
                         _AdminActionPill(
-                          icon: Icons.emoji_emotions_outlined,
+                          icon: AppIcons.smile,
                           iconColor: Theme.of(context).colorScheme.primary,
                           title: '表情包审核',
                           subtitle: '投稿预览、审核与已上架表情管理',
@@ -365,7 +366,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                                       admin: true))).then((_) => _loadCounts()),
                         ),
                         _AdminActionPill(
-                          icon: Icons.verified_user_outlined,
+                          icon: AppIcons.shield,
                           iconColor: Theme.of(context).colorScheme.primary,
                           title: '表情创作者审核',
                           subtitle: '申请开通、驳回与暂停创作权限',
@@ -378,7 +379,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                               .then((_) => _loadCounts()),
                         ),
                         _AdminActionPill(
-                          icon: Icons.person_search,
+                          icon: AppIcons.userSearch,
                           iconColor: Colors.indigo,
                           title: '教师审核',
                           subtitle: '教师词条提交审核',
@@ -391,7 +392,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                               .then((_) => _loadCounts()),
                         ),
                         _AdminActionPill(
-                          icon: Icons.auto_fix_high_outlined,
+                          icon: AppIcons.spark,
                           iconColor: Colors.teal,
                           title: '教师与课程治理',
                           subtitle: '查重候选、别名管理与实体合并',
@@ -404,7 +405,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                               .then((_) => _loadCounts()),
                         ),
                         _AdminActionPill(
-                          icon: Icons.library_books_outlined,
+                          icon: AppIcons.book,
                           iconColor: Colors.deepOrange,
                           title: '试卷审核',
                           subtitle: '待审核与已发布试卷管理',
@@ -417,7 +418,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                               .then((_) => _loadCounts()),
                         ),
                         _AdminActionPill(
-                          icon: Icons.school_outlined,
+                          icon: AppIcons.campus,
                           iconColor: Colors.pink,
                           title: '专业审核',
                           subtitle: '专业信息提交审核',
@@ -430,7 +431,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                               .then((_) => _loadCounts()),
                         ),
                         _AdminActionPill(
-                          icon: Icons.storefront_outlined,
+                          icon: AppIcons.market,
                           iconColor: Colors.teal,
                           title: '食堂审核',
                           subtitle: '待审核商家提交',
@@ -449,7 +450,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                       isDark: isDark,
                       children: [
                         _AdminActionPill(
-                          icon: Icons.group_add_outlined,
+                          icon: AppIcons.userAdd,
                           iconColor: Colors.purple,
                           title: '管理员候选',
                           subtitle: '搜索并邀请普通用户',
@@ -462,7 +463,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                               .then((_) => _loadCounts()),
                         ),
                         _AdminActionPill(
-                          icon: Icons.how_to_reg,
+                          icon: AppIcons.userAdd,
                           iconColor: Colors.green,
                           title: '邀请 / 罢免',
                           subtitle: '管理员协作待办',
@@ -481,7 +482,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                       isDark: isDark,
                       children: [
                         _AdminActionPill(
-                          icon: Icons.shield_outlined,
+                          icon: AppIcons.shield,
                           iconColor: Colors.deepOrange,
                           title: '安全中心',
                           subtitle: '验证码、登录、刷屏与会话攻击',
@@ -494,7 +495,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                           ).then((_) => _loadCounts()),
                         ),
                         _AdminActionPill(
-                          icon: Icons.campaign_outlined,
+                          icon: AppIcons.horn,
                           iconColor: Colors.redAccent,
                           title: '公告管理',
                           subtitle: '系统公告与通知',
@@ -507,7 +508,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                               .then((_) => _loadCounts()),
                         ),
                         _AdminActionPill(
-                          icon: Icons.card_giftcard,
+                          icon: AppIcons.gift,
                           iconColor: Colors.orange,
                           title: '签到弹窗预览',
                           subtitle: '预览用户签到成功的展示效果',
@@ -791,7 +792,7 @@ class _AdminActionPillState extends State<_AdminActionPill> {
                       color: widget.isDark ? Colors.white54 : Colors.grey[600],
                       height: 1.1))
             ])),
-        Icon(Icons.chevron_right_rounded,
+        Icon(AppIcons.right,
                     size: 20,
                     color: AppThemeTokens.of(context).chevron)
       ]),

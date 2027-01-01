@@ -18,6 +18,7 @@ import 'laundry_locations.dart';
 import 'laundry_widgets.dart';
 import 'ujing_api.dart';
 import 'washer_watch.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 /// 看这台机器的程序和价格，空闲时可以下单。
 void showPrograms(BuildContext context, LaundryController model,
@@ -89,7 +90,7 @@ class _ProgramPageState extends State<_ProgramPage> {
     final t = AppThemeTokens.of(context);
     if (!model.active || !model.connected) {
       return const LaundryPage(title: '选程序', children: [
-        LaundryState(icon: Icons.lock_outline_rounded, title: '请返回洗衣页重新绑定 U净')
+        LaundryState(icon: AppIcons.lock, title: '请返回洗衣页重新绑定 U净')
       ]);
     }
     final machine = _machine;
@@ -102,7 +103,7 @@ class _ProgramPageState extends State<_ProgramPage> {
         actions: [
           LaundryAction(
               saved ? '修改收藏' : '收藏这台',
-              saved ? Icons.star_rounded : Icons.star_outline_rounded,
+              saved ? AppIcons.starFill : AppIcons.star,
               () => editFavorite(context, model, code,
                   room: _place, name: numbered ? '${machine!.number} 号机' : ''),
               color: saved ? t.primary : null)
@@ -120,7 +121,7 @@ class _ProgramPageState extends State<_ProgramPage> {
               const LaundryState(loading: true, title: '正在查询 U净')
             else if (_error != null)
               LaundryState(
-                  icon: Icons.info_outline_rounded,
+                  icon: AppIcons.info,
                   title: _error!,
                   actionLabel: '重试',
                   onAction: _load)
@@ -128,7 +129,7 @@ class _ProgramPageState extends State<_ProgramPage> {
               _busy(machine!)
             else if (_programs.isEmpty)
               const LaundryState(
-                  icon: Icons.inbox_outlined, title: 'U净 没给出可选的程序')
+                  icon: AppIcons.inbox, title: 'U净 没给出可选的程序')
             else ...[
               SettingsSection(title: '洗衣程序', children: [
                 for (final (i, program) in _programs.indexed)
@@ -211,8 +212,8 @@ class _ProgramPageState extends State<_ProgramPage> {
                         child: Row(children: [
                           Icon(
                               on
-                                  ? Icons.check_circle_rounded
-                                  : Icons.circle_outlined,
+                                  ? AppIcons.okFill
+                                  : AppIcons.radioOff,
                               size: 25,
                               color: on ? t.primaryFill : t.chevron),
                           const SizedBox(width: 13),

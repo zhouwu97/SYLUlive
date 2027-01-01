@@ -39,6 +39,7 @@ import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import '../widgets/motion/segment_switch.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 class EduGradeScreen extends StatefulWidget {
   final String? initialYear;
@@ -1079,7 +1080,7 @@ class _EduGradeScreenState extends State<EduGradeScreen>
           GlassCapsuleActions(children: [
             IconButton(
               tooltip: '成绩管理',
-              icon: const Icon(Icons.menu_rounded),
+              icon: const Icon(AppIcons.menu),
               onPressed: () {
                 _scaffoldKey.currentState?.openEndDrawer();
               },
@@ -1460,7 +1461,7 @@ class _EduGradeScreenState extends State<EduGradeScreen>
                   ),
                 ),
               ),
-              if (selected) Icon(Icons.check_rounded, size: 20, color: accent),
+              if (selected) Icon(AppIcons.check, size: 20, color: accent),
             ],
           ),
         ),
@@ -1507,7 +1508,7 @@ class _EduGradeScreenState extends State<EduGradeScreen>
                     ),
                     const SizedBox(width: 4),
                     Icon(
-                      Icons.keyboard_arrow_down_rounded,
+                      AppIcons.down,
                       size: 18,
                       color: accent,
                     ),

@@ -3,6 +3,7 @@ import '../../theme/app_theme_style.dart';
 import 'package:flutter/material.dart';
 import '../../models/course_term.dart';
 import '../app_card.dart';
+import 'package:shenliyuan/theme/app_icons.dart';
 
 enum CourseEmptyStateType { unlogged, unbound, noCache, currentTermNoCache }
 
@@ -173,12 +174,12 @@ class CourseEmptyStateCard extends StatelessWidget {
                   final largeText =
                       MediaQuery.textScalerOf(context).scale(1.0) > 1.2;
                   final items = [
-                    _buildFeatureItem(context, Icons.sync_rounded, '教务导入'),
-                    _buildFeatureItem(context, Icons.edit_rounded, '自定义课程'),
-                    _buildFeatureItem(context, Icons.widgets_rounded, '桌面小组件'),
+                    _buildFeatureItem(context, AppIcons.sync, '教务导入'),
+                    _buildFeatureItem(context, AppIcons.edit, '自定义课程'),
+                    _buildFeatureItem(context, AppIcons.grid, '桌面小组件'),
                     _buildFeatureItem(
                       context,
-                      Icons.notifications_active_rounded,
+                      AppIcons.bellFill,
                       '上课提醒',
                     ),
                   ];
@@ -259,12 +260,12 @@ class CourseEmptyStateCard extends StatelessWidget {
   IconData _getIcon() {
     switch (type) {
       case CourseEmptyStateType.unlogged:
-        return Icons.calendar_month_rounded;
+        return AppIcons.cal;
       case CourseEmptyStateType.unbound:
-        return Icons.link_off_rounded;
+        return AppIcons.linkOff;
       case CourseEmptyStateType.noCache:
       case CourseEmptyStateType.currentTermNoCache:
-        return Icons.inbox_rounded;
+        return AppIcons.inbox;
     }
   }
 

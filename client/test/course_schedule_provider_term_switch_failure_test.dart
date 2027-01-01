@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -7,9 +8,11 @@ import 'package:shenliyuan/features/academic/storage/academic_persistence_gate.d
 import 'package:shenliyuan/features/academic/domain/academic_provider.dart';
 import 'package:shenliyuan/features/campus_data/storage/account_scoped_snapshot_store.dart';
 import 'package:shenliyuan/features/campus_data/storage/personal_snapshot_models.dart';
+import 'package:shenliyuan/models/home_widget_config.dart';
 import 'package:shenliyuan/providers/course_schedule_provider.dart';
 import 'package:shenliyuan/models/course_term.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
+import 'package:shenliyuan/services/home_widget_service.dart';
 
 import 'helpers/personal_snapshot_test_fakes.dart';
 
@@ -513,5 +516,45 @@ void main() {
     expect(provider.isLoading, isFalse);
     expect(provider.errorMessage, isNull, reason: '合法空快照是有效结果，不是读取失败');
     expect(provider.sessionPhase, ScheduleSessionPhase.ready);
+  });
+
+  test('切换其他学期同步桌面小组件时写入学期上限并按目标学期渲染状态', () async {
+    final provider = await seedTwoTerms();
+    addTearDown(provider.dispose);
+    final prefs = await AppPreferencesStore.getInstance();
+    final now = DateTime(2026, 2, 16, 8, 0); // 介于 termA 结束与 termB 开学之间
+
+    // 切回历史已结束学期 termA（2025-09-01，20 周在 2026-01-18 结束）
+    expect(await provider.switchTerm(termA), isTrue);
+    await HomeWidgetService.syncCourseData(provider);
+    final payloadA = jsonDecode(prefs.getString('widget_course_data')!)
+        as Map<String, dynamic>;
+    expect(payloadA['academic_year'], termA.year);
+    expect(payloadA['semester'], termA.semester);
+    expect(payloadA['max_week'], termA.maxWeek);
+    expect(payloadA['semester_start'], '2025-09-01');
+    final previewA =
+        await HomeWidgetService.getPreviewData(HomeWidgetKind.course, now: now);
+    expect(previewA.subtitle, '本学期已结束');
+    expect(previewA.emptyMessage, '本学期已结束');
+    expect(previewA.items, isEmpty);
+
+    // 切到尚未开学的学期 termB（2026-03-02 开学）
+    expect(await provider.switchTerm(termB), isTrue);
+    await HomeWidgetService.syncCourseData(provider);
+    final previewB =
+        await HomeWidgetService.getPreviewData(HomeWidgetKind.course, now: now);
+    expect(previewB.subtitle, '尚未开学');
+    expect(previewB.emptyMessage, '本学期尚未开始');
+    expect(previewB.items, isEmpty);
+
+    // 切到无缓存的空学期 termC，清除旧学期课程并不误报未设开学日
+    expect(await provider.switchTerm(termC), isFalse);
+    await HomeWidgetService.syncCourseData(provider);
+    final previewC =
+        await HomeWidgetService.getPreviewData(HomeWidgetKind.course, now: now);
+    expect(previewC.subtitle, '2.16 周一');
+    expect(previewC.emptyMessage, isNull);
+    expect(previewC.items, isEmpty);
   });
 }

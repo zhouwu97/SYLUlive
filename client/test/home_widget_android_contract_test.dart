@@ -219,7 +219,14 @@ void main() {
         .split('"startPeriodicUpdate" ->')[0];
     expect(updateHandler.indexOf('HomeWidgetAppearanceStore.synchronize'),
         lessThan(updateHandler.indexOf('refreshWidgets()')));
+    expect(updateHandler, contains('course_data'));
+    expect(updateHandler, contains('exam_data'));
     expect(appearanceStore, contains('editor.commit()'));
+
+    final renderer = source(
+      'android/app/src/main/kotlin/com/example/shenliyuan/HomeWidgetRenderer.kt',
+    );
+    expect(renderer, contains('views.setTextViewText(R.id.empty_view, data.emptyMessage)'));
   });
 
   test('系统深浅色变化时 MainActivity 主动刷新跟随系统的小组件', () {

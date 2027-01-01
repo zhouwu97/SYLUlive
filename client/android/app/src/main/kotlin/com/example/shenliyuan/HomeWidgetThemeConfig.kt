@@ -160,6 +160,8 @@ object HomeWidgetAppearanceStore {
     private const val EXAM_TITLE = "flutter.widget_exam_title"
     private const val COURSE_FONT_SIZE = "flutter.widget_course_font_size"
     private const val EXAM_FONT_SIZE = "flutter.widget_exam_font_size"
+    private const val COURSE_DATA = "flutter.widget_course_data"
+    private const val EXAM_DATA = "flutter.widget_exam_data"
     private const val APP_PALETTE = "flutter.widget_app_palette_v1"
     private const val LEGACY_TEXT_COLOR = "flutter.widget_text_color"
     private const val LEGACY_TITLE = "flutter.widget_title"
@@ -199,9 +201,19 @@ object HomeWidgetAppearanceStore {
         courseFrostedGlass: Boolean? = null,
         examFrostedGlass: Boolean? = null,
         appPalette: String? = null,
+        syncCourseData: Boolean = false,
+        courseData: String? = null,
+        syncExamData: Boolean = false,
+        examData: String? = null,
     ) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val editor = prefs.edit()
+        if (syncCourseData) {
+            if (courseData != null) editor.putString(COURSE_DATA, courseData) else editor.remove(COURSE_DATA)
+        }
+        if (syncExamData) {
+            if (examData != null) editor.putString(EXAM_DATA, examData) else editor.remove(EXAM_DATA)
+        }
         courseFrostedGlass?.let { editor.putBoolean(glassKey(NativeHomeWidgetKind.COURSE), it) }
         examFrostedGlass?.let { editor.putBoolean(glassKey(NativeHomeWidgetKind.EXAM), it) }
         appPalette?.let { editor.putString(APP_PALETTE, it) }

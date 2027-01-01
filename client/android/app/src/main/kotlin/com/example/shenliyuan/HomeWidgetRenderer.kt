@@ -67,6 +67,7 @@ object HomeWidgetRenderer {
                 typography.subtitleSp,
             )
             views.setTextColor(R.id.tv_widget_date, theme.secondaryTextColor)
+            views.setTextViewText(R.id.empty_view, data.emptyMessage)
         }
 
         val action = if (variant.kind == NativeHomeWidgetKind.COURSE) {

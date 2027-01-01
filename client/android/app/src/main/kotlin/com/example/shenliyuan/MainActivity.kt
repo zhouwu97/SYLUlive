@@ -710,6 +710,10 @@ class MainActivity : FlutterActivity() {
                             courseFrostedGlass = call.argument("course_frosted_glass"),
                             examFrostedGlass = call.argument("exam_frosted_glass"),
                             appPalette = call.argument("app_palette"),
+                            syncCourseData = call.hasArgument("course_data"),
+                            courseData = call.argument("course_data"),
+                            syncExamData = call.hasArgument("exam_data"),
+                            examData = call.argument("exam_data"),
                         )
                         refreshWidgets()
                         result.success(true)

@@ -77,6 +77,7 @@ class CourseScheduleProvider extends _ScheduleState
   @override
   void _syncWidget() {
     if (_userId == null) return;
+    if (_sessionPhase != ScheduleSessionPhase.ready) return;
     if (!PlatformCapabilities.current.supportsNativeWidget) return;
     // 使用 microtask 避免阻塞 UI
     Future.microtask(() => HomeWidgetService.syncCourseData(this))
@@ -216,6 +217,7 @@ class CourseScheduleProvider extends _ScheduleState
         return;
       }
       _sessionPhase = ScheduleSessionPhase.ready;
+      _syncWidget();
       notifyListeners();
     } catch (error) {
       // 读取失败不能当作缓存不存在。保留密文及现有课程，允许恢复前台或用户重试。

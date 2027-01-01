@@ -107,10 +107,27 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(after.emptyMessage, "今天没有课啦")
   }
 
-  func testNoSemesterStartRetainsWeekdayOnlyCompatibility() throws {
-    try save(["schema_version": 2, "courses": [course("周四课", weekday: 4, weeks: [1])]])
+  func testEndedSemesterShowsEndedState() throws {
+    try save(["schema_version": 2, "semester_start": "2025-09-01", "max_week": 20, "courses": [
+      course("历史课程", weekday: 4, weeks: [1, 16]),
+      course("历史常驻课", weekday: 4, weeks: []),
+    ]])
     let entry = HomeWidgetCourseData.read(defaults: defaults, now: date("2026-11-26 09:00"), calendar: calendar)
-    XCTAssertEqual(entry.courses.map { $0.name }, ["周四课"])
+    XCTAssertTrue(entry.isEmpty)
+    XCTAssertEqual(entry.dateInfo, "本学期已结束")
+    XCTAssertEqual(entry.emptyMessage, "本学期已结束")
+  }
+
+  func testNoSemesterStartDistinguishesWeekBoundAndAlwaysCourses() throws {
+    try save(["schema_version": 2, "courses": [course("周四课", weekday: 4, weeks: [1])]])
+    let missingStart = HomeWidgetCourseData.read(defaults: defaults, now: date("2026-11-26 09:00"), calendar: calendar)
+    XCTAssertTrue(missingStart.isEmpty)
+    XCTAssertEqual(missingStart.dateInfo, "未设开学日")
+    XCTAssertEqual(missingStart.emptyMessage, "请打开 App 设置开学日期")
+
+    try save(["schema_version": 2, "courses": [course("常驻课", weekday: 4, weeks: [])]])
+    let alwaysCourse = HomeWidgetCourseData.read(defaults: defaults, now: date("2026-11-26 09:00"), calendar: calendar)
+    XCTAssertEqual(alwaysCourse.courses.map { $0.name }, ["常驻课"])
   }
 
   func testNonGregorianDeviceCalendarStillUsesGregorianSemesterDates() throws {

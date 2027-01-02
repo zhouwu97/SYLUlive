@@ -37,7 +37,7 @@
 .social-shell .btn:focus-visible, .social-shell .nav-item:focus-visible, .social-shell .icon-btn:focus-visible { outline: 2px solid var(--brand-strong); outline-offset: 2px; box-shadow: none; }
 @media (hover: hover) and (pointer: fine) {
   .social-shell .btn:hover { transform: none; box-shadow: none; background: var(--surface-2); }
-  .social-shell .btn.primary:hover { background: #0e625b; color: #fff; }
+  .social-shell .btn.primary:hover { background: var(--color-accent-hover); color: var(--color-accent-ink); }
 }
 @media (max-width: 1079px) {
   .social-shell .workspace-grid:not(.no-rail) { grid-template-columns: minmax(0, 1fr); }

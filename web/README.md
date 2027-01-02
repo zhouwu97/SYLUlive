@@ -1,10 +1,10 @@
 # 沈理校园 Web 与教务助手
 
-React + TypeScript + Vite，复用 Go API；Web 当前视觉实现入口为 [tokens.css](tokens.css)、`src/commons.css` 与共享组件，具体设计按本次任务要求执行，验证流程见 [开发与交付规范](../DEVELOPMENT_STANDARD.md)。桌面现有实现沿用 v3.2 亮蓝品牌与三栏结构，通过组件外框、内部细分隔线和任务分组建立层次，首页与社区使用独立描边帖子卡片，公共帖子沿用服务端置顶数据。600px 以内的手机 Web 对照实际 Android App（601–860px 为窄桌面布局，侧栏收为图标），由 `src/mobile-app.css` 与手机组件实现暖白／青绿配色、五项底栏及各主入口。历史结构参考保留在 `web/reference/prototype-v3.html`。当前产物用于开发联调，发布状态以实际验收记录为准。
+React + TypeScript + Vite，复用 Go API；Web 当前视觉实现入口为 [tokens.css](tokens.css)、`src/commons.css`、`src/web-redesign.css` 与共享组件，具体设计按本次任务要求执行，验证流程见 [开发与交付规范](../DEVELOPMENT_STANDARD.md)。桌面现有实现沿用三栏结构，与官网（`sylulive_site_v5/`）统一使用沈理松石青与中性纸灰/纯白表面色系，通过发丝线、组件外框和内部细分隔线建立层次，首页与社区使用独立描边帖子卡片，公共帖子沿用服务端置顶数据。600px 以内的手机 Web 对照实际 Android App（601–860px 为窄桌面布局，侧栏收为图标），由 `src/mobile-app.css` 与手机组件实现暖白／青绿配色、五项底栏及各主入口。历史结构参考保留在 `web/reference/prototype-v3.html`。当前产物用于开发联调，发布状态以实际验收记录为准。
 
 ## 样式与图片
 
-全局样式按 `main.tsx` 的导入顺序层叠：`styles.css`（开头是基础组件层）→ `social-shell.css` → `web-polish.css`（顶部引入 `tokens.css`）→ 各模块样式 → `commons.css` → `mobile-app.css` → `auth.css` → `desktop-refresh.css`（末尾依次是点击与加载动效、首页与社区组件细节）。调整顺序会改变层叠结果；新样式优先写进对应模块的 CSS，颜色、字号、圆角使用 `tokens.css` 的变量。
+全局样式按 `main.tsx` 的导入顺序层叠：`styles.css`（开头是基础组件层）→ `social-shell.css` → `web-polish.css`（顶部引入 `tokens.css`）→ 各模块样式 → `commons.css` → `mobile-app.css` → `auth.css` → `desktop-refresh.css` → `web-redesign.css`（统一桌面清爽社区视觉、去渐变与表面阶差收口）。调整顺序会改变层叠结果；新样式优先写进对应模块的 CSS，颜色、字号、圆角使用 `tokens.css` 的变量。
 
 列表、卡片和头像不加载原图：`media.tsx` 的 `ListImage` 按服务端 `ImageVariantPath` 的命名规则取 `thumb`（≤480px）或 `medium`（≤1280px）变体，变体尚未生成时回退原图；外框加 `image-slot` 显示加载占位。帖子图片优先使用接口返回的 `thumb_url` / `medium_url` / `viewer_url`，桌面详情的单张大图才用 `viewer`。主题商城卡片请求 `/api/themes/:id/versions/:v/preview/:mode?size=thumb`，服务端首次请求时生成约 360px 宽的缩略图并缓存在主题包目录。
 

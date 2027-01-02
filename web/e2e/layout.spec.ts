@@ -4,6 +4,18 @@ test.beforeEach(async({page})=>{
   await page.route('**/api/**',route=>route.fulfill({json:{items:[]}}));
   await page.route('**/api/user/profile',route=>route.fulfill({json:{id:991,nickname:'布局测试',role:'user'}}));
 });
+test('课表在侧栏和今日概览切换布局时保持空态操作同排', async ({page}) => {
+  await page.goto('schedule');
+  const buttons = page.locator('.schedule-empty-hint .btn');
+  await expect(buttons).toHaveCount(3);
+  for (const width of [601, 860, 861, 960, 961, 1024, 1440]) {
+    await page.setViewportSize({width, height: 900});
+    expect(await buttons.evaluateAll(items => new Set(items.map(item => item.getBoundingClientRect().top)).size)).toBe(1);
+    const summary = page.locator('.sidebar-more summary');
+    expect(await summary.evaluate(el => getComputedStyle(el).fontSize === '0px')).toBe(width <= 860);
+  }
+});
+
 test('原型主要页签和右栏范围恢复',async({page})=>{
   await page.goto('canteen');
   for(const name of ['食堂主页','店铺菜品','食堂排行','我的贡献'])await expect(page.getByRole('tab',{name,exact:true})).toBeVisible();

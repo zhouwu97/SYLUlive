@@ -1,0 +1,1147 @@
+/* ==========================================================================
+ * Antigravity-inspired Official Site Layer (sylulive_site_v5)
+ * Pure luminous white canvas, deep-ink pill CTAs, weightless floating stage,
+ * real-time particle field canvas, cursor spotlight & staggered reveals.
+ * Preserves scroll-padding-top (112px / 96px), product-tour & section-snap.
+ * ========================================================================== */
+
+:root {
+  --bg: #ffffff;
+  --paper: #ffffff;
+  --surface-2: #f4f6f8;
+  --ink: #121316;
+  --muted: #525866;
+  --subtle: #5f6675;
+  --brand: #08786a;
+  --brand-strong: #065f54;
+  --ag-blue: #2563eb;
+  --ag-indigo: #4f46e5;
+  --soft: #eef7f5;
+  --line: rgba(18, 19, 22, 0.08);
+  --line-strong: rgba(18, 19, 22, 0.15);
+  --font-display: "SYLU Display", "SYLU Latin", "SYLU Sans", sans-serif;
+  --font-sans: "SYLU Latin", "SYLU Sans", "MiSans", "PingFang SC", "HarmonyOS Sans SC", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --note: "SYLU Display", "SYLU Latin", "SYLU Sans", sans-serif;
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 灵动非板正排版：得意黑为窄体展示字，按温和比例微调字阶，既舒展易读又克制不突兀，零正楷 */
+body {
+  font-size: 15.5px;
+  line-height: 1.72;
+}
+
+.brand-name {
+  font-family: var(--font-display);
+  font-size: 19.5px;
+  font-weight: 400;
+  letter-spacing: 0.03em;
+}
+
+.brand-name small {
+  font-family: "SYLU Latin", var(--font-sans);
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+}
+
+.eyebrow {
+  font-size: 12.5px;
+}
+
+.section-title {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(34px, 3.8vw, 48px);
+  line-height: 1.24;
+  letter-spacing: 0.02em;
+}
+
+.section-lead {
+  font-size: 15px;
+  max-width: 440px;
+}
+
+.story-slide h3,
+.life-copy h3,
+.final h2,
+.community-banner h3,
+.start-note h3 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+
+.hero-signoff,
+.visual-note,
+.hero-bottom a,
+.repo-note,
+.life-caption {
+  font-family: var(--note);
+  font-weight: 400;
+  letter-spacing: 0.03em;
+}
+
+.hero-sub {
+  font-size: 15.5px;
+  max-width: 440px;
+  line-height: 1.85;
+}
+
+.hero-signoff {
+  font-size: 20px;
+}
+
+.visual-note {
+  max-width: 150px;
+  font-size: 18.5px;
+}
+
+.visual-note small {
+  font-size: 10.5px;
+}
+
+.hero-note {
+  width: 162px;
+}
+
+.hero-note strong {
+  font-size: 13.5px;
+}
+
+.hero-note span {
+  font-size: 12.5px;
+}
+
+.hero-bottom {
+  font-size: 12.5px;
+}
+
+.hero-bottom a {
+  font-size: 17px;
+}
+
+.day-item small {
+  font-size: 13px;
+}
+
+.day-item b {
+  font-size: 14.5px;
+}
+
+.day-item span {
+  font-size: 12.5px;
+}
+
+#product .story-header > p.eyebrow,
+#product .story-header > p#storyHint {
+  font-size: 12.5px;
+}
+
+#product .story-intro {
+  font-size: clamp(30px, 3.3vw, 42px);
+  line-height: 1.24;
+}
+
+#product .story-num {
+  font-size: 12.5px;
+}
+
+#product .story-slide h3 {
+  font-size: clamp(28px, 3vw, 38px);
+  line-height: 1.26;
+  max-width: 460px;
+}
+
+#product .story-slide p {
+  font-size: 14.5px;
+  line-height: 1.85;
+  max-width: 430px;
+}
+
+.stage-index {
+  font-size: 12.5px;
+}
+
+.stage-caption b {
+  font-size: 13px;
+}
+
+.stage-caption span {
+  font-size: 11.5px;
+}
+
+.story-page {
+  font-size: 13.5px;
+}
+
+.story-page span {
+  font-size: 11.5px;
+}
+
+.life-tab {
+  font-size: 13.5px;
+}
+
+.mini {
+  font-size: 11.5px;
+}
+
+.life-copy h3 {
+  font-size: clamp(31px, 3.4vw, 44px);
+  line-height: 1.24;
+}
+
+.life-copy p,
+.open-copy p {
+  font-size: 15px;
+  max-width: 460px;
+}
+
+.community-banner small {
+  font-size: 11.5px;
+}
+
+.community-banner h3 {
+  font-size: 20px;
+}
+
+.community-banner p {
+  font-size: 13.5px;
+}
+
+.repo-title {
+  font-size: 13.5px;
+}
+
+.repo-row {
+  font-size: 13.5px;
+}
+
+.repo-row i,
+.repo-row small,
+.contribute-links span {
+  font-size: 12.5px;
+}
+
+.contribute-links b {
+  font-size: 13.5px;
+}
+
+.repo-note {
+  font-size: 18px;
+}
+
+.faq-intro p {
+  font-size: 14.5px;
+}
+
+.faq summary {
+  font-size: 15.5px;
+}
+
+.faq details p {
+  font-size: 14.5px;
+}
+
+.final h2 {
+  font-size: clamp(34px, 4vw, 48px);
+}
+
+.final p {
+  font-size: 15px;
+}
+
+.start-note h3 {
+  font-size: 19px;
+}
+
+.start-note b {
+  font-size: 13.5px;
+}
+
+.start-note li::before,
+.start-note li span,
+.platform-note {
+  font-size: 12.5px;
+}
+
+.footlinks {
+  font-size: 13.5px;
+}
+
+.footer-bottom {
+  font-size: 12.5px;
+}
+
+/* 顶部阅读进度发丝线 */
+.ag-scroll-progress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 120;
+  height: 2px;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, var(--brand) 0%, var(--ag-blue) 60%, var(--ag-indigo) 100%);
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* 导航栏：极净半透明白玻璃 + 胶囊主按钮 + 平滑收缩质感 */
+.nav-wrap {
+  background: rgba(255, 255, 255, 0.84);
+  border-bottom: 1px solid rgba(18, 19, 22, 0.06);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  transition: background-color 0.25s var(--ease-spring), border-color 0.25s var(--ease-spring), box-shadow 0.25s var(--ease-spring);
+}
+
+.nav-wrap:has(.nav.scrolled) {
+  background: rgba(255, 255, 255, 0.94);
+  border-bottom-color: rgba(18, 19, 22, 0.09);
+  box-shadow: 0 8px 32px -18px rgba(18, 19, 22, 0.12);
+}
+
+.nav-links a {
+  border-radius: 999px;
+  padding: 8px 15px;
+  font-size: 13.5px;
+  color: var(--muted);
+  transition: background-color 0.2s var(--ease-spring), color 0.2s var(--ease-spring);
+}
+
+.nav-links a:hover,
+.nav-links a[aria-current="location"] {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.nav-links .nav-download {
+  border-radius: 999px;
+  background: var(--ink);
+  color: #ffffff;
+  padding-inline: 20px;
+  box-shadow: 0 1px 2px rgba(18, 19, 22, 0.12);
+  transform: translate3d(var(--mag-x, 0px), var(--mag-y, 0px), 0);
+  transition: transform 0.28s var(--ease-spring), background-color 0.2s var(--ease-spring), box-shadow 0.25s var(--ease-spring);
+}
+
+.nav-links .nav-download:hover {
+  background: #23262e;
+  color: #ffffff;
+  box-shadow: 0 10px 24px -10px rgba(18, 19, 22, 0.42);
+}
+
+/* Antigravity 胶囊 CTA 按钮 + 磁吸物理手感 + 扫光层次 */
+.btn {
+  position: relative;
+  overflow: hidden;
+  border-radius: 999px;
+  padding: 12px 26px;
+  font-size: 14.5px;
+  transform: translate3d(var(--mag-x, 0px), var(--mag-y, 0px), 0);
+  transition:
+    transform 0.28s var(--ease-spring),
+    background-color 0.2s var(--ease-spring),
+    border-color 0.2s var(--ease-spring),
+    box-shadow 0.28s var(--ease-spring),
+    color 0.2s var(--ease-spring);
+}
+
+.btn:active {
+  transform: translate3d(var(--mag-x, 0px), var(--mag-y, 0px), 0) scale(0.975);
+}
+
+.btn-primary {
+  background: var(--ink);
+  color: #ffffff;
+  border-color: var(--ink);
+  box-shadow: 0 10px 26px -12px rgba(18, 19, 22, 0.42);
+}
+
+.btn-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 20%, rgba(255, 255, 255, 0.18) 50%, transparent 80%);
+  transform: translateX(-115%);
+  transition: transform 0.65s var(--ease-spring);
+  pointer-events: none;
+}
+
+.btn-primary:hover {
+  background: #23262e;
+  border-color: #23262e;
+  box-shadow: 0 16px 34px -12px rgba(18, 19, 22, 0.5);
+}
+
+.btn-primary:hover::after {
+  transform: translateX(115%);
+}
+
+.btn-secondary {
+  background: #ffffff;
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+
+.btn-secondary:hover {
+  background: var(--surface-2);
+  border-color: rgba(18, 19, 22, 0.24);
+  box-shadow: 0 8px 20px -12px rgba(18, 19, 22, 0.14);
+}
+
+.btn span[aria-hidden],
+.btn svg {
+  transition: transform 0.24s var(--ease-spring);
+}
+
+.btn:hover span[aria-hidden],
+.btn:hover svg {
+  transform: translate(2px, -1px);
+}
+
+/* ---------- Hero：纯白 Antigravity 动态粒子力场 + 失重悬浮 3D 舞台 ---------- */
+.hero {
+  background: #ffffff;
+  isolation: isolate;
+}
+
+.ag-field {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.hero > .shell {
+  position: relative;
+  z-index: 2;
+}
+
+/* 顶部徽标胶囊（Antigravity 轻盈胶囊眉题） */
+.hero-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.hero-eyebrow::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--brand);
+  box-shadow: 0 0 0 3px rgba(8, 120, 106, 0.16);
+  animation: ag-pulse 2.8s ease-in-out infinite;
+}
+
+@keyframes ag-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(8, 120, 106, 0.16); }
+  50% { box-shadow: 0 0 0 6px rgba(8, 120, 106, 0.06); }
+}
+
+.hero-title {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(54px, 6.2vw, 82px);
+  line-height: 1.14;
+  color: var(--ink);
+  letter-spacing: 0.02em;
+}
+
+.title-accent {
+  padding-right: 0.08em;
+  background: linear-gradient(110deg, var(--brand) 0%, #0d9488 52%, var(--ag-blue) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* 去掉死板大灰框：让手机与悬浮玻璃卡片真正失重悬停在粒子场中 */
+.hero-visual {
+  perspective: 1100px;
+  --px: 0;
+  --py: 0;
+}
+
+.hero-visual::before {
+  inset: 20px 8px;
+  border-radius: 36px;
+  border: 0;
+  background: radial-gradient(
+    ellipse 64% 60% at 52% 48%,
+    rgba(238, 247, 245, 0.82) 0%,
+    rgba(239, 246, 255, 0.48) 46%,
+    rgba(255, 255, 255, 0) 78%
+  );
+  transform: translate3d(calc(var(--px) * -8px), calc(var(--py) * -6px), 0);
+  transition: transform 0.35s var(--ease-spring);
+}
+
+.hero-device {
+  border: 4px solid #ffffff;
+  border-radius: 26px;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px rgba(18, 19, 22, 0.09),
+    0 32px 68px -20px rgba(18, 19, 22, 0.20),
+    0 10px 24px -10px rgba(8, 120, 106, 0.10);
+  transform:
+    rotateY(calc(var(--px) * 6deg))
+    rotateX(calc(var(--py) * -4.5deg))
+    translate3d(calc(var(--px) * 10px), calc(var(--py) * 8px), 0);
+  will-change: transform;
+  animation: ag-float-main 7s ease-in-out infinite;
+}
+
+.hero-mascot {
+  filter: drop-shadow(0 12px 22px rgba(18, 19, 22, 0.14));
+  transform: translate3d(calc(var(--px) * 18px), calc(var(--py) * 14px), 0);
+  animation: ag-float-mascot 6s ease-in-out infinite;
+}
+
+.visual-note {
+  transform: translate3d(calc(var(--px) * -12px), calc(var(--py) * -8px), 0);
+}
+
+.hero-note {
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(18, 19, 22, 0.09);
+  border-radius: 16px;
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  box-shadow: 0 16px 36px -14px rgba(18, 19, 22, 0.14), 0 1px 0 rgba(255, 255, 255, 0.9) inset;
+}
+
+.note-course {
+  transform: translate3d(calc(var(--px) * 16px), calc(var(--py) * 12px), 0);
+  animation: ag-float-card-a 6.4s ease-in-out infinite;
+}
+
+.note-life {
+  transform: translate3d(calc(var(--px) * -16px), calc(var(--py) * 14px), 0);
+  animation: ag-float-card-b 7.4s ease-in-out infinite;
+}
+
+@keyframes ag-float-main {
+  0%, 100% { margin-top: 0; }
+  50% { margin-top: -10px; }
+}
+
+@keyframes ag-float-mascot {
+  0%, 100% { margin-top: 0; }
+  50% { margin-top: -8px; }
+}
+
+@keyframes ag-float-card-a {
+  0%, 100% { margin-bottom: 0; }
+  50% { margin-bottom: 8px; }
+}
+
+@keyframes ag-float-card-b {
+  0%, 100% { margin-bottom: 0; }
+  50% { margin-bottom: -7px; }
+}
+
+/* 保留 journal 风格预览时的手账胶带兼容 */
+html[data-look="journal"] .hero {
+  background-color: #faf9f5;
+}
+
+html[data-look="journal"] .title-accent {
+  background: none;
+  -webkit-background-clip: initial;
+  background-clip: initial;
+  color: var(--brand);
+}
+
+/* ---------- Day Strip：交互式时间节点条（光标微光 + 点击跳转章节） ---------- */
+.day-strip {
+  background: #ffffff;
+  border-block: 1px solid var(--line);
+}
+
+.day-item {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+  transition: background-color 0.25s var(--ease-spring);
+}
+
+.day-item::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(220px circle at var(--mx, 50%) var(--my, 50%), rgba(8, 120, 106, 0.08), transparent 72%);
+  opacity: 0;
+  transition: opacity 0.25s var(--ease-spring);
+  pointer-events: none;
+}
+
+.day-item::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--brand), var(--ag-blue));
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.3s var(--ease-spring);
+}
+
+.day-item:hover::before,
+.day-item:focus-visible::before {
+  opacity: 1;
+}
+
+.day-item:hover::after,
+.day-item:focus-visible::after {
+  transform: scaleX(1);
+}
+
+.day-item:hover small {
+  color: var(--brand-strong);
+}
+
+.day-item:hover b {
+  color: var(--brand);
+}
+
+/* ---------- Product Tour：随四页切换实时流转的 Antigravity 氛围背景 + 微点阵 + 轨道弧线 ---------- */
+.story {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: #fbfcfd;
+  --tour-a: rgba(8, 120, 106, 0.11);
+  --tour-b: rgba(37, 99, 235, 0.085);
+}
+
+.story[data-story-idx="1"] {
+  --tour-a: rgba(14, 165, 164, 0.12);
+  --tour-b: rgba(59, 130, 246, 0.09);
+}
+
+.story[data-story-idx="2"] {
+  --tour-a: rgba(37, 99, 235, 0.105);
+  --tour-b: rgba(99, 102, 241, 0.085);
+}
+
+.story[data-story-idx="3"] {
+  --tour-a: rgba(8, 120, 106, 0.105);
+  --tour-b: rgba(79, 70, 229, 0.085);
+}
+
+.story > .shell {
+  position: relative;
+  z-index: 2;
+}
+
+.ag-bg-product {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(640px 520px at var(--sx-px, 72%) var(--sy-px, 46%), var(--tour-a), transparent 68%),
+    radial-gradient(560px 480px at 16% 84%, var(--tour-b), transparent 68%),
+    radial-gradient(rgba(18, 19, 22, 0.09) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 26px 26px;
+  transition: background 0.55s var(--ease-spring);
+}
+
+.ag-bg-product::before,
+.ag-bg-product::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid rgba(18, 19, 22, 0.055);
+  pointer-events: none;
+}
+
+.ag-bg-product::before {
+  width: 720px;
+  height: 720px;
+  right: -120px;
+  top: -180px;
+  animation: ag-orbit-slow 26s linear infinite;
+  border-style: dashed;
+  border-color: rgba(8, 120, 106, 0.12);
+}
+
+.ag-bg-product::after {
+  width: 520px;
+  height: 520px;
+  left: -180px;
+  bottom: -220px;
+  border-color: rgba(37, 99, 235, 0.09);
+  animation: ag-orbit-slow 34s linear infinite reverse;
+}
+
+@keyframes ag-orbit-slow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.story-meter {
+  height: 3px;
+  background: rgba(18, 19, 22, 0.06);
+}
+
+.story-meter span {
+  background: linear-gradient(90deg, var(--brand) 0%, var(--ag-blue) 100%);
+}
+
+.story-stage {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.92) 0%, rgba(244, 247, 250, 0.84) 100%);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(18, 19, 22, 0.08);
+  border-radius: 24px;
+  box-shadow: 0 24px 60px -34px rgba(18, 19, 22, 0.14);
+  perspective: 900px;
+}
+
+.story-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(380px circle at var(--mx, 50%) var(--my, 50%), rgba(37, 99, 235, 0.075), rgba(8, 120, 106, 0.05) 38%, transparent 72%);
+  opacity: 0;
+  transition: opacity 0.3s var(--ease-spring);
+  pointer-events: none;
+}
+
+.story-stage:hover::before {
+  opacity: 1;
+}
+
+.story-stage .device-wrap img {
+  border: 4px solid #ffffff;
+  border-radius: 24px;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px rgba(18, 19, 22, 0.09),
+    0 26px 56px -18px rgba(18, 19, 22, 0.18),
+    0 8px 20px -10px rgba(8, 120, 106, 0.08);
+  transform: rotateY(calc(var(--sx, 0) * 5deg)) rotateX(calc(var(--sy, 0) * -4deg));
+  transition: transform 0.35s var(--ease-spring), box-shadow 0.35s var(--ease-spring);
+}
+
+.story-tags span,
+.life-points span {
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+  background: var(--surface-2);
+  border-color: transparent;
+  color: var(--muted);
+  transition: background-color 0.2s var(--ease-spring), color 0.2s var(--ease-spring);
+}
+
+.story-tags span:hover,
+.life-points span:hover {
+  background: var(--soft);
+  color: var(--brand-strong);
+}
+
+.story-arrow {
+  border-radius: 999px;
+  transform: translate3d(var(--mag-x, 0px), var(--mag-y, 0px), 0);
+  transition: transform 0.26s var(--ease-spring), background-color 0.2s var(--ease-spring), border-color 0.2s var(--ease-spring), color 0.2s var(--ease-spring);
+}
+
+.story-arrow:hover:enabled {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #ffffff;
+}
+
+/* ---------- Campus Life：随「食堂 / 社区」切换的日光氛围背景 + 浮游微粒 + 玻璃面板 ---------- */
+.life {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background-color: #f7faf9;
+  background-image:
+    radial-gradient(660px 520px at 84% 18%, rgba(217, 119, 6, 0.085), transparent 66%),
+    radial-gradient(620px 520px at 14% 86%, rgba(8, 120, 106, 0.095), transparent 68%),
+    radial-gradient(420px 420px at var(--sx-px, 50%) var(--sy-px, 50%), rgba(8, 120, 106, 0.055), transparent 72%);
+  transition: background-color 0.5s var(--ease-spring);
+}
+
+.life[data-life-view="community"] {
+  background-color: #f6f8fc;
+  background-image:
+    radial-gradient(660px 520px at 82% 18%, rgba(37, 99, 235, 0.09), transparent 66%),
+    radial-gradient(620px 520px at 14% 86%, rgba(99, 102, 241, 0.085), transparent 68%),
+    radial-gradient(420px 420px at var(--sx-px, 50%) var(--sy-px, 50%), rgba(37, 99, 235, 0.06), transparent 72%);
+}
+
+.life > .shell {
+  position: relative;
+  z-index: 2;
+}
+
+.life-panel,
+.repo-sheet,
+.community-banner,
+.contribute-links a {
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.25s var(--ease-spring), transform 0.3s var(--ease-spring), box-shadow 0.3s var(--ease-spring);
+}
+
+.life-panel {
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid rgba(18, 19, 22, 0.08);
+  border-radius: 24px;
+  box-shadow: 0 24px 56px -30px rgba(18, 19, 22, 0.14);
+}
+
+/* ---------- Open Source：开发者工程蓝图网格 + 交互式节点连线画布 + 光标照亮 ---------- */
+section.open {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background-color: #fafbfc;
+  background-image:
+    radial-gradient(560px 460px at var(--sx-px, 68%) var(--sy-px, 44%), rgba(8, 120, 106, 0.095), rgba(37, 99, 235, 0.05) 45%, transparent 72%),
+    linear-gradient(to right, rgba(18, 19, 22, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(18, 19, 22, 0.04) 1px, transparent 1px);
+  background-size: 100% 100%, 36px 36px, 36px 36px;
+}
+
+section.open > .shell {
+  position: relative;
+  z-index: 2;
+}
+
+.community-banner,
+.repo-sheet,
+.contribute-links a {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.life-panel::before,
+.repo-sheet::before,
+.community-banner::before,
+.contribute-links a::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(300px circle at var(--mx, 50%) var(--my, 50%), rgba(8, 120, 106, 0.065), transparent 72%);
+  opacity: 0;
+  transition: opacity 0.28s var(--ease-spring);
+  pointer-events: none;
+}
+
+.life-panel:hover::before,
+.repo-sheet:hover::before,
+.community-banner:hover::before,
+.contribute-links a:hover::before {
+  opacity: 1;
+}
+
+.life-tab.active {
+  background: var(--ink);
+  color: #ffffff;
+  box-shadow: 0 6px 16px -6px rgba(18, 19, 22, 0.32);
+}
+
+.life-device {
+  border-radius: 20px;
+  background: radial-gradient(circle at 50% 20%, #ffffff 0%, #f1f5f9 78%);
+}
+
+.life-device img {
+  border: 4px solid #ffffff;
+  border-radius: 24px;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px rgba(18, 19, 22, 0.09),
+    0 24px 52px -18px rgba(18, 19, 22, 0.18);
+  transition: transform 0.45s var(--ease-spring);
+}
+
+.life-device:hover img {
+  transform: translateY(-6px) scale(1.015);
+}
+
+.contribute-links a {
+  background: #ffffff;
+  border-radius: 16px;
+}
+
+.contribute-links a:hover {
+  transform: translateY(-3px);
+  border-color: rgba(8, 120, 106, 0.28);
+  box-shadow: 0 14px 30px -18px rgba(18, 19, 22, 0.16);
+}
+
+.repo-row {
+  transition: background-color 0.2s var(--ease-spring);
+}
+
+.repo-row:hover {
+  background: var(--surface-2);
+}
+
+/* ---------- FAQ：柔和瓷雾光晕 + 悬浮纯白手风琴卡片 ---------- */
+.faq {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background-color: #f6f8fa;
+  background-image:
+    radial-gradient(640px 460px at 18% 24%, rgba(8, 120, 106, 0.085), transparent 66%),
+    radial-gradient(580px 460px at 88% 78%, rgba(37, 99, 235, 0.075), transparent 68%),
+    radial-gradient(rgba(18, 19, 22, 0.065) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 24px 24px;
+}
+
+.faq > .shell {
+  position: relative;
+  z-index: 2;
+}
+
+.faq-grid > div:last-child {
+  background: rgba(255, 255, 255, 0.90);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(18, 19, 22, 0.08);
+  border-radius: 24px;
+  padding: 8px 28px;
+  box-shadow: 0 22px 54px -32px rgba(18, 19, 22, 0.13);
+}
+
+.faq details:first-child {
+  border-top: 0;
+}
+
+.faq details:last-child {
+  border-bottom: 0;
+}
+
+.faq summary::after {
+  content: "+";
+  transition: transform 0.28s var(--ease-spring), color 0.2s var(--ease-spring);
+}
+
+.faq details[open] summary::after {
+  content: "+";
+  transform: translateY(-50%) rotate(45deg);
+  color: var(--ink);
+}
+
+.faq details[open] p {
+  animation: ag-faq-in 0.28s var(--ease-spring);
+}
+
+@keyframes ag-faq-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- Final CTA：星尘深石墨悬浮终章 + 外围微光地平线 ---------- */
+.final {
+  position: relative;
+  background: linear-gradient(180deg, #f6f8fa 0%, #ffffff 58%, #ffffff 100%);
+}
+
+.final::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(680px 320px at 32% 46%, rgba(8, 120, 106, 0.10), transparent 72%),
+    radial-gradient(640px 320px at 72% 52%, rgba(37, 99, 235, 0.09), transparent 72%);
+  pointer-events: none;
+}
+
+.final > .shell {
+  position: relative;
+  z-index: 2;
+}
+
+.official-home .final-inner {
+  position: relative;
+  overflow: hidden;
+  background: #121316;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 28px;
+  color: #f8fafc;
+  box-shadow: 0 28px 70px -24px rgba(18, 19, 22, 0.36);
+}
+
+.official-home .final-inner > *:not(.ag-field) {
+  position: relative;
+  z-index: 2;
+}
+
+.official-home .final .eyebrow {
+  color: #5eead4;
+}
+
+.official-home .final h2 {
+  color: #ffffff;
+}
+
+.official-home .final p {
+  color: #cbd5e1;
+}
+
+.official-home .final .btn-primary {
+  background: #ffffff;
+  color: #121316;
+  border-color: #ffffff;
+  box-shadow: 0 10px 28px -10px rgba(255, 255, 255, 0.32);
+}
+
+.official-home .final .btn-primary:hover {
+  background: #e2e8f0;
+  border-color: #e2e8f0;
+}
+
+.official-home .final .btn-secondary {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.official-home .final .btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 255, 255, 0.32);
+}
+
+.official-home .start-note {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #f8fafc;
+}
+
+.official-home .start-note h3,
+.official-home .start-note b {
+  color: #ffffff;
+}
+
+.official-home .start-note ol {
+  border-top-color: rgba(255, 255, 255, 0.12);
+}
+
+.official-home .start-note li::before {
+  color: #5eead4;
+}
+
+.official-home .start-note li span {
+  color: #cbd5e1;
+}
+
+.official-home .platform-note {
+  border-top-color: rgba(255, 255, 255, 0.1);
+  color: #cbd5e1;
+}
+
+.official-home .platform-note span {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #e2e8f0;
+}
+
+.official-home .platform-note span::before {
+  background: #5eead4;
+}
+
+/* ---------- 渐进式失重入场过渡（仅在 JS 标记 ag-ready 后启用） ---------- */
+html.ag-ready [data-ag-reveal] {
+  opacity: 0;
+  transform: translate3d(0, 20px, 0) scale(0.988);
+  transition: opacity 0.65s var(--ease-spring), transform 0.72s var(--ease-spring);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+
+html.ag-ready [data-ag-reveal].is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+@media (max-width: 800px) {
+  .hero-device,
+  .hero-mascot,
+  .note-course,
+  .note-life {
+    animation: none;
+  }
+}
+
+@media (max-width: 1000px) {
+  .hero-title { font-size: clamp(46px, 6.4vw, 64px); }
+  .section-title { font-size: clamp(30px, 4.2vw, 40px); }
+  #product .story-intro { font-size: clamp(26px, 3.6vw, 34px); }
+  #product .story-slide h3 { font-size: clamp(26px, 3.4vw, 32px); }
+  .life-copy h3 { font-size: clamp(27px, 3.8vw, 36px); }
+  .final h2 { font-size: clamp(30px, 4.4vw, 40px); }
+}
+
+@media (max-width: 600px) {
+  .brand-name { font-size: 17.5px; }
+  .hero-title { font-size: clamp(42px, 11.5vw, 58px); }
+  .hero-sub { font-size: 14.5px; }
+  .hero-signoff { font-size: 18px; }
+  .section-title { font-size: 30px; }
+  #product .story-intro { font-size: 25px; }
+  #product .story-slide h3 { font-size: 26px; }
+  #product .story-slide p { font-size: 13px; }
+  .story-page { font-size: 11.5px; }
+  .life-copy h3 { font-size: 27px; }
+  .life-copy p,
+  .open-copy p,
+  .final p { font-size: 13.5px; }
+  .final h2 { font-size: 32px; }
+  .faq summary { font-size: 14.5px; }
+  .faq details p { font-size: 13.5px; }
+
+  .faq-grid > div:last-child {
+    padding: 4px 18px;
+    border-radius: 18px;
+  }
+
+  .official-home .final-inner {
+    border-radius: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ag-scroll-progress { display: none; }
+  .ag-bg-product::before,
+  .ag-bg-product::after,
+  .hero-eyebrow::before,
+  .hero-device,
+  .hero-mascot,
+  .note-course,
+  .note-life { animation: none !important; }
+  .hero-device,
+  .hero-mascot,
+  .hero-note,
+  .story-stage .device-wrap img,
+  .btn,
+  .nav-download,
+  .story-arrow { transform: none !important; }
+}

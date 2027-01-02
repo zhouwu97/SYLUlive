@@ -3199,7 +3199,7 @@
     flex: 0 0 auto;
     height: 42px;
     min-height: 42px;
-    padding-inline: 12px;
+    padding-inline: 12px 32px;
     border: 1px solid var(--line);
     border-radius: var(--radius-control);
     background-color: var(--surface);
@@ -3338,7 +3338,7 @@
   }
   .social-shell .post-detail-page .post-comments-head { min-height: 44px; padding: 0 0 12px; border-top: 0; border-bottom: 1px solid var(--line-2); }
   .social-shell .post-detail-page .post-comments-head h2 { font-size: var(--text-md); }
-  .social-shell .post-detail-page .post-comments-head select { min-height: 32px; padding-block: 4px; border-color: var(--line-2); border-radius: var(--radius-pill); background: var(--surface-2); }
+  .social-shell .post-detail-page .post-comments-head select { min-height: 32px; padding: 4px 32px 4px 12px; border-color: var(--line-2); border-radius: var(--radius-pill); background-color: var(--surface-2); }
   .social-shell .post-detail-page .post-comment-prompt { gap: 10px; margin: 14px 0 8px; }
   .social-shell .post-detail-page .post-comment-start { min-height: 40px; padding: 8px 14px; border-radius: 22px; }
   .social-shell .post-detail-page .post-comment-thread { padding: 16px 0 10px; }
@@ -3625,8 +3625,8 @@
   justify-content: center;
   gap: 10px;
   padding: 16px;
-  background: rgb(255 255 255 / .93);
-  color: #1f2329;
+  background: var(--surface);
+  color: var(--text);
   text-align: center;
 }
 
@@ -3644,13 +3644,13 @@
 }
 
 .phone-scan-code:is([data-phase="expired"], [data-phase="error"], [data-phase="empty"]) .phone-scan-mask .svg-icon {
-  color: #69717e;
+  color: var(--text-3);
 }
 
 .phone-scan-spinner {
   width: 26px;
   height: 26px;
-  border: 3px solid #dfe8ff;
+  border: 3px solid var(--color-accent-soft-2);
   border-top-color: var(--color-accent);
   border-radius: 50%;
   animation: phone-scan-spin .9s linear infinite;

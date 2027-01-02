@@ -24,7 +24,7 @@
   }
 
   .app-shell[data-zone="community"] {
-    --zone: #4f6bed;
+    --zone: #0d7a6f;
   }
 
   .app-shell[data-zone="market"] {
@@ -40,7 +40,7 @@
   }
 
   .app-shell[data-zone="discover"] {
-    --zone: #7a5bd8;
+    --zone: #3b6f7a;
   }
 
   :root[data-wash="accent"] .app-shell {
@@ -54,25 +54,25 @@
     z-index: -1;
     height: 360px;
     pointer-events: none;
-    /* 只留一层很淡的顶部色温，避免两团径向光斑的“生成感”。 */
-    background: linear-gradient(to bottom, color-mix(in oklab, var(--zone) 6%, transparent), transparent);
+    /* 克制顶部色温过渡，仅做极淡分区区分，不抢主体内容层级 */
+    background: linear-gradient(to bottom, color-mix(in oklab, var(--zone) 7%, transparent), transparent);
     transition: opacity .25s var(--ease-out);
   }
 
   :root[data-theme="dark"] .app-shell::before {
-    opacity: .5;
+    opacity: .35;
   }
 
   :root[data-wash="plain"] .app-shell::before {
     opacity: 0;
   }
 
-  /* 顶栏使用干净实底与清晰底边，不再透出背景雾光 */
+  /* 顶栏使用纯净实底与 1px 底边，去除玻璃模糊雾感 */
   .social-shell .topbar {
-    background: color-mix(in oklab, var(--surface) 95%, transparent);
+    background: var(--surface);
     border-bottom-color: var(--line);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 
   /* ---------- 滑动选中块（利落减速，无回弹果冻感） ---------- */
@@ -382,7 +382,7 @@
 
   .appearance-swatch[aria-pressed="true"],
   .appearance-custom.is-custom {
-    box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--swatch);
+    box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--color-focus);
   }
 
   .appearance-custom {
@@ -558,9 +558,9 @@
 @supports (color: oklch(from red l c h)) {
   @media (min-width: 601px) {
     :root[data-accent="custom"] {
-      --color-accent-fill: oklch(from var(--user-accent) min(l, .55) c h);
-      --color-accent: oklch(from var(--user-accent) min(l, .5) c h);
-      --color-accent-hover: oklch(from var(--user-accent) min(l, .48) c h);
+      --color-accent-fill: oklch(from var(--user-accent) min(l, .52) min(c, .14) h);
+      --color-accent: oklch(from var(--user-accent) min(l, .47) min(c, .14) h);
+      --color-accent-hover: oklch(from var(--user-accent) min(l, .46) min(c, .14) h);
     }
 
     :root[data-accent="custom"][data-theme="dark"] {
@@ -595,7 +595,7 @@
     opacity: .8;
   }
 
-  .profile-page .profile-cover-wrap::before {
+  .profile-page .profile-cover-wrap:not(.is-empty)::before {
     content: "";
     position: absolute;
     inset: 0;
@@ -607,7 +607,7 @@
       linear-gradient(to bottom, transparent 55%, color-mix(in oklab, var(--surface) 26%, transparent));
   }
 
-  :root[data-theme="dark"] .profile-page .profile-cover-wrap::before {
+  :root[data-theme="dark"] .profile-page .profile-cover-wrap:not(.is-empty)::before {
     background: linear-gradient(to bottom, rgb(0 0 0 / .05), rgb(0 0 0 / .28));
   }
 
@@ -735,14 +735,12 @@
     font-size: 13px;
   }
 
-  /* 没有封面时用主题色的柔和渐变和细点阵铺满，不再在空白中央放单个图标。 */
+  /* 没有封面时使用纯色浅主题底，去掉装饰点阵与渐变。 */
   .profile-page .profile-cover-default {
     width: 100%;
     height: 100%;
     min-height: 148px;
-    background:
-      radial-gradient(color-mix(in oklab, var(--color-accent-fill) 22%, transparent) 1px, transparent 1.4px) 0 0 / 14px 14px,
-      linear-gradient(135deg, color-mix(in oklab, var(--color-accent-fill) 16%, var(--surface)), color-mix(in oklab, var(--color-accent-fill) 5%, var(--surface)) 70%);
+    background: var(--brand-soft);
   }
 
   .profile-page .profile-cover-wrap.is-public-empty {
@@ -1110,14 +1108,7 @@
   }
 
   .social-shell .profile-rail-card::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background:
-      radial-gradient(140px 90px at 92% -10%, color-mix(in oklab, var(--brand) 22%, transparent), transparent 70%),
-      radial-gradient(120px 80px at 0% 0%, color-mix(in oklab, #a78bfa 16%, transparent), transparent 70%),
-      linear-gradient(180deg, var(--brand-soft) 0, transparent 92px);
-    pointer-events: none;
+    display: none;
   }
 
   /* 头部整行可点进主页：头像 + 名字/等级 + 箭头，悬停整行着色 */
@@ -2426,7 +2417,6 @@
 
   .pad-grid-surface .schedule-empty-hint {
     left: calc(50% + 28px);
-    width: min(400px, calc(100% - 84px));
   }
 }
 
@@ -3226,9 +3216,9 @@
     display: block;
     width: 100%;
     height: 100%;
-    border-radius: 0 3px 3px 0;
-    background: linear-gradient(90deg, var(--color-accent-fill, var(--brand)), color-mix(in srgb, var(--color-accent-fill, var(--brand)) 55%, #fff));
-    box-shadow: 0 0 10px color-mix(in srgb, var(--color-accent-fill, var(--brand)) 55%, transparent);
+    border-radius: 0 2px 2px 0;
+    background: var(--color-accent-fill, var(--brand));
+    box-shadow: none;
     transform: scaleX(0);
     transform-origin: left center;
   }
@@ -3469,8 +3459,8 @@
 @media (min-width: 601px) and (hover: hover) and (pointer: fine) {
   .social-shell .post-author .author-follow:not(:disabled):hover .follow-control { border-color: var(--color-accent-border); background: var(--brand-soft); color: var(--brand-strong); text-decoration: none; }
   .social-shell .post-author .author-follow.active:not(:disabled):hover .follow-control { background: transparent; color: var(--text-2); }
-  .social-shell :is(.dashboard-feed, .community-feed, .profile-feed) .post-interaction:not(:disabled):hover { background: transparent; color: var(--action-tint); }
-  .social-shell :is(.dashboard-feed, .community-feed, .profile-feed) .post-interaction:not(:disabled):hover .social-action-icon { background: color-mix(in oklab, var(--action-tint) 12%, transparent); box-shadow: 0 0 0 7px color-mix(in oklab, var(--action-tint) 12%, transparent); }
+  .social-shell :is(.dashboard-feed, .community-feed, .profile-feed) .post-interaction:not(:disabled):hover { background: var(--surface-2); color: var(--action-tint); }
+  .social-shell :is(.dashboard-feed, .community-feed, .profile-feed) .post-interaction:not(:disabled):hover .social-action-icon { background: transparent; box-shadow: none; }
   .social-shell :is(.dashboard-feed, .community-feed, .profile-feed) .post-card-menu-trigger:hover { background: var(--surface-2); }
   .social-shell :is(.dashboard-feed, .community-feed, .profile-feed) .feed-card-clickable:hover { border-color: var(--line); background: color-mix(in oklab, var(--surface-2) 60%, var(--surface)); box-shadow: none; }
   .home-feed-more:hover { background: transparent; color: var(--brand-strong); }

@@ -252,7 +252,18 @@ export function MobileThemesPage({ dark }: { dark: boolean }) {
               key={key}
               type="button"
               role="tab"
+              id={`theme-sort-${key}`}
+              aria-controls="theme-results"
               aria-selected={sort === key}
+              tabIndex={sort === key ? 0 : -1}
+              onKeyDown={event => {
+                const next = event.key === "Home" ? "latest" : event.key === "End" ? "popular" :
+                  ["ArrowLeft", "ArrowRight"].includes(event.key) ? (key === "latest" ? "popular" : "latest") : null;
+                if (!next) return;
+                event.preventDefault();
+                document.getElementById(`theme-sort-${next}`)?.focus();
+                setSort(next);
+              }}
               onClick={() => setSort(key)}
             >
               {label}
@@ -281,7 +292,7 @@ export function MobileThemesPage({ dark }: { dark: boolean }) {
         ))}
       </div>
 
-      {loading ? (
+      <div role="tabpanel" id="theme-results" aria-labelledby={`theme-sort-${sort}`}>{loading ? (
         <div className="theme-catalog-loading" role="status">
           <span>正在加载主题列表…</span>
           <div className="mobile-theme-grid" aria-hidden="true">
@@ -355,7 +366,7 @@ export function MobileThemesPage({ dark }: { dark: boolean }) {
             </div>
           )}
         </>
-      )}
+      )}</div>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 /* Each chapter fills the screen when its content fits; longer content can grow. */
 @media (min-height: 621px) {
   .official-home { scroll-snap-type: y mandatory; }
-  .official-home :is(.hero, .life, .ai, .open, .faq, .final) {
+  .official-home main > :is(.hero, .life, .ai, .open, .faq, .final) {
     scroll-snap-align: start;
     scroll-margin-top: -112px;
   }
@@ -15,7 +15,7 @@
   .official-home .hero-visual { height: clamp(340px, calc(100svh - 280px), 590px); }
   .official-home .hero-bottom { margin-top: auto; }
 
-  .official-home :is(.life, .ai, .open, .faq) {
+  .official-home main > :is(.life, .ai, .open, .faq) {
     min-height: 100svh;
     display: flex;
     align-items: center;
@@ -39,7 +39,7 @@
 }
 
 @media (max-width: 600px) and (min-height: 621px) {
-  .official-home :is(.hero, .life, .ai, .open, .faq, .final) { scroll-margin-top: -96px; }
+  .official-home main > :is(.hero, .life, .ai, .open, .faq, .final) { scroll-margin-top: -96px; }
   .official-home .hero { min-height: 100svh; padding-top: 88px; }
   .official-home .hero-inner { gap: 12px; }
   .official-home .hero-eyebrow { margin-bottom: 12px; }
@@ -47,15 +47,12 @@
   .official-home .hero-sub { margin-top: 12px; }
   .official-home .hero .actions { margin-top: 16px; }
   .official-home .hero-signoff { margin-top: 12px; }
-  .official-home .hero-visual { height: clamp(200px, calc(100svh - 575px), 300px); }
-  .official-home .hero-mascot { width: 66px; }
-  .official-home .hero-note { padding: 8px 10px; }
-  .official-home .note-course { bottom: 24px; }
-  .official-home .note-life { display: none; }
-  .official-home .visual-note { top: 8px; font-size: 15px; }
+  .official-home .hero-visual { height: clamp(240px, calc(100svh - 520px), 340px); }
+  .official-home .hero-mascot { width: 56px; top: 10px; right: 10px; }
+  .official-home .hero-note, .official-home .visual-note { display: none; }
   .official-home .hero-bottom { padding-block: 12px; }
 
-  .official-home :is(.life, .ai, .open, .faq) {
+  .official-home main > :is(.life, .ai, .open, .faq) {
     padding-block: 88px 24px;
     scroll-margin-top: -96px;
   }

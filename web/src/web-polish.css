@@ -27,7 +27,8 @@ html, body { overflow-x: clip; color: var(--text); background: var(--bg); font-f
 :is(.social-shell, .modal) .btn.primary, .social-shell .filter-row form .btn { background: var(--color-accent-fill); color: var(--color-accent-ink); border-color: var(--color-accent-border); }
 :is(.social-shell, .modal) .btn.primary { border-radius: 12px; border-color: transparent; padding-inline: 20px; }
 :is(.social-shell, .modal) .btn.primary:active, .social-shell .filter-row form .btn:active { background: var(--color-accent-hover); }
-:is(.social-shell, .modal) .btn:disabled { opacity: .55; cursor: not-allowed; box-shadow: none; }
+:is(.social-shell, .modal) .btn:disabled,
+:is(.social-shell, .modal) .btn.primary:disabled { opacity: 1; background: var(--surface-2); color: var(--text-2); border-color: var(--line); cursor: not-allowed; box-shadow: none; }
 .social-shell :is(.btn, .icon-btn, .nav-item, .quick, .tab, .search-trigger, .link-btn, .rail-item):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; box-shadow: none; }
 :is(.social-shell, .modal) :is(input, textarea, select) { border-radius: var(--radius-control); border-color: var(--line); color: var(--text); background: var(--surface); box-shadow: none; }
 :is(.social-shell, .modal) :is(input, textarea)::placeholder { color: var(--text-3); opacity: 1; }
@@ -150,7 +151,7 @@ html, body { overflow-x: clip; color: var(--text); background: var(--bg); font-f
 .social-shell .market-page .filter-row form { background: var(--surface-2); border: 1px solid var(--line-2); border-radius: var(--radius-control); }
 .social-shell .market-page .filter-row form input { color: var(--text); font-size: var(--text-sm); }
 .social-shell .market-page .filter-row form .btn { border-radius: var(--radius-control); min-height: 44px; height: 44px; }
-.social-shell .market-page .filter-row select { max-width: 180px; color: var(--text-2); background: var(--surface); border-color: var(--line); border-radius: var(--radius-control); font-size: var(--text-sm); }
+.social-shell .market-page .filter-row select { max-width: 180px; color: var(--text-2); background-color: var(--surface); border-color: var(--line); border-radius: var(--radius-control); font-size: var(--text-sm); }
 .social-shell .market-page .filter-row > label { color: var(--text-2); font-size: var(--text-sm); }
 .social-shell .market-results-head { margin-bottom: var(--space-lg); gap: var(--space-md); border: 0; }
 .social-shell .market-types { display: flex; gap: var(--space-xs); padding: 0; border: 0; background: transparent; border-radius: 0; }

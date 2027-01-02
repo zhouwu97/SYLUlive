@@ -626,7 +626,7 @@
 .community-page .filter-row select {
   min-height: 44px;
   max-width: 38%;
-  background: var(--surface);
+  background-color: var(--surface);
   border-color: var(--line);
 }
 

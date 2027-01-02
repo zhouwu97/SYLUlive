@@ -666,8 +666,8 @@ function padCourseTone(name: string) {
   return PAD_TONES[hash % PAD_TONES.length];
 }
 
-function splitPeriodRuns(periods: number[]): [number, number][] {
-  const sorted = [...new Set(periods.filter((p) => p >= 1 && p <= 12))].sort((a, b) => a - b);
+function splitRuns(values: number[], limit: number): [number, number][] {
+  const sorted = [...new Set(values.filter((value) => value >= 1 && value <= limit))].sort((a, b) => a - b);
   if (!sorted.length) return [];
   const runs: [number, number][] = [];
   let start = sorted[0], prev = sorted[0];
@@ -679,18 +679,13 @@ function splitPeriodRuns(periods: number[]): [number, number][] {
   return runs;
 }
 
-function formatWeekSpan(weeks: number[]) {
-  if (!weeks.length) return "非本周";
-  const sorted = [...weeks].sort((a, b) => a - b);
-  return sorted.length === 1 ? `第${sorted[0]}周` : `${sorted[0]}–${sorted[sorted.length - 1]}周`;
+function formatRuns(runs: [number, number][]) {
+  return runs.map(([start, end]) => start === end ? String(start) : `${start}–${end}`).join("、");
 }
 
-function periodClockLabel(periods: number[]) {
-  const runs = splitPeriodRuns(periods);
-  if (!runs.length) return "";
-  const [first] = runs[0];
-  const [, last] = runs[runs.length - 1];
-  return `${SINGLE_PERIOD_TIMES[first - 1][0]}–${SINGLE_PERIOD_TIMES[last - 1][1]}`;
+function formatWeekSpan(weeks: number[]) {
+  if (!weeks.length) return "非本周";
+  return `${weeks.length === 1 ? "第" : ""}${formatRuns(splitRuns(weeks, 60))}周`;
 }
 
 function DesktopSchedule() {
@@ -755,7 +750,7 @@ function DesktopSchedule() {
   const activeBlocks = courses
     .filter((c) => c.day >= 1 && c.day <= daysCount)
     .flatMap((c) =>
-      splitPeriodRuns(c.periods).map(([start, end]) => {
+      splitRuns(c.periods, 12).map(([start, end]) => {
         for (let p = start; p <= end; p++) occupied.add(`${c.day}:${p}`);
         return { course: c, start, end };
       }),
@@ -763,7 +758,7 @@ function DesktopSchedule() {
   const ghostBlocks = all
     .filter((c) => !c.weeks.includes(week) && c.day >= 1 && c.day <= daysCount)
     .flatMap((c) =>
-      splitPeriodRuns(c.periods).flatMap(([start, end]) => {
+      splitRuns(c.periods, 12).flatMap(([start, end]) => {
         for (let p = start; p <= end; p++) {
           if (occupied.has(`${c.day}:${p}`)) return [];
         }
@@ -878,26 +873,27 @@ function DesktopSchedule() {
           {dayCourses.length ? (
             <div className="pad-overview-list">
               {dayCourses.map((c) => {
-                const sorted = [...c.periods].sort((a, b) => a - b);
-                const spanText = sorted.length > 1 ? `第${sorted[0]}–${sorted[sorted.length - 1]}节` : `第${sorted[0]}节`;
+                const runs = splitRuns(c.periods, 12);
+                const times = runs.map(([start, end]) => `${SINGLE_PERIOD_TIMES[start - 1][0]}–${SINGLE_PERIOD_TIMES[end - 1][1]}`);
                 return (
-                  <div
+                  <button
+                    type="button"
                     key={c.id}
                     className={`pad-overview-item ${padCourseTone(c.name)}`}
                     onClick={() => ui.open("课程详情与编辑", <CourseForm course={c} />)}
                   >
-                    <div className="pad-overview-time">
-                      <span>{periodClockLabel(c.periods)}</span>
-                      <small>{spanText}</small>
-                    </div>
+                    <span className="pad-overview-time">
+                      <span>{times.join("、")}</span>
+                      <small>第{formatRuns(runs)}节</small>
+                    </span>
                     <b>{c.name}</b>
                     {(c.room || c.teacher) && (
-                      <div className="pad-overview-meta">
+                      <span className="pad-overview-meta">
                         {c.room && <span>@{c.room}</span>}
                         {c.teacher && <span>{c.teacher}</span>}
-                      </div>
+                      </span>
                     )}
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -1039,7 +1035,8 @@ function DesktopSchedule() {
             })}
 
             {ghostBlocks.map(({ course, start, end }) => (
-              <div
+              <button
+                type="button"
                 key={`ghost:${course.id}:${start}-${end}`}
                 className="pad-course is-ghost"
                 style={{ gridColumn: course.day + 1, gridRow: `${start} / ${end + 1}` }}
@@ -1049,7 +1046,7 @@ function DesktopSchedule() {
                 <em>{formatWeekSpan(course.weeks)}</em>
                 <b>{course.name}</b>
                 {course.room && <span>@{course.room}</span>}
-              </div>
+              </button>
             ))}
 
             {activeBlocks.map(({ course, start, end }) => (

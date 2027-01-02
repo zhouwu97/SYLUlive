@@ -49,7 +49,7 @@
   .social-shell .admin-back { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: var(--radius-sm); color: var(--text-3); font-size: 13px; text-decoration: none; }
   .social-shell .admin-back .svg-icon { transform: rotate(90deg); }
   .social-shell .admin-back:hover { color: var(--text); background: var(--surface-2); }
-  .social-shell .admin-who { display: flex; align-items: center; gap: 10px; margin: 12px 0 18px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-card); background: linear-gradient(180deg, color-mix(in oklab, var(--brand-soft) 65%, var(--surface)) 0, var(--surface) 100%); box-shadow: var(--shadow-card); }
+  .social-shell .admin-who { display: flex; align-items: center; gap: 10px; margin: 12px 0 18px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); box-shadow: none; }
   .social-shell .admin-who .avatar, .social-shell .admin-who img, .social-shell .admin-who > :first-child { width: 38px; height: 38px; flex: 0 0 38px; border-radius: 50%; box-shadow: 0 0 0 2px var(--surface); }
   .social-shell .admin-who span { display: grid; min-width: 0; }
   .social-shell .admin-who b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -64,15 +64,17 @@
   :root[data-theme="dark"] .social-shell .admin-badge.is-hot { color: #2a0d0d; }
   .social-shell .admin-dot { margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: var(--color-price, #b74730); }
 
-  /* 二级筛选：胶囊分段，与一级导航区分。 */
-  .social-shell .admin-section .tabs { display: inline-flex; flex-wrap: wrap; width: fit-content; max-width: 100%; gap: 2px; margin: 0; padding: 3px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); }
+  /* 二级筛选：与全站首页/集市/投票共用中性分段槽，保持一致的明暗对比层级。 */
+  .social-shell .admin-section .tabs { display: inline-flex; flex-wrap: wrap; width: fit-content; max-width: 100%; gap: 2px; margin: 0; padding: 3px; border: 1px solid var(--line-2); border-radius: var(--radius-control); background: var(--surface-2); }
   .social-shell .admin-section .tab { min-height: 32px; padding: 0 12px; border: 0; border-radius: var(--radius-sm); color: var(--text-2); font-size: 13px; box-shadow: none; white-space: nowrap; }
   .social-shell .admin-section .tab::after { display: none; }
   .social-shell .admin-section .tab:hover { color: var(--text); }
-  .social-shell .admin-section .tab.active { background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; box-shadow: none; }
-  .social-shell .admin-section .tabs.has-nav-ind > .nav-ind { border-radius: var(--radius-sm); background: var(--brand-soft); }
+  .social-shell .admin-section .tab.active { background: var(--surface); color: var(--brand-strong); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line); }
+  :root[data-theme="dark"] .social-shell .admin-section .tabs:not(.has-nav-ind) .tab.active { background: var(--surface-3); }
+  .social-shell .admin-section .tabs.has-nav-ind > .nav-ind { border-radius: var(--radius-sm); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+  :root[data-theme="dark"] .social-shell .admin-section .tabs.has-nav-ind > .nav-ind { background: var(--surface-3); }
   .social-shell .admin-section .tabs.has-nav-ind > .nav-ind::after { display: none; }
-  .social-shell .admin-section .tabs.has-nav-ind .tab.active { background: transparent; }
+  .social-shell .admin-section .tabs.has-nav-ind .tab.active { background: transparent; box-shadow: none; }
 }
 
 /* ---------- 工作台 ---------- */
@@ -81,7 +83,7 @@
 .social-shell .admin-kpi:hover { border-color: var(--color-accent-border); box-shadow: var(--shadow-hover); transform: translateY(-2px); }
 
 /* 工作台快捷入口矩阵 */
-.social-shell .admin-feature-matrix { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.social-shell .admin-feature-matrix { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .social-shell .admin-feature-tile { --tile-tone: var(--icon-blue); display: flex; align-items: center; gap: 12px; padding: 13px 15px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); box-shadow: var(--shadow-card); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color .18s var(--ease-out), box-shadow .22s var(--ease-out), transform .22s var(--ease-out); }
 .social-shell .admin-feature-tile:nth-child(4n+2) { --tile-tone: var(--icon-teal); }
 .social-shell .admin-feature-tile:nth-child(4n+3) { --tile-tone: var(--icon-amber); }
@@ -382,6 +384,13 @@
   .social-shell .admin-feature-tile:hover { box-shadow: none; transform: none; }
   .social-shell .admin-feature-icon { flex-basis: 24px; width: 24px; height: 24px; border-radius: 0; background: transparent; color: var(--text-3); }
   .social-shell .admin-feature-tile:hover .admin-feature-icon { color: var(--brand-strong); }
+  .social-shell .admin-seg { background: var(--surface-2); border: 1px solid var(--line-2); }
+  .social-shell .admin-seg button[aria-pressed="true"] { background: var(--surface); color: var(--brand-strong); box-shadow: inset 0 0 0 1px var(--line); }
+  :root[data-theme="dark"] .social-shell .admin-seg button[aria-pressed="true"] { background: var(--surface-3); }
+  .social-shell .tag.violet,
+  :root[data-theme="dark"] .social-shell .tag.violet { background: var(--surface-2); color: var(--text-2); border: 1px solid var(--line); }
+  .social-shell .admin-ticket-meta { font-size: 12px; }
+  .social-shell :is(.admin-inline-filters, .admin-status-form) select { padding-right: 32px; }
 }
 
 .security-presets h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 4px 0 8px; font-size: 14px; font-weight: 600; }

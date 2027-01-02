@@ -176,75 +176,88 @@
   --theme-timetable-grid: #ffffff33;
   --theme-timetable-today: #00000000;
 }
-/* 桌面 Web 设计令牌（2026-11 桌面重构稿，预览稿为本地文件、不入库）。
-   只在 601px 以上生效：手机 Web 对照 Android App，由 mobile-app.css 独立维护，
-   而它只覆盖颜色，字体、字号、圆角和阴影若写在上面的全局块里会漏到手机端。
-   页面底色与白卡分层：--color-paper 是页面底，卡片、小组件和功能区统一用 --color-surface。
-   浅色强调色的柔和底色由 --color-accent-fill 推导，后续主题色只需改 fill / accent 两个值。
-   文字对比度：muted 在 paper-3 上 ≥ 4.6:1；accent 在 accent-soft 上 ≥ 5:1；白字在 accent-fill 上 ≥ 4.9:1。 */
+
+/* 桌面 Web 统一视觉令牌（≥601px）：与官网（sylulive_site_v5）共用纸灰编辑色盘、极细发丝线与松石绿主色。
+ * 页面画布 #f6f7f8、纯白纸面 #ffffff、发丝线 rgba(15,23,42,.09)、主色 #08786a；文字与控件满足 WCAG AA ≥4.5:1。 */
 @media (min-width: 601px) {
   :root {
-    /* 中性暖灰底：与手机端暖白同一方向，白卡与底色只差一档，靠留白而非描边分层。 */
-    --color-paper: #f5f5f3;
+    --color-paper: #f6f7f8;
     --color-surface: #ffffff;
-    --color-paper-2: #f8f8f6;
-    --color-paper-3: #efefec;
-    --color-ink: #1b1c1f;
-    --color-ink-2: #3f4147;
-    --color-muted: #66686f;
-    --color-rule: #e6e6e2;
-    --color-rule-soft: #efefec;
-    --color-accent: #3358e0;
-    --color-accent-fill: #3d63f0;
-    --color-accent-hover: #3354d4;
+    --color-paper-2: #eff1f3;
+    --color-paper-3: #e5e8ec;
+    --color-ink: #111827;
+    --color-ink-2: #4b5563;
+    --color-muted: #555e6c;
+    --color-rule: rgba(15, 23, 42, 0.09);
+    --color-rule-soft: rgba(15, 23, 42, 0.055);
+    --color-rule-strong: rgba(15, 23, 42, 0.16);
+    --color-accent: #065f54;
+    --color-accent-fill: #08786a;
+    --color-accent-hover: #065f54;
+    --color-price: #b84a32;
+    --icon-blue: #2d5ec4;
+    --icon-teal: #08786a;
+    --icon-amber: #925509;
+    --icon-violet: #6d4fb8;
+    --icon-rose: #ad4769;
+    --ease-out: cubic-bezier(.22, 1, .36, 1);
     --color-accent-border: color-mix(in oklab, var(--color-accent-fill) 24%, var(--color-surface));
-    --color-accent-soft: color-mix(in oklab, var(--color-accent-fill) 9%, var(--color-surface));
-    --color-accent-soft-2: color-mix(in oklab, var(--color-accent-fill) 17%, var(--color-surface));
+    --color-accent-soft: color-mix(in oklab, var(--color-accent-fill) 7%, var(--color-surface));
+    --color-accent-soft-2: color-mix(in oklab, var(--color-accent-fill) 13%, var(--color-surface));
     --color-feature: var(--color-surface);
     --color-widget: var(--color-surface);
     --color-navigation: var(--color-paper);
     --shadow-card: none;
-    --shadow-hover: 0 10px 28px -16px rgb(27 28 31 / .18);
-    --font-display: "Segoe UI Variable Display", "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
-    --font-body: "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
-    --font-outlier: "Segoe UI Variable Display", "Segoe UI", "SF Pro Display", system-ui, sans-serif;
-    /* 字号 8 档：12 / 13 / 14 / 15 / 17 / 20 / 24 / 30；正文 15，界面 14，元信息 12。 */
+    --shadow-hover: none;
+    --font-display: "Plus Jakarta Sans", "Inter", "MiSans", "PingFang SC", "HarmonyOS Sans SC", "Noto Sans SC", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+    --font-body: "Plus Jakarta Sans", "Inter", "MiSans", "PingFang SC", "HarmonyOS Sans SC", "Noto Sans SC", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    --font-outlier: "Plus Jakarta Sans", "Inter", "SF Pro Display", "Segoe UI Variable Display", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", "Geist Mono", ui-monospace, Consolas, monospace;
     --text-xs: 12px;
     --text-sm: 14px;
     --text-base: 15px;
     --text-md: 17px;
     --text-lg: 20px;
-    --text-xl: 24px;
-    --text-display: 24px;
-    /* 圆角：控件 10、缩略图 10、卡片 16（桌面卡片 16px 由 desktop-reference e2e 约束）。 */
+    --text-xl: 26px;
+    --text-display: 26px;
+    --radius-sm: 6px;
     --radius-control: 10px;
     --radius-card: 16px;
     --radius-thumb: 10px;
-    /* 字重只用 400 / 500 / 600 / 700；旧的 650、750 在桌面归并到 600、700。 */
     --weight-strong: 600;
     --weight-heavy: 700;
-    /* 默认头像底色跟随主题色。 */
     --color-avatar: var(--color-accent-fill);
   }
+
   :root[data-theme="dark"] {
-    --color-paper: #0e1014;
-    --color-surface: #16191f;
-    --color-paper-2: #1b1f26;
-    --color-paper-3: #232832;
-    --color-ink: #eceef3;
-    --color-ink-2: #c8cdd7;
-    --color-muted: #9aa2b1;
-    --color-rule: #2c323d;
-    --color-rule-soft: #232832;
-    --color-accent: #a6bfff;
-    --color-accent-border: #3d5288;
-    --color-accent-soft: color-mix(in oklab, var(--color-accent-fill) 16%, var(--color-surface));
-    --color-accent-soft-2: color-mix(in oklab, var(--color-accent-fill) 26%, var(--color-surface));
+    --color-paper: #0c0e0e;
+    --color-surface: #141717;
+    --color-paper-2: #1c2020;
+    --color-paper-3: #252a2a;
+    --color-ink: #f3f5f4;
+    --color-ink-2: #c3cac8;
+    --color-muted: #9ba4a1;
+    --color-rule: rgba(255, 255, 255, 0.09);
+    --color-rule-soft: rgba(255, 255, 255, 0.055);
+    --color-rule-strong: rgba(255, 255, 255, 0.16);
+    --color-accent: #76d8c9;
+    --color-accent-fill: #0f7e73;
+    --color-accent-hover: #0c6b61;
+    --color-price: #f09d84;
+    --icon-blue: #9bbaff;
+    --icon-teal: #76d8c9;
+    --icon-amber: #e9b96c;
+    --icon-violet: #bfa2ee;
+    --icon-rose: #e99ab6;
+    --color-accent-border: #2a5d56;
+    --color-accent-soft: color-mix(in oklab, var(--color-accent-fill) 15%, var(--color-surface));
+    --color-accent-soft-2: color-mix(in oklab, var(--color-accent-fill) 24%, var(--color-surface));
     --shadow-card: none;
     --shadow-hover: none;
   }
 }
-/* 映射现有组件语义，正文和弹窗使用同一套颜色。 */
+
+/* 映射到组件层语义变量，确保正文、侧栏与弹层消费同一套色板。 */
 :root, [data-theme="dark"], .social-shell, [data-theme="dark"] .social-shell {
   --bg: var(--color-paper);
   --bg-warm: var(--color-paper);
@@ -257,6 +270,7 @@
   --text-3: var(--color-muted);
   --line: var(--color-rule);
   --line-2: var(--color-rule-soft);
+  --line-strong: var(--color-rule-strong, var(--color-rule));
   --brand: var(--color-accent);
   --brand-strong: var(--color-accent);
   --brand-soft: var(--color-accent-soft);

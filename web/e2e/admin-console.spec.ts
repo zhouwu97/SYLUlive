@@ -320,6 +320,20 @@ test('已关闭工单只允许内部备注，公开回复须先重新打开', as
   await expect(fullPage.locator('option[value="public"]')).toHaveCount(0);
 });
 
+test('工作台按可用宽度排列九个快捷入口', async ({page}) => {
+  await setup(page);
+  await page.goto('admin?tab=overview');
+  const tiles = page.locator('.admin-feature-tile');
+  await expect(tiles).toHaveCount(9);
+  for (const [width, columns] of [[1440, 3], [1181, 3], [1180, 2], [601, 2], [600, 1]]) {
+    await page.setViewportSize({width, height: 900});
+    await expect.poll(() => tiles.evaluateAll(items => new Set(items.map(item => item.getBoundingClientRect().left)).size)).toBe(columns);
+  }
+  await page.goto('admin');
+  await expect(page.getByRole('tab', {name: '工单', exact: true})).toHaveAttribute('aria-selected', 'true');
+  await expect(tiles).toHaveCount(0);
+});
+
 test('工作台读取计数失败时不能提示没有待受理工单', async ({page}) => {
   const state = await setup(page);
   state.failStats = true;

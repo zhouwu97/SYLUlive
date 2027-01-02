@@ -110,6 +110,7 @@ test("游客登录、键盘标签切换、组队详情与搜索空态", async ({
   await expect(page.getByRole("dialog")).toContainText("一起准备比赛");
   await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: "组队广场" }).press("Home");
+  await expect(card).toBeVisible();
   await expect(page.getByRole("tab", { name: "校园投票" })).toBeFocused();
   await page.getByRole("button", { name: "搜索功能", exact: true }).click();
   await page.getByRole("textbox", { name: "搜索功能", exact: true }).fill("没有这个入口");

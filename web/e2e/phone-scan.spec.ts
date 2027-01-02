@@ -90,10 +90,10 @@ test('手机扫码后解密并写入课表、成绩、二课和体测', async ({
   await dialog.getByRole('button', {name: '完成'}).click();
 
   await expect(page.locator('.source-line')).toContainText('来自手机 App 同步');
-  await expect(page.getByRole('button', {name: /扫码同步课程/})).toBeVisible();
+  await expect(page.locator('.pad-grid-surface').getByRole('button', {name: /扫码同步课程/})).toBeVisible();
   await expect(page.locator('.schedule-empty-hint')).toHaveCount(0);
   await page.getByLabel('切换课表').selectOption('archive:a1');
-  await expect(page.getByRole('button', {name: /存档里的课程/})).toBeVisible();
+  await expect(page.locator('.pad-grid-surface').getByRole('button', {name: /存档里的课程/})).toBeVisible();
   await expect(page.getByRole('button', {name: /扫码同步课程/})).toHaveCount(0);
 
   // 资料只在页面内存里，必须用站内导航而不是重新加载。

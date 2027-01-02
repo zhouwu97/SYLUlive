@@ -182,10 +182,10 @@
 .post-composer .post-composer-destination select {
   min-height: 38px;
   max-width: 100%;
-  padding: 6px 28px 6px 12px;
+  padding: 6px 32px 6px 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: var(--surface-2);
+  background-color: var(--surface-2);
   color: var(--text-2);
   font-size: 13px;
   font-weight: 600;
@@ -373,7 +373,7 @@
 
 .post-composer-settings :is(input, select) {
   min-height: 44px;
-  background: var(--surface);
+  background-color: var(--surface);
 }
 
 .post-section-description {

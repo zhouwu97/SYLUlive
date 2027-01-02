@@ -20,7 +20,7 @@
 .social-shell .integration-workspace .btn:disabled { opacity: 1; color: var(--integration-muted); background: var(--integration-disabled); border-color: var(--integration-border); transition: none; }
 .social-shell .integration-workspace :is(.btn, input):focus-visible { outline: 2px solid var(--integration-accent); outline-offset: 3px; }
 .social-shell .integration-workspace :is(textarea, select):focus-visible { outline: 2px solid var(--integration-accent); outline-offset: 3px; }
-.social-shell .integration-workspace :is(input, textarea, select) { min-height: 44px; border: 1px solid var(--integration-border); background: var(--integration-solid); color: var(--color-ink); }
+.social-shell .integration-workspace :is(input, textarea, select) { min-height: 44px; border: 1px solid var(--integration-border); background-color: var(--integration-solid); color: var(--color-ink); }
 .integration-workspace input[type="checkbox"] { accent-color: var(--integration-accent); }
 .integration-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(300px, 1fr); align-items: start; gap: 24px; }
 .integration-connections { display: grid; gap: 24px; min-width: 0; }
@@ -176,6 +176,9 @@
 .integration-feedback--success { color: var(--color-success); }
 .integration-panel .integration-feedback p { margin: 0; }
 .integration-panel .empty-state { background: transparent; border-style: dashed; border-color: var(--integration-border); padding: 24px 12px; }
+@media (min-width: 601px) {
+  .integration-panel .empty-state { border: 0; }
+}
 .integration-panel .empty-state > .svg-icon { color: var(--integration-accent); background: var(--integration-soft); }
 .integration-panel .field:has(input[type="checkbox"]) { padding: 12px 0; min-height: 44px; margin: 0; }
 .integration-panel .field > span:has(input[type="checkbox"]) { display: flex; align-items: flex-start; gap: 12px; font-weight: 400; line-height: 1.7; }
@@ -449,7 +452,10 @@
   font: inherit;
   font-size: 13px;
 }
-.social-shell .assistant-permission-row select:disabled { background: var(--assistant-soft); color: var(--integration-muted); }
+.social-shell .assistant-permission-row select:disabled { background-color: var(--assistant-soft); color: var(--integration-muted); }
+@media (min-width: 601px) {
+  .social-shell .integration-workspace select:not([multiple]):not([size]) { padding-right: 32px; }
+}
 .assistant-profile-switch { cursor: pointer; }
 .social-shell .assistant-console .assistant-profile-switch input[type="checkbox"] {
   appearance: none;

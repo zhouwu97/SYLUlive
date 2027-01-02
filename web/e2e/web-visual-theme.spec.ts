@@ -131,6 +131,40 @@ for (const theme of ["light", "dark"]) {
   }
 }
 
+test('暗色高对比模式的集市筛选只保留系统箭头', async ({ page }) => {
+  await visualFixture(page);
+  await page.goto('market');
+  await page.evaluate(() => document.documentElement.dataset.theme = 'dark');
+  const select = page.locator('.market-page .filter-row select').first();
+  await expect(select).toHaveCSS('padding-right', '32px');
+  await expect(select).toHaveCSS('background-image', /svg/);
+  await page.emulateMedia({ forcedColors: 'active' });
+  await expect(select).toHaveCSS('appearance', 'auto');
+  await expect(select).toHaveCSS('background-image', 'none');
+});
+
+test('私信双向时间戳和自定义主题色下的白字保持可读', async ({ page }) => {
+  await visualFixture(page);
+  await page.route('**/api/messages/conversations', route => route.fulfill({ json: {
+    conversations: [{ id: 9, user1_id: 3, user2: { id: 7, nickname: '校园同学' } }],
+  } }));
+  await page.route('**/api/messages/conversations/9', route => route.fulfill({ json: {
+    messages: [3, 7].map(sender_id => ({ id: sender_id, sender_id, content: '测试消息', created_at: '2026-11-16T11:18:00+08:00' })),
+  } }));
+  await page.goto('messages');
+  const text = page.locator('.message-bubble p, .message-bubble small');
+  await expect(text).toHaveCount(4);
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(value => document.documentElement.dataset.theme = value, theme);
+    for (const color of ['#0d7a6f', '#00ff00', '#00ffff']) {
+      await page.getByRole('button', { name: '外观设置', exact: true }).click();
+      await page.getByLabel('自定义主题色').fill(color);
+      await page.keyboard.press('Escape');
+      expect((await text.evaluateAll(measureTextContrast)).filter(item => item.ratio < 4.5)).toEqual([]);
+    }
+  }
+});
+
 test("游客在窄屏深浅主题下可完整访问登录入口", async ({ page }) => {
   const errors = await visualFixture(page);
   await page.route("**/api/user/profile", route => route.fulfill({ status: 401, json: { message: "未登录" } }));

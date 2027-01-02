@@ -87,7 +87,7 @@ export function Messages() {
       <aside className="chat-list">
         {list.map((conversation) => {
           const itemPeer = conversationPeer(conversation, auth.user?.id);
-          return <button type="button" key={conversation.id} className={`chat-row ${selected === Number(conversation.id) ? "active" : ""}`} onClick={() => setSelected(Number(conversation.id))}>
+          return <button type="button" key={conversation.id} aria-pressed={selected === Number(conversation.id)} className={`chat-row ${selected === Number(conversation.id) ? "active" : ""}`} onClick={() => setSelected(Number(conversation.id))}>
             <span className="chat-avatar">{itemPeer?.nickname?.slice(0, 1) || "同"}</span>
             <span className="chat-row-copy"><b>{itemPeer?.nickname || "校园同学"}</b><small>{conversation.last_message?.content || (conversation.last_message?.sticker_id ? "表情" : "暂无消息")}</small></span>
             {Number(conversation.unread_count) > 0 && <em>{conversation.unread_count}</em>}
@@ -95,7 +95,7 @@ export function Messages() {
         })}
       </aside>
       <section className="chat-main">
-        <div className="chat-head"><div>{peer?.id ? <Link className="author-name-link" to={userHref(peer.id, auth.user?.id) || "/messages"}><b>{displayName(peer?.nickname, "会话")}</b></Link> : <b>{displayName(peer?.nickname, "会话")}</b>}<small>私密消息</small></div><span className="tag" role="status">{realtime === 'live' ? '实时已连接' : realtime === 'connecting' ? '正在连接' : '实时连接已断开'}</span>{realtime === 'offline' && <button className="link-btn" onClick={() => { void messages.refetch(); setStreamAttempt(value => value + 1); }}>重新连接</button>}</div>
+        <div className="chat-head"><div>{peer?.id ? <Link className="author-name-link" to={userHref(peer.id, auth.user?.id) || "/messages"}><b>{displayName(peer?.nickname, "会话")}</b></Link> : <b>{displayName(peer?.nickname, "会话")}</b>}<small>私密消息</small></div><span className={`tag chat-status is-${realtime}`} role="status">{realtime === 'live' ? '实时已连接' : realtime === 'connecting' ? '正在连接' : '实时连接已断开'}</span>{realtime === 'offline' && <button className="link-btn" onClick={() => { void messages.refetch(); setStreamAttempt(value => value + 1); }}>重新连接</button>}</div>
         <QueryState query={messages} empty={!displayedMessages.length}>
           <div className="chat-messages">
             {displayedMessages.map((message) => <MessageBubble key={message.id || message.client_message_id} message={message} mine={Number(message.sender_id) === auth.user?.id} />)}
@@ -137,7 +137,7 @@ function MessageComposer({ targetId, onSent }: { targetId: number; onSent: () =>
     {sticker && <div className="composer-sticker"><EmojiSelectionPreview selection={sticker} /><button type="button" className="icon-btn" disabled={busy} onClick={() => setSticker(null)} aria-label="移除表情">×</button></div>}
     {files.length > 0 && <div className="composer-file">已选择 {files.length} 张图片<button type="button" className="link-btn" disabled={busy} onClick={() => setFiles([])}>清除</button></div>}
     {showStickers && <StickerPicker compact disabled={busy} onSelect={(value) => { setSticker(value); setFiles([]); }} />}
-    <textarea value={content} disabled={busy} onChange={(event) => setContent(event.target.value)} placeholder="写下想说的话…" rows={2} onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); send(); } }} />
-    <div className="composer-actions"><button type="button" className={`icon-btn ${showStickers ? "active" : ""}`} disabled={busy} aria-label="选择表情" onClick={() => setShowStickers((value) => !value)}><span>☺</span></button><label className="icon-btn" aria-label="添加图片"><Icon name="file" /><input type="file" disabled={busy} accept="image/jpeg,image/png,image/gif" hidden onChange={(event) => { const files = Array.from(event.target.files || []).slice(0, 1); setFiles(files); setSticker(null); }} /></label><button type="button" className="btn primary" disabled={busy || (!content.trim() && !files.length && !sticker)} onClick={send}>{busy ? "发送中…" : "发送"}</button></div>
+    <textarea aria-label="私信内容" value={content} disabled={busy} onChange={(event) => setContent(event.target.value)} placeholder="写下想说的话…" rows={2} onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); send(); } }} />
+    <div className="composer-actions"><button type="button" className={`icon-btn ${showStickers ? "active" : ""}`} disabled={busy} aria-label="选择表情" onClick={() => setShowStickers((value) => !value)}><span>☺</span></button><label className="icon-btn"><Icon name="file" /><input type="file" className="sr-only" aria-label="添加图片" disabled={busy} accept="image/jpeg,image/png,image/gif" onChange={(event) => { const files = Array.from(event.target.files || []).slice(0, 1); setFiles(files); setSticker(null); }} /></label><button type="button" className="btn primary" disabled={busy || (!content.trim() && !files.length && !sticker)} onClick={send}>{busy ? "发送中…" : "发送"}</button></div>
   </div>;
 }

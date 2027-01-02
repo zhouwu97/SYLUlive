@@ -43,9 +43,10 @@ import { MobileHeader, MobileNavigation } from "./mobile-chrome";
 import "./mobile-app.css";
 import "./auth.css";
 import "./desktop-refresh.css";
+import "./web-redesign.css";
 import { LoadingBar, PageLoading } from "./loading-bar";
 import { AppearanceButton, applyAppearance, readAppearance } from "./appearance";
-import { mountCollapsedTooltips, mountSlidingIndicator, revealTheme } from "./desktop-motion";
+import { mountCollapsedTooltips, mountDesktopSpotlight, mountSlidingIndicator, revealTheme } from "./desktop-motion";
 import { useMobileThemeRuntime } from "./mobile-theme";
 import { MobileThemeBackdrop, MobileThemesPage, ThemeLandingPage } from "./mobile-theme-pages";
 const Admin = lazy(() => import('./admin').then(module => ({default: module.Admin})));
@@ -62,7 +63,7 @@ const ConnectedAction = lazy(() => import('./connected-apps').then(module => ({d
 const Messages = lazy(() => import('./messages').then(module => ({default: module.Messages})));
 
 function NotFound() {
-  return <><Head title="页面不存在" description="链接可能已失效或地址有误"/><Empty title="找不到这个页面" description="可以返回首页，或从工具箱重新选择要使用的功能。"><Link className="btn primary" to="/">返回首页</Link><Link className="btn" to="/toolbox">打开工具箱</Link></Empty></>;
+  return <><Head title="页面不存在" description="链接可能已失效或地址有误"/><Empty title="找不到这个页面" description="可以返回首页，或从工具箱重新选择要使用的功能。"><div className="empty-actions"><Link className="btn primary" to="/">返回首页</Link><Link className="btn" to="/toolbox">打开工具箱</Link></div></Empty></>;
 }
 function AgreementsPage() {
   const auth = useAuth();
@@ -94,6 +95,7 @@ export const navigation = [
 ];
 function Search() {
   const [value, setValue] = useState("");
+  const input = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const ui = useUI();
@@ -105,6 +107,7 @@ function Search() {
   return (
     <>
       <input
+        ref={input}
         className="full-width"
         data-autofocus
         aria-label="搜索功能"
@@ -112,7 +115,8 @@ function Search() {
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={event => {
-          if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === "Enter") {
             event.preventDefault();
             if (matches[0]) open(matches[0][0]);
           } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -148,7 +152,7 @@ function Search() {
             </button>
           ))}
       </div>
-      {!matches.length && <div role="status"><Empty title="没有找到相关功能" description="试试课表、集市或校园，也可以清空搜索查看全部入口。"><button className="btn" onClick={() => setValue("")}>清空搜索</button></Empty></div>}
+      {!matches.length && <div role="status"><Empty title="没有找到相关功能" description="试试课表、集市或校园，也可以清空搜索查看全部入口。"><button className="btn" onClick={() => { setValue(""); input.current?.focus(); }}>清空搜索</button></Empty></div>}
     </>
   );
 }
@@ -220,6 +224,8 @@ function Shell() {
     if (scroll) cleanups.push(mountSlidingIndicator(scroll, ".nav-item.active"));
     const sidebar = document.querySelector<HTMLElement>(".sidebar");
     if (sidebar) cleanups.push(mountCollapsedTooltips(sidebar));
+    const shell = document.querySelector<HTMLElement>(".social-shell");
+    if (shell) cleanups.push(mountDesktopSpotlight(shell));
     return () => cleanups.forEach((cleanup) => cleanup());
   }, [mobile, standaloneProfile, adminConsole]);
   const toggleTheme = (from: Element | null) => {
@@ -298,7 +304,7 @@ function Shell() {
             <div className="brand-mark"><ServerAvatar src="/web/assets/app-icon.png" name="沈理校园" /></div>
             <div className="brand-copy">
               <b>沈理校园</b>
-              <small>SYLUlive · 连接校园日常</small>
+              <small>SYLULIVE</small>
             </div>
           </div>
           <nav className="desktop-top-nav" aria-label="快捷导航">
@@ -419,7 +425,7 @@ function Shell() {
           <div className={`workspace-grid ${["dashboard","community","polls"].includes(active) && !detail ? "" : "no-rail"}`}>
             <div className="main-pane">
               {/* 授权成功清理一次性连接码时保留管理草稿；账号切换由页面账号 key 隔离。 */}
-              <section key={location.pathname === "/connected-apps" ? location.pathname : `${location.pathname}${location.search}`} className="page active">
+            <section key={location.pathname === "/connected-apps" || (!mobile && location.pathname === "/polls") ? location.pathname : `${location.pathname}${location.search}`} className="page active">
                 <RouteBoundary><Suspense fallback={<PageLoading />}><Routes>
                   <Route path="/" element={<Dashboard />} />
                   <Route path="/community" element={<Community />} />

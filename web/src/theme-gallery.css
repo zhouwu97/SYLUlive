@@ -14,7 +14,8 @@
   color: var(--gallery-ink);
 }
 
-.mobile-themes-page { display: grid; gap: 14px; }
+.mobile-themes-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.mobile-themes-page [role="tabpanel"] { display: grid; gap: inherit; min-width: 0; }
 .theme-gallery-heading {
   display: flex;
   justify-content: space-between;
@@ -321,7 +322,7 @@
     --gallery-line: var(--theme-card-border);
     --gallery-ink: var(--theme-text-primary);
     --gallery-muted: var(--theme-text-secondary);
-    --gallery-accent: var(--theme-primary);
+    --gallery-accent: var(--theme-on-primary-container);
     --gallery-accent-soft: var(--theme-tag-background);
   }
   .mobile-themes-page { gap: 10px; }

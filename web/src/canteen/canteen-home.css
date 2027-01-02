@@ -1,14 +1,15 @@
 /* 食堂主页。桌面主体样式仍在 desktop-refresh.css 的「食堂与菜品」段，这里只放本页新增与手机端结构。 */
 
 @media (min-width: 601px) {
-  /* 评分条用强调色，和页面主色一致；星级仍保留琥珀色。 */
+  /* 评分条使用纯色强调填充，去除渐变装饰。 */
   .food-dims dd > span {
-    background: linear-gradient(90deg, color-mix(in srgb, var(--color-accent-fill) 55%, var(--surface)), var(--color-accent-fill));
+    background: var(--color-accent-fill);
   }
 }
 
 /* 手机端（≤600px）对照 App：推荐卡上图下文，热门与推荐列表带缩略图。 */
 @media (max-width: 600px) {
+  [data-mobile-page="canteen"] .tabs > .tab { flex-shrink: 0; }
   .food-m { display: grid; gap: 18px; }
   .food-m-section { display: grid; gap: 10px; }
   .food-m-section > h2, .food-m-section .section-head h2 { margin: 0; font-size: 18px; font-weight: 700; }

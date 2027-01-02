@@ -1,0 +1,1787 @@
+/* ==========================================================================
+ * SYLUlive Web 统一视觉重构层（清爽克制的现代校园内容社区风）
+ *
+ * 架构职责：
+ * - 作为 main.tsx 末尾的唯一桌面视觉收口层，承接 tokens.css 的统一松石青 + 微暖石白色系。
+ * - 严格保持三栏信息架构与既有几何契约（侧栏 208px / 间距 20px / 右栏 288px / 顶栏 65px）。
+ * - 所有桌面布局与视觉覆写限定在 @media (min-width: 601px)，不干扰 ≤600px 手机端对照 App 实现。
+ * ========================================================================== */
+
+@media (min-width: 601px) {
+  /* ---------- 1. 桌面基础与共享控件 ---------- */
+  .social-shell :is(
+    time,
+    td,
+    .price,
+    .post-market-price,
+    .event-day,
+    .profile-rail-stats b,
+    .profile-social b,
+    .post-context-stats dd,
+    .post-action-count,
+    .hot-rank,
+    .notification-count,
+    .nav-unread,
+    .today-time,
+    .today-slots,
+    .pad-axis,
+    .pad-day-date,
+    .pad-week-label,
+    .stats b,
+    .stat b,
+    .comp-kpi b,
+    .admin-kpi b,
+    .admin-kpi strong,
+    .canteen-list-score b,
+    .canteen-detail-score > b,
+    .canteen-dish-count,
+    .food-chip,
+    .food-review-score,
+    .canteen-review-score,
+    .post-composer-count
+  ) {
+    font-variant-numeric: tabular-nums lining-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1;
+  }
+
+  .route-progress span {
+    background: var(--color-accent-fill);
+  }
+
+  /* 暗色模式下 --brand 为亮青 #76d8c9，白字角标与步骤号改用 --color-accent-fill 保证 ≥4.5:1 */
+  :is(.social-shell, .modal) :is(.notification-count, .nav-item.active .count, .academic-steps li.done b, .sticker-option small) {
+    background: var(--color-accent-fill);
+    border-color: transparent;
+    color: var(--color-accent-ink);
+  }
+
+  :is(.social-shell, .modal) .btn.primary:where(:not(.login-button, :disabled)) {
+    background-image: none;
+    background-color: var(--color-accent-fill);
+    color: var(--color-accent-ink);
+    border-color: transparent;
+  }
+
+  :is(.social-shell, .modal) .btn.primary:hover:not(:disabled, .login-button) {
+    background-image: none;
+    background-color: var(--color-accent-hover);
+    color: var(--color-accent-ink);
+  }
+
+  /* ---------- 2. 桌面外壳：顶栏、主导航与左侧资料卡（≥601px） ---------- */
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: var(--text-sm);
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--color-accent-fill) 24%, var(--surface));
+    color: var(--text);
+  }
+
+  /* 清除 AI 风格的 360px 彩色渐变雾底，改用页面最顶边 2px 分区细线，避免与导航下划线碰撞 */
+  .app-shell::before {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 60;
+    height: 2px;
+    background: var(--zone);
+    opacity: 0.85;
+    transition: opacity .2s var(--ease-out), background-color .2s var(--ease-out);
+  }
+
+  :root[data-theme="dark"] .app-shell::before {
+    opacity: 0.65;
+  }
+
+  :root[data-wash="plain"] .app-shell::before {
+    opacity: 0;
+  }
+
+  /* 顶栏：与官网 .nav-wrap 同源的半透明纸白毛玻璃 + 发丝底边 + 品牌刊头 */
+  .social-shell .topbar {
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    border-bottom: 1px solid var(--line);
+    box-shadow: none;
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+
+  .social-shell .topbar .brand {
+    gap: 11px;
+  }
+
+  .social-shell .topbar .brand-mark {
+    width: 34px;
+    height: 36px;
+    border-radius: 0;
+    background: transparent;
+    overflow: visible;
+    box-shadow: none;
+  }
+
+  .social-shell .topbar .brand-mark img {
+    object-fit: contain;
+  }
+
+  .social-shell .topbar .brand-copy {
+    line-height: 1.2;
+  }
+
+  .social-shell .topbar .brand-copy b {
+    display: block;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text);
+  }
+
+  @media (min-width: 861px) {
+    .social-shell .topbar .brand-copy small {
+      display: block;
+      margin-top: 2px;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      color: var(--text-3);
+    }
+  }
+
+  /* 顶栏快捷导航：复刻官网 .nav-links 的轻量悬停与底部 2px 松石绿下划线 */
+  .social-shell .desktop-top-nav {
+    gap: 4px;
+  }
+
+  .social-shell .desktop-top-nav a {
+    padding: 0 13px;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--text-2);
+    border-radius: 8px;
+    transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
+  }
+
+  .social-shell .desktop-top-nav a:hover {
+    color: var(--text);
+  }
+
+  .social-shell .desktop-top-nav a:hover::before {
+    background: var(--surface-2);
+  }
+
+  .social-shell .desktop-top-nav a:is(.active, [aria-current="page"]) {
+    color: var(--brand-strong);
+    font-weight: 600;
+  }
+
+  .social-shell .desktop-top-nav a.active::before {
+    background: transparent;
+  }
+
+  .social-shell .desktop-top-nav > .nav-ind::before {
+    inset: auto 12px 0;
+    height: 2px;
+    border-radius: 2px 2px 0 0;
+    background: var(--color-accent-fill);
+  }
+
+  /* 顶栏搜索触发器与右侧动作：与官网 .btn-secondary / .nav-download 同一套 crisp 10px 工艺 */
+  .social-shell .search-trigger {
+    height: 38px;
+    min-height: 38px;
+    padding: 0 11px;
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-control);
+    color: var(--text-3);
+    font-size: 13px;
+    box-shadow: none;
+    transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
+  }
+
+  .social-shell .search-trigger:hover {
+    background: var(--bg);
+    border-color: var(--color-accent-border);
+    color: var(--text);
+  }
+
+  .social-shell .search-trigger kbd {
+    padding: 1px 6px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: var(--bg);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--text-3);
+  }
+
+  @media (min-width: 1120px) {
+    .social-shell .search-trigger kbd {
+      display: inline-flex;
+      align-items: center;
+    }
+  }
+
+  .social-shell .top-actions .icon-btn {
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-2);
+    transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
+  }
+
+  .social-shell .top-actions .icon-btn:hover {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+
+  .social-shell .top-actions .header-publish {
+    position: relative;
+    min-height: 36px;
+    height: 36px;
+    margin-left: 12px;
+    padding-inline: 17px;
+    border-radius: 999px;
+    font-size: 13.5px;
+    font-weight: 600;
+    transform: translate3d(var(--mag-x, 0px), var(--mag-y, 0px), 0);
+    transition: transform .26s var(--ease-out), background-color var(--dur-micro) var(--ease-out), box-shadow .24s var(--ease-out);
+  }
+
+  .social-shell .top-actions .header-publish:hover {
+    box-shadow: 0 8px 20px -10px color-mix(in oklab, var(--color-accent-fill) 65%, transparent);
+  }
+
+  .social-shell .top-actions .header-publish::before {
+    left: -11px;
+    top: 8px;
+    bottom: 8px;
+  }
+
+  .social-shell .top-actions .btn.primary.login-button {
+    min-height: 36px;
+    height: 36px;
+    padding-inline: 16px;
+    border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+
+  .social-shell .top-actions .btn.primary.login-button:hover {
+    background: var(--surface-2);
+    border-color: var(--color-accent-border);
+    color: var(--brand-strong);
+  }
+
+  /* 左侧平面导航栏：融入纸灰画布，选中态改为极简淡青底 + 左侧 2.5px 松石绿竖线，不再浮起白边框卡片 */
+  .social-shell .sidebar {
+    background: transparent;
+    border-right: 0;
+    border-inline-end: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .social-shell .sidebar .nav-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: var(--text-3);
+  }
+
+  .social-shell .sidebar .nav-item {
+    border-radius: 8px;
+    color: var(--text-2);
+    font-size: 13.5px;
+    font-weight: 500;
+    transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
+  }
+
+  .social-shell .sidebar .nav-item:hover {
+    background: color-mix(in oklab, var(--surface-2) 85%, transparent);
+    color: var(--text);
+  }
+
+  .social-shell .sidebar .nav-item.active {
+    color: var(--brand-strong);
+    font-weight: 600;
+  }
+
+  .social-shell .sidebar .nav-item.active .nav-icon {
+    color: var(--brand-strong);
+  }
+
+  .social-shell .sidebar-scroll > .nav-ind {
+    border-radius: 8px;
+    background: var(--brand-soft);
+    box-shadow: none;
+  }
+
+  .social-shell .sidebar-scroll > .nav-ind::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 10px;
+    bottom: 10px;
+    width: 2.5px;
+    border-radius: 2px;
+    background: var(--color-accent-fill);
+  }
+
+  :root[data-theme="dark"] .social-shell .sidebar-scroll > .nav-ind {
+    background: var(--brand-soft);
+    box-shadow: none;
+  }
+
+  @media (max-width: 860px) {
+    .social-shell .sidebar-scroll > .nav-ind::before {
+      display: none;
+    }
+  }
+
+  /* 窄桌面（601–1040px）图标侧栏：保持透明融入页底 */
+  @media (max-width: 1040px) {
+    .social-shell .sidebar .sidebar-scroll {
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+    }
+  }
+
+  :where(.social-shell) .sidebar-more summary {
+    border-radius: 8px;
+    color: var(--text-2);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .social-shell .sidebar-more summary:hover {
+    background: color-mix(in oklab, var(--surface-2) 85%, transparent);
+    color: var(--text);
+  }
+
+  /* 侧栏个人资料卡与板块列表：对齐官网 .repo-sheet / .start-note 的发丝线纸面秩序，去掉内部灰框套框 */
+  .social-shell .sidebar .profile-rail-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    box-shadow: none;
+    overflow: hidden;
+  }
+
+  .social-shell .sidebar .profile-rail-card .profile-rail-stats {
+    margin-top: 10px;
+    padding: 10px 0 2px;
+    border: 0;
+    border-top: 1px solid var(--line-2);
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .social-shell .sidebar .profile-rail-card .profile-rail-stats b {
+    font-family: var(--font-mono);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .social-shell .sidebar .profile-rail-card .profile-rail-stats small {
+    color: var(--text-3);
+  }
+
+  .social-shell .sidebar .profile-rail-card > .btn.primary {
+    min-height: 38px;
+    height: 38px;
+    border-radius: var(--radius-control);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .social-shell .sidebar .sidebar-boards {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+  }
+
+  .social-shell .sidebar .sidebar-boards .rail-title {
+    padding-bottom: 8px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid var(--line-2);
+  }
+
+  .social-shell .sidebar .sidebar-boards .rail-title b {
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .social-shell .sidebar-board {
+    border-radius: 8px;
+    color: var(--text-2);
+    transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
+  }
+
+  .social-shell .sidebar-board small {
+    font-family: var(--font-mono);
+    font-size: 11px;
+  }
+
+  .social-shell .sidebar-board:hover {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+
+  /* ---------- 3. 首页（Dashboard）与校园信息流：官网刊头 + Day Strip + 刊物下划线标签 ---------- */
+  .social-shell .home-hero {
+    padding: 4px 0 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .social-shell .home-hero-top {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .social-shell .home-week {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 20px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: var(--brand);
+  }
+
+  .social-shell .home-week::before {
+    content: "";
+    width: 20px;
+    height: 1px;
+    background: currentColor;
+    flex: none;
+  }
+
+  .social-shell .home-week .svg-icon {
+    display: none;
+  }
+
+  .social-shell .home-week:hover {
+    color: var(--brand-strong);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .social-shell .home-hero h1 {
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.25;
+    color: var(--text);
+  }
+
+  /* 常用入口改为官网 .day-strip 同源的连体纸面功能带 + 01–06 等宽松石绿序号，彻底消除 6 个孤立圆角胶囊 */
+  .social-shell .home-quick {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0;
+    margin-top: 14px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+    counter-reset: home-quick;
+  }
+
+  .social-shell .home-quick a {
+    position: relative;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-rows: auto auto;
+    align-items: center;
+    justify-content: start;
+    column-gap: 6px;
+    row-gap: 4px;
+    min-height: 58px;
+    padding: 10px 12px;
+    border: 0;
+    border-right: 1px solid var(--line);
+    border-radius: 0;
+    background: transparent;
+    color: var(--text);
+    font-size: 13.5px;
+    font-weight: 600;
+    text-align: left;
+    box-shadow: none;
+    counter-increment: home-quick;
+    transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out), box-shadow var(--dur-micro) var(--ease-out);
+  }
+
+  .social-shell :is(.home-quick a, .campus-services .quick, .tool-tile)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(150px circle at var(--mx, 50%) var(--my, 50%), color-mix(in oklab, var(--color-accent-fill) 11%, transparent), transparent 72%);
+    opacity: 0;
+    transition: opacity .24s var(--ease-out);
+    pointer-events: none;
+  }
+
+  .social-shell :is(.home-quick a, .campus-services .quick, .tool-tile):hover::after {
+    opacity: 1;
+  }
+
+  .social-shell .tool-tile {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .social-shell .home-quick a:last-child {
+    border-right: 0;
+  }
+
+  .social-shell .home-quick a::before {
+    content: "0" counter(home-quick);
+    grid-column: 1 / -1;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.04em;
+    color: var(--brand);
+  }
+
+  .social-shell .home-quick a:hover {
+    border-color: var(--line);
+    background: var(--brand-soft);
+    color: var(--brand-strong);
+    box-shadow: inset 0 -2px 0 var(--color-accent-fill);
+  }
+
+  .social-shell .home-quick a:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: -2px;
+    z-index: 1;
+  }
+
+  .social-shell .home-quick-icon {
+    width: 15px;
+    height: 15px;
+    color: var(--text-3);
+    transition: color var(--dur-micro) var(--ease-out);
+  }
+
+  .social-shell .home-quick-icon .svg-icon {
+    width: 15px;
+    height: 15px;
+  }
+
+  .social-shell .home-quick a:hover .home-quick-icon {
+    color: var(--brand-strong);
+  }
+
+  @media (max-width: 960px) {
+    .social-shell .home-quick {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .social-shell .home-quick a:nth-child(3n) {
+      border-right: 0;
+    }
+
+    .social-shell .home-quick a:nth-child(n + 4) {
+      border-top: 1px solid var(--line);
+    }
+  }
+
+  .social-shell .home-brief-pill {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    background: var(--surface);
+    color: var(--text-2);
+    box-shadow: none;
+    transition: border-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out);
+  }
+
+  .social-shell .home-brief-pill b {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .social-shell .home-brief-pill:hover {
+    border-color: var(--color-accent-border);
+    background: var(--brand-soft);
+    color: var(--brand-strong);
+  }
+
+  /* 发帖输入条：清爽单层纸面，去掉沉重灰底圆角槽，右侧工具加发丝竖隔线 */
+  .social-shell .campus-composer {
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: none;
+  }
+
+  .social-shell .campus-composer .composer-trigger {
+    min-height: 40px;
+    padding: 8px 14px;
+    background: var(--bg);
+    border: 1px solid var(--line-2);
+    border-radius: 8px;
+    color: var(--text-3);
+    font-size: 13.5px;
+    transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
+  }
+
+  .social-shell .campus-composer .composer-trigger:hover {
+    background: var(--surface);
+    border-color: var(--line-strong);
+    color: var(--text-2);
+  }
+
+  .social-shell .campus-composer .composer-tools {
+    gap: 4px;
+    padding-left: 10px;
+    border-left: 1px solid var(--line);
+  }
+
+  .social-shell .campus-composer .composer-tools button {
+    min-height: 36px;
+    padding: 0 9px;
+    border-radius: var(--radius-sm);
+    color: var(--text-2);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .social-shell .campus-composer .composer-tools button:hover {
+    background: var(--brand-soft);
+    color: var(--brand-strong);
+  }
+
+  /* 公共置顶区：中性纸面 + 单主色标识 */
+  .social-shell .public-posts {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    box-shadow: none;
+  }
+
+  .social-shell .public-posts-icon {
+    background: var(--brand-soft);
+    color: var(--brand-strong);
+    border: 0;
+  }
+
+  .social-shell .public-posts h2 {
+    color: var(--brand-strong);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  /* 首页动态栏：复刻官网 .story-pagination 刊物下划线标签，彻底去掉灰底分段胶囊槽 */
+  .social-shell .home-feed-heading {
+    align-items: flex-end;
+    gap: 20px;
+    margin: 6px 0 2px;
+    padding-bottom: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .social-shell .home-feed-heading h2 {
+    padding-bottom: 10px;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--text);
+  }
+
+  .social-shell .home-feed-heading .tabs {
+    gap: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .social-shell .home-feed-heading .tab {
+    min-width: auto;
+    min-height: 36px;
+    padding: 0 2px 10px;
+    border-radius: 0;
+    color: var(--text-3);
+    background: transparent;
+    box-shadow: none;
+    font-size: 13.5px;
+    font-weight: 500;
+  }
+
+  .social-shell .home-feed-heading .tab:hover {
+    color: var(--text);
+  }
+
+  .social-shell .home-feed-heading .tab.active {
+    background: transparent;
+    color: var(--brand-strong);
+    font-weight: 600;
+    box-shadow: inset 0 -2px 0 var(--color-accent-fill);
+  }
+
+  .social-shell .home-feed-heading .tabs.has-nav-ind .tab.active {
+    background: transparent;
+    box-shadow: none;
+    color: var(--brand-strong);
+  }
+
+  .social-shell .home-feed-heading .tabs.has-nav-ind > .nav-ind {
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .social-shell .home-feed-heading .tabs.has-nav-ind > .nav-ind::after {
+    display: block;
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 2px;
+    border-radius: 2px 2px 0 0;
+    background: var(--color-accent-fill);
+  }
+
+  :root[data-theme="dark"] .social-shell .home-feed-heading .tabs:not(.has-nav-ind) .tab.active {
+    background: transparent;
+    box-shadow: inset 0 -2px 0 var(--color-accent-fill);
+  }
+
+  :root[data-theme="dark"] .social-shell .home-feed-heading .tabs.has-nav-ind > .nav-ind {
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .social-shell .home-feed-more {
+    margin-left: auto;
+    padding-bottom: 10px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--brand);
+  }
+
+  .social-shell .home-feed-more:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  /* 信息流帖子卡：沿用桌面连体列表首尾 16px 圆角与发丝分隔线，强化正文阅读节奏 */
+  .social-shell :is(.dashboard-feed, .community-feed, .profile-feed) .feed-card {
+    background: var(--surface);
+    box-shadow: none;
+    transition: background-color var(--dur-micro) var(--ease-out);
+  }
+
+  .social-shell :is(.dashboard-feed, .community-feed, .profile-feed) .feed-card:hover {
+    box-shadow: none;
+  }
+
+  .social-shell :is(.dashboard-feed, .community-feed, .profile-feed) .feed-card .post-title {
+    font-size: 17px;
+    line-height: 1.45;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: var(--text);
+  }
+
+  .social-shell :is(.dashboard-feed, .community-feed, .profile-feed) .feed-card .post-body {
+    font-size: 14.5px;
+    line-height: 1.78;
+    color: var(--text-2);
+  }
+
+  .social-shell .post-author .author-name-line b {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .social-shell .post-interaction {
+    border-radius: var(--radius-sm);
+    color: var(--text-3);
+    transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
+  }
+
+  .social-shell .post-interaction:hover {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+
+  .social-shell .post-interaction[aria-pressed="true"] {
+    background: var(--brand-soft);
+    color: var(--brand-strong);
+  }
+
+  /* ---------- 4. 右侧校园速览栏（CampusRail）：对齐官网 .repo-sheet 纸面表格工艺 ---------- */
+  .social-shell .right-rail .rail-card {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    box-shadow: none;
+  }
+
+  .social-shell .right-rail .rail-title {
+    padding-bottom: 8px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid var(--line-2);
+  }
+
+  .social-shell .right-rail .rail-title :is(b, h2) {
+    font-size: 13.5px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--text);
+  }
+
+  .social-shell .right-rail .rail-title a {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-3);
+  }
+
+  .social-shell .right-rail .rail-title a:hover {
+    color: var(--brand);
+  }
+
+  /* 今日课表时间行：去掉嵌套圆角灰胶囊，改为官网 .repo-row 左右对齐发丝线节次行 */
+  .social-shell .today-slots {
+    gap: 0;
+    border-top: 1px solid var(--line-2);
+  }
+
+  .social-shell .today-slots li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 6px;
+    border: 0;
+    border-bottom: 1px solid var(--line-2);
+    border-radius: 0;
+    background: transparent;
+    font-size: 12.5px;
+  }
+
+  .social-shell .today-slots li:not(.is-now) {
+    border: 0;
+    border-bottom: 1px solid var(--line-2);
+    background: transparent;
+  }
+
+  .social-shell .today-slots li b {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .social-shell .today-slots li span {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    white-space: nowrap;
+    color: var(--text-3);
+  }
+
+  .social-shell .today-slots li.is-now {
+    padding-left: 8px;
+    border-left: 2px solid var(--color-accent-fill);
+    background: var(--brand-soft);
+  }
+
+  .social-shell .today-slots li.is-now span {
+    color: var(--brand-strong);
+  }
+
+  .social-shell .today-card .btn {
+    min-height: 36px;
+    height: 36px;
+    border-radius: 8px;
+    border-color: var(--line-strong);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .social-shell .today-card .btn:hover {
+    border-color: var(--color-accent-border);
+    background: var(--brand-soft);
+    color: var(--brand-strong);
+  }
+
+  .social-shell .week-calendar-day {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    border-radius: 8px;
+  }
+
+  .social-shell .week-calendar-day.is-today {
+    background: var(--color-accent-fill);
+    color: var(--color-accent-ink);
+    font-weight: 600;
+  }
+
+  .social-shell .week-calendar-day.has-notice:not(.is-today) {
+    background: var(--brand-soft);
+    color: var(--brand-strong);
+    font-weight: 600;
+  }
+
+  /* 校园正在发生与热榜：复刻官网 .repo-row 正体等宽松石绿编号，去掉旧斜体红字 */
+  .social-shell .campus-event .event-day {
+    font-family: var(--font-mono);
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 22px;
+    color: var(--text);
+  }
+
+  .social-shell .campus-hot-item .hot-rank {
+    flex: 0 0 24px;
+    font-family: var(--font-mono);
+    font-style: normal;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--text-3);
+  }
+
+  .social-shell .campus-hot-item:nth-child(-n+3) .hot-rank {
+    color: var(--brand);
+  }
+
+  .social-shell .campus-hot-item:hover {
+    background: var(--surface-2);
+    border-radius: var(--radius-sm);
+  }
+
+  /* ---------- 5. 社区、帖子详情、二手集市与独立发帖页 ---------- */
+  .social-shell .post-detail-main,
+  .social-shell .post-detail-rail .rail-card,
+  .social-shell .market-page .filter-row,
+  .social-shell .market-page .market-card {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    box-shadow: none;
+  }
+
+  .social-shell .market-page .market-card {
+    transition: border-color var(--dur-micro) var(--ease-out);
+  }
+
+  .social-shell .market-page .market-card:hover {
+    border-color: var(--color-accent-border);
+    box-shadow: none;
+    transform: none;
+  }
+
+  .social-shell .market-page .filter-row form {
+    background: var(--bg);
+    border: 1px solid var(--line-2);
+    border-radius: var(--radius-control);
+    transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
+  }
+
+  .social-shell .market-page .filter-row form .btn {
+    background-color: var(--color-accent-fill);
+    border-color: var(--color-accent-fill);
+    color: var(--color-accent-ink);
+  }
+
+  :root[data-theme="dark"] .social-shell .poll-choice input:checked {
+    border-color: var(--brand-strong);
+  }
+
+  .social-shell .market-page .filter-row form:focus-within {
+    background: var(--surface);
+    border-color: var(--color-accent-border);
+  }
+
+  /* 集市分类栏与状态角标：去灰胶囊槽与亮绿块，与首页/官网保持同一刊物下划线与淡青标签语义 */
+  .social-shell .market-page .market-results-head {
+    align-items: flex-end;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 0;
+    margin-bottom: 16px;
+  }
+
+  .social-shell .market-page .market-results-head > span {
+    padding-bottom: 10px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-3);
+  }
+
+  .social-shell .market-page .market-types {
+    gap: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .social-shell .market-page .market-types button {
+    min-height: 36px;
+    padding: 0 2px 10px;
+    border-radius: 0;
+    background: transparent;
+    color: var(--text-3);
+    font-size: 13.5px;
+    font-weight: 500;
+  }
+
+  .social-shell .market-page .market-types button:hover {
+    background: transparent;
+    color: var(--text);
+  }
+
+  .social-shell .market-page .market-types button[aria-pressed="true"] {
+    background: transparent;
+    color: var(--brand-strong);
+    font-weight: 600;
+    box-shadow: inset 0 -2px 0 var(--color-accent-fill);
+  }
+
+  .social-shell .market-page .market-types.has-nav-ind button[aria-pressed="true"] {
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .social-shell .market-page .market-types.has-nav-ind > .nav-ind {
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .social-shell .market-page .market-types.has-nav-ind > .nav-ind::after {
+    display: block;
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 2px;
+    border-radius: 2px 2px 0 0;
+    background: var(--color-accent-fill);
+  }
+
+  :root[data-theme="dark"] .social-shell .market-page .market-types button[aria-pressed="true"]:not(.has-nav-ind *) {
+    background: transparent;
+    box-shadow: inset 0 -2px 0 var(--color-accent-fill);
+  }
+
+  :root[data-theme="dark"] .social-shell .market-page .market-types.has-nav-ind > .nav-ind {
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .social-shell .market-cover .market-state.is-open {
+    background: var(--brand-soft);
+    color: var(--brand-strong);
+    border: 1px solid var(--color-accent-border);
+  }
+
+  /* 校园页服务入口：与首页 Day Strip 同源的一体化纸面发丝功能带 */
+  .social-shell .campus-page .campus-services {
+    gap: 0;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  .social-shell .campus-page .campus-services .quick {
+    min-height: 48px;
+    padding: 0 10px;
+    border: 0;
+    border-right: 1px solid var(--line);
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .social-shell .campus-page .campus-services .quick:last-child {
+    border-right: 0;
+  }
+
+  .social-shell .campus-page .campus-services .quick:hover {
+    border-color: var(--line);
+    background: var(--brand-soft);
+    box-shadow: inset 0 -2px 0 var(--color-accent-fill);
+  }
+
+  .social-shell .campus-page .campus-services .quick:focus-visible {
+    outline-offset: -2px;
+    z-index: 1;
+  }
+
+  @media (max-width: 1040px) {
+    .social-shell .campus-page .campus-services {
+      gap: 8px;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      overflow: visible;
+    }
+
+    .social-shell .campus-page .campus-services .quick {
+      border: 1px solid var(--line);
+      border-radius: var(--radius-control);
+      background: var(--surface);
+    }
+
+    .social-shell .campus-page .campus-services .quick:hover {
+      border-color: var(--color-accent-border);
+      box-shadow: none;
+    }
+  }
+
+  /* ---------- 6. 学习、食堂、校园服务、竞赛、评价与工具箱 ---------- */
+  .social-shell .panel,
+  .social-shell .canteen-detail-hero,
+  .social-shell .canteen-detail-dishes,
+  .social-shell .canteen-review-card,
+  .social-shell .canteen-contributions,
+  .social-shell .tool-grid,
+  .social-shell .admin-kpi,
+  .social-shell .admin-feature-tile {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    box-shadow: none;
+  }
+
+  /* 容器内空状态去重复描边，消除框套框；多按钮横向并排 */
+  .social-shell :is(.panel, .rail-card) .empty-state {
+    border: 0;
+    background: transparent;
+  }
+
+  .social-shell .empty-state .empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 12px;
+  }
+
+  .social-shell .empty-state .empty-actions .btn {
+    margin-top: 0;
+  }
+
+  /* 子页标题与投票筛选：统一官网紧致标题字距与下划线标签 */
+  .social-shell .page-title h1 {
+    letter-spacing: -0.025em;
+  }
+
+  .social-shell .poll-filters .tabs {
+    gap: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .social-shell .poll-result {
+    font-family: var(--font-mono);
+  }
+
+  .social-shell .poll-filters .tab {
+    min-width: auto;
+    min-height: 36px;
+    padding: 0 2px 10px;
+    border-radius: 0;
+    color: var(--text-3);
+    background: transparent;
+    box-shadow: none;
+    font-size: 13.5px;
+    font-weight: 500;
+  }
+
+  .social-shell .poll-filters .tab:hover {
+    color: var(--text);
+  }
+
+  .social-shell .poll-filters .tab.active {
+    color: var(--brand-strong);
+    font-weight: 600;
+    box-shadow: inset 0 -2px 0 var(--color-accent-fill);
+  }
+
+  .social-shell .poll-filters .tabs.has-nav-ind .tab.active {
+    box-shadow: none;
+  }
+
+  .social-shell .poll-filters .tabs.has-nav-ind > .nav-ind {
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .social-shell .poll-filters .tabs.has-nav-ind > .nav-ind::after {
+    display: block;
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 2px;
+    border-radius: 2px 2px 0 0;
+    background: var(--color-accent-fill);
+  }
+
+  :root[data-theme="dark"] .social-shell .poll-filters .tabs:not(.has-nav-ind) .tab.active {
+    background: transparent;
+    box-shadow: inset 0 -2px 0 var(--color-accent-fill);
+  }
+
+  :root[data-theme="dark"] .social-shell .poll-filters .tabs.has-nav-ind > .nav-ind {
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .social-shell .theme-sort {
+    border-radius: var(--radius-control);
+    background: var(--surface-2);
+    border: 1px solid var(--line-2);
+  }
+
+  .social-shell .theme-sort button {
+    border-radius: var(--radius-sm);
+  }
+
+  :root[data-theme="dark"] .social-shell .theme-sort button[aria-selected="true"] {
+    background: var(--surface-3);
+  }
+
+  /* 工具箱去五色彩虹图标底座，统一中性线性图标容器，悬停再给单一主色反馈 */
+  .social-shell .tool-tile .tool-icon {
+    background: var(--surface-2);
+    color: var(--text-2);
+    border: 1px solid var(--line-2);
+  }
+
+  .social-shell .tool-tile:hover .tool-icon {
+    background: var(--brand-soft);
+    color: var(--brand-strong);
+    border-color: var(--color-accent-border);
+  }
+
+  /* 语义徽章对比度收口：浅色警示色统一使用达标深琥珀，避免 4.27:1 低于 WCAG AA */
+  .social-shell .tag.warn {
+    color: var(--icon-amber);
+  }
+
+  /* 表单控件精修：定制文件选择按钮与 1.5px 下拉箭头，消除原生灰按钮与粗黑箭头 */
+  :is(.social-shell, .modal) input[type="file"] {
+    padding: 6px 10px;
+    color: var(--text-2);
+    font-size: 13px;
+  }
+
+  :is(.social-shell, .modal) input[type="file"]::file-selector-button {
+    min-height: 30px;
+    margin-right: 12px;
+    padding: 4px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
+  }
+
+  :is(.social-shell, .modal) input[type="file"]::file-selector-button:hover {
+    background: var(--brand-soft);
+    border-color: var(--color-accent-border);
+    color: var(--brand-strong);
+  }
+
+  :is(.social-shell, .modal) select:not([multiple]):not([size]):not([hidden]):not([data-native]) {
+    appearance: none;
+    padding-right: 32px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%234b5563' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    background-size: 15px 15px;
+  }
+
+  :where(:root[data-theme="dark"]) :is(.social-shell, .modal) select:not([multiple]):not([size]):not([hidden]):not([data-native]) {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%239f9fa9' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+
+  @media (forced-colors: active) {
+    :is(.social-shell, .modal) select:not([multiple]):not([size]):not([hidden]):not([data-native]) {
+      appearance: auto;
+      padding-right: 12px;
+      background-image: none;
+    }
+  }
+
+  /* 清除残留历史工作区紫蓝光斑与深色渐变底 */
+  .workspace::before {
+    display: none;
+  }
+
+  :root[data-theme="dark"] .workspace {
+    background: none;
+  }
+
+  .social-shell .profile-rail-avatar {
+    background: var(--color-accent-fill);
+    background-image: none;
+    color: var(--color-accent-ink);
+  }
+
+  /* 课表时间轴与课程块文字对比度：去掉降低对比度的 opacity，确保 ≥4.5:1 */
+  .social-shell .pad-period-cell small {
+    font-size: 10px;
+    opacity: 1;
+  }
+
+  .social-shell .pad-overview-item {
+    border-block: 0;
+    border-right: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .social-shell .pad-overview-time {
+    flex-wrap: wrap;
+  }
+
+  .social-shell .pad-course :is(b, em) {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .social-shell :is(.pad-course, .pad-overview-item):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
+
+  .social-shell .pad-course small {
+    font-size: 10.5px;
+    opacity: 0.92;
+  }
+
+  /* 非本周课程仍可点击编辑：去掉降对比度 opacity: .72，以虚线中性底区分，文字满足 WCAG AA ≥4.5:1 */
+  .social-shell .pad-course.is-ghost {
+    opacity: 1;
+    background: var(--surface-2);
+    color: var(--text-2);
+    border-color: var(--line);
+  }
+
+  .social-shell .pad-course.is-ghost :is(span, small) {
+    opacity: 1;
+    color: var(--text-3);
+  }
+
+  .social-shell .pad-overview-time small,
+  .social-shell .pad-overview-meta {
+    opacity: 0.92;
+  }
+
+  /* 邮箱注册/找回弹窗紧凑纵向节奏，避免常见屏高下底部协议行被裁切 */
+  .modal .auth-email-panel hr {
+    margin-block: 14px;
+  }
+
+  .modal .auth-email-panel .field {
+    margin-block: 10px;
+  }
+
+  /* 登录弹窗：去除「记住账号 / 记住密码」外围多余灰框，与右侧忘记密码平齐 */
+  .modal .auth-options > div {
+    padding-inline: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  /* 表格去斑马纹与灰表头条：干净细线 + 明确表头 + 数字等宽 */
+  .social-shell table {
+    border-collapse: collapse;
+  }
+
+  .social-shell :is(thead th, .data-table th) {
+    background: transparent;
+    color: var(--text-3);
+    font-size: 12px;
+    font-weight: 500;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .social-shell tbody tr {
+    background: transparent;
+  }
+
+  .social-shell tbody tr:hover {
+    background: var(--surface-2);
+  }
+
+  .social-shell tbody td {
+    border-bottom: 1px solid var(--line-2);
+  }
+
+  /* 个人主页：去除封面斜渐变与头像厚重阴影，统一单色表面与克制主按钮 */
+  .social-shell .profile-page .profile-cover-wrap,
+  .social-shell .profile-cover-default {
+    background: var(--brand-soft);
+    background-image: none;
+  }
+
+  .social-shell .profile-page .profile-avatar {
+    box-shadow: none;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+  }
+
+  .social-shell .profile-page .profile-avatar :is(img, .profile-avatar-fallback) {
+    border-radius: 16px;
+  }
+
+  .social-shell .profile-page .profile-edit {
+    background: var(--color-accent-fill);
+    border-color: transparent;
+    color: var(--color-accent-ink);
+  }
+
+  .social-shell .profile-page .profile-edit:hover {
+    background: var(--color-accent-hover);
+    color: var(--color-accent-ink);
+  }
+
+  .social-shell .profile-content-tabs .tab.active::after {
+    height: 2px;
+    border-radius: 2px 2px 0 0;
+  }
+
+  /* 私信页：去双色渐变与旧绿硬编码，气泡与头像跟随统一主题色 */
+  .social-shell .chat-status.is-connecting {
+    background: var(--surface-2);
+    color: var(--text-2);
+    border-color: var(--line);
+  }
+
+  .social-shell .chat-status.is-offline {
+    background: color-mix(in oklab, var(--icon-amber) 12%, var(--surface));
+    color: var(--icon-amber);
+    border-color: color-mix(in oklab, var(--icon-amber) 24%, var(--line));
+  }
+
+  :root[data-theme="dark"] .social-shell .chat-status.is-offline {
+    background: color-mix(in oklab, var(--icon-amber) 18%, var(--surface));
+    color: var(--icon-amber);
+    border-color: color-mix(in oklab, var(--icon-amber) 34%, var(--line));
+  }
+
+  .social-shell .messages-shell {
+    grid-template-columns: clamp(176px, 25vw, 280px) minmax(0, 1fr);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    box-shadow: none;
+  }
+
+  .social-shell .chat-list {
+    min-width: 0;
+  }
+
+  .social-shell .chat-row {
+    border-radius: var(--radius-control);
+    transition: background-color var(--dur-micro) var(--ease-out);
+  }
+
+  .social-shell .chat-row:hover {
+    background: var(--surface-2);
+  }
+
+  .social-shell .chat-row.active {
+    background: var(--brand-soft);
+  }
+
+  .social-shell .chat-avatar {
+    border-radius: 10px;
+    background: var(--color-accent-fill);
+    background-image: none;
+    color: var(--color-accent-ink);
+  }
+
+  .social-shell .chat-row em {
+    background: var(--color-accent-fill);
+    color: var(--color-accent-ink);
+  }
+
+  .social-shell .message-bubble {
+    box-shadow: none;
+    border-color: var(--line);
+    background: var(--surface-2);
+    color: var(--text);
+  }
+
+  .social-shell .message-bubble.mine {
+    background: var(--color-accent-fill);
+    background-image: none;
+    border-color: transparent;
+    color: var(--color-accent-ink);
+  }
+
+  .social-shell .message-composer {
+    background: var(--surface);
+  }
+
+  /* 考试与试卷库：消除面板内嵌描边卡（框套框），改用细线列表行，去掉粉红渐变图标 */
+  .social-shell .paper-library .paper-stats span {
+    border-radius: 6px;
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+
+  .social-shell .paper-library .paper-list {
+    gap: 0;
+  }
+
+  .social-shell .paper-row {
+    background: transparent;
+    border: 0;
+    border-top: 1px solid var(--line-2);
+    border-radius: 0;
+    padding: 14px 8px;
+    box-shadow: none;
+    transition: background-color var(--dur-micro) var(--ease-out);
+  }
+
+  .social-shell .paper-row:first-child {
+    border-top: 0;
+  }
+
+  .social-shell .paper-row:hover {
+    transform: none;
+    box-shadow: none;
+    background: var(--surface-2);
+    border-radius: var(--radius-control);
+  }
+
+  .social-shell .pagination button:disabled {
+    opacity: 0.42;
+  }
+
+  .social-shell .paper-row-icon,
+  .modal .paper-preview-icon {
+    background: var(--brand-soft);
+    background-image: none;
+    border: 1px solid var(--color-accent-border);
+    color: var(--brand-strong);
+  }
+
+  /* 课表课程块与空态卡片：悬停保持网格稳定，空态卡片清爽居中、按钮单行对齐 */
+  .social-shell .pad-course:hover {
+    transform: none;
+    box-shadow: none;
+    border-color: var(--c-bar, var(--brand-strong));
+  }
+
+  /* 课表今日概览底部工具按钮：统一 8px 精致圆角，不再使用肥大胶囊 */
+  .social-shell .pad-overview-tools button {
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-weight: 500;
+    transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
+  }
+
+  .social-shell .pad-overview-tools button:hover {
+    background: var(--surface);
+    border-color: var(--color-accent-border);
+    color: var(--brand-strong);
+  }
+
+  .social-shell .schedule-empty-hint {
+    container-type: inline-size;
+    width: min(480px, calc(100% - 84px));
+    padding-inline: 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    box-shadow: 0 8px 24px rgb(15 23 42 / 0.08);
+  }
+
+  :root[data-theme="dark"] .social-shell .schedule-empty-hint {
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
+  }
+
+  .social-shell .schedule-empty-hint .empty-actions {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .social-shell .schedule-empty-hint .empty-actions .btn {
+    margin-top: 0;
+    min-height: 40px;
+    padding-inline: 14px;
+    font-size: 13px;
+  }
+
+  @container (max-width: 372px) {
+    .social-shell .schedule-empty-hint .empty-actions .btn {
+      padding-inline: 6px;
+    }
+  }
+
+  /* 个人主页资料与设置行：紧凑间距避免中文副标题末尾落单字 */
+  .social-shell .profile-tools .profile-tool {
+    gap: 8px;
+    padding-inline: 5px;
+  }
+
+  .social-shell .profile-tool small {
+    text-wrap: balance;
+  }
+
+  /* 扫码同步占位与图标色：去掉斜条纹，跟随主题令牌 */
+  .qr-placeholder {
+    background: var(--surface-2);
+    background-image: none;
+  }
+
+  /* 主题商城桌面卡片：统一 16px 圆角、去渐变封面与重投影 */
+  .social-shell .mobile-theme-card {
+    border-radius: var(--radius-card);
+    box-shadow: none;
+  }
+
+  .social-shell .mobile-theme-card-cover {
+    background: var(--surface-2);
+    background-image: none;
+  }
+
+  .social-shell .mobile-theme-card-cover .theme-artwork {
+    box-shadow: none;
+  }
+
+  /* 深色模式：清除历史 styles.css 遗留的容器阴影 */
+  :root[data-theme="dark"] .social-shell :is(.panel, .rail-card, .market-card, .chat-layout, .ai-shell, .queue) {
+    box-shadow: none;
+  }
+
+  .social-shell .admin-kpi:hover,
+  .social-shell .admin-feature-tile:hover {
+    border-color: var(--color-accent-border);
+    box-shadow: none;
+    transform: none;
+  }
+
+  /* ---------- 7. 全局弹层、命令搜索、外观面板与焦点可访问性 ---------- */
+  .overlay {
+    background: rgb(16 20 19 / 0.44);
+  }
+
+  .modal {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    box-shadow: 0 20px 50px rgb(16 20 19 / 0.16);
+  }
+
+  :root[data-theme="dark"] .modal {
+    box-shadow: 0 20px 50px rgb(0 0 0 / 0.48);
+  }
+
+  .palette-results {
+    display: grid;
+    gap: 2px;
+    padding: 12px 0 0;
+  }
+
+  .palette-result {
+    gap: 10px;
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
+  }
+
+  .palette-result .svg-icon {
+    color: var(--text-3);
+  }
+
+  .palette-result:is(:hover, :focus-visible) {
+    background: var(--surface-2);
+    color: var(--brand-strong);
+  }
+
+  .palette-result:is(:hover, :focus-visible) .svg-icon {
+    color: var(--brand-strong);
+  }
+
+  .palette-result:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .appearance-panel {
+    max-height: calc(100dvh - var(--topbar) - 12px);
+    overflow-y: auto;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+  }
+
+  .appearance-swatches {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    justify-items: center;
+    gap: 14px 8px;
+  }
+
+  .appearance-swatch:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 4px;
+  }
+
+  .appearance-hint {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text-3);
+    line-height: 1.65;
+  }
+
+  .appearance-washes button[aria-pressed="true"] {
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+
+  .social-shell :is(.btn, .icon-btn, .nav-item, .quick, .tab, .search-trigger, .link-btn, .author-follow, .home-feed-more, .market-card, .market-types button):focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+}

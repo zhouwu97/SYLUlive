@@ -61,8 +61,8 @@ export function mountSlidingIndicator(container: HTMLElement, activeSelector: st
       return;
     }
     const next: Position = {
-      x: rect.left - box.left + container.scrollLeft,
-      y: rect.top - box.top + container.scrollTop,
+      x: rect.left - box.left - container.clientLeft + container.scrollLeft,
+      y: rect.top - box.top - container.clientTop + container.scrollTop,
       w: rect.width,
       h: rect.height,
       at: performance.now(),
@@ -254,4 +254,53 @@ export function revealTheme(from: Element | null, apply: () => void) {
       { duration: 560, easing: "cubic-bezier(.22, 1, .36, 1)", pseudoElement: "::view-transition-new(root)" },
     );
   }).catch(() => undefined);
+}
+
+/**
+ * 桌面轻量微交互：为快捷功能带、工具磁贴与顶部主按钮提供跟随光标的柔和微光与克制磁吸。
+ * 通过事件委托统一挂载，手机端与减少动效模式下完全不启用。
+ */
+export function mountDesktopSpotlight(shell: HTMLElement): () => void {
+  if (!isDesktop() || !window.matchMedia("(hover: hover) and (pointer: fine)").matches || window.matchMedia(reducedQuery).matches) {
+    return () => {};
+  }
+  const SPOT = ".home-quick a, .campus-services .quick, .tool-tile";
+  const MAG = ".header-publish";
+  let lastMag: HTMLElement | null = null;
+
+  const move = (event: PointerEvent) => {
+    const target = event.target as Element | null;
+    const spot = target?.closest<HTMLElement>(SPOT);
+    if (spot) {
+      const r = spot.getBoundingClientRect();
+      spot.style.setProperty("--mx", `${(event.clientX - r.left).toFixed(1)}px`);
+      spot.style.setProperty("--my", `${(event.clientY - r.top).toFixed(1)}px`);
+    }
+    const mag = target?.closest<HTMLElement>(MAG) ?? null;
+    if (lastMag && lastMag !== mag) {
+      lastMag.style.setProperty("--mag-x", "0px");
+      lastMag.style.setProperty("--mag-y", "0px");
+    }
+    lastMag = mag;
+    if (mag) {
+      const r = mag.getBoundingClientRect();
+      const dx = (event.clientX - (r.left + r.width / 2)) / (r.width / 2);
+      const dy = (event.clientY - (r.top + r.height / 2)) / (r.height / 2);
+      mag.style.setProperty("--mag-x", `${(dx * 3).toFixed(2)}px`);
+      mag.style.setProperty("--mag-y", `${(dy * 2.5).toFixed(2)}px`);
+    }
+  };
+  const leave = () => {
+    if (!lastMag) return;
+    lastMag.style.setProperty("--mag-x", "0px");
+    lastMag.style.setProperty("--mag-y", "0px");
+    lastMag = null;
+  };
+  shell.addEventListener("pointermove", move, { passive: true });
+  shell.addEventListener("pointerleave", leave);
+  return () => {
+    leave();
+    shell.removeEventListener("pointermove", move);
+    shell.removeEventListener("pointerleave", leave);
+  };
 }

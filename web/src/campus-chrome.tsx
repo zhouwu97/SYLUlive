@@ -174,18 +174,25 @@ function useStickyRail() {
     const BOTTOM = 16;
     let lastY = window.scrollY;
     let top = TOP;
+    let prevMinTop = TOP;
     const sync = () => {
       if (window.innerWidth < 1080) {
         el.style.top = "";
+        prevMinTop = TOP;
+        lastY = window.scrollY;
         return;
       }
       const minTop = window.innerHeight - el.offsetHeight - BOTTOM;
+      const dy = window.scrollY - lastY;
       if (minTop >= TOP || window.scrollY <= 0) {
         top = TOP;
+      } else if (dy === 0 && (prevMinTop >= TOP || top <= prevMinTop + 1)) {
+        // 异步卡片撑高右栏时保持底边贴合视口，避免已向下滚动却停留在旧偏移
+        top = Math.max(minTop, Math.min(TOP, TOP - window.scrollY));
       } else {
-        const dy = window.scrollY - lastY;
         top = Math.max(minTop, Math.min(TOP, top - dy));
       }
+      prevMinTop = minTop;
       lastY = window.scrollY;
       el.style.top = `${Math.round(top)}px`;
     };

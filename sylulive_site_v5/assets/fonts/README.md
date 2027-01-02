@@ -1,6 +1,8 @@
-# SYLU Notes
+# Official Site Local Webfonts
 
-A limited text subset of [LXGW WenKai](https://github.com/lxgw/LxgwWenKai), distributed under the accompanying SIL OFL 1.1. The modified font family is renamed to SYLU Notes. Only short decorative notes use this font; ordinary content uses existing system fonts. Served locally without a runtime CDN.
+All webfonts in this directory are served locally without a runtime CDN and are subsetted from open-source SIL OFL 1.1 typefaces:
 
-Original SHA256: 2d73eea94ad808999d90c0000c239a84a33b09d4bc6ab6c5b8bbf1eda8a7fc8b
-Source: https://github.com/lxgw/LxgwWenKai/tree/main/fonts/TTF
+- **SYLU Display** (`sylu-display.woff2`): subset of [Smiley Sans (得意黑) v2.0.1](https://github.com/atelier-anchor/smiley-sans) by atelier-anchor, licensed under SIL OFL 1.1. Used for display headings, brand wordmark, and editorial notes.
+- **SYLU Sans** (`sylu-sans-regular.woff2`, `sylu-sans-medium.woff2`, `sylu-sans-bold.woff2`): subset of [Glow Sans SC Normal (未来荧黑) v0.93](https://github.com/welai/glow-sans) by Project Welai, licensed under SIL OFL 1.1. Used for UI and body Chinese text.
+- **SYLU Latin** (`sylu-latin-regular.woff2`, `sylu-latin-semibold.woff2`, `sylu-latin-bold.woff2`): Latin/digit/arrow subset of [Outfit](https://github.com/Outfitio/Outfit-Fonts) by Rodrigo Fuenzalida / Outfit.io, licensed under SIL OFL 1.1. Used for Latin eyebrows, timestamps, and indices.
+- **SYLU Notes** (`sylu-notes.woff`, legacy): retained for backwards reference; subset of [LXGW WenKai](https://github.com/lxgw/LxgwWenKai) under SIL OFL 1.1 (`OFL-WenKai.txt`).

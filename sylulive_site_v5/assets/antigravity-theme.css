@@ -19,7 +19,258 @@
   --soft: #eef7f5;
   --line: rgba(18, 19, 22, 0.08);
   --line-strong: rgba(18, 19, 22, 0.15);
+  --font-display: "SYLU Display", "SYLU Latin", "SYLU Sans", sans-serif;
+  --font-sans: "SYLU Latin", "SYLU Sans", "MiSans", "PingFang SC", "HarmonyOS Sans SC", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --note: "SYLU Display", "SYLU Latin", "SYLU Sans", sans-serif;
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 灵动非板正排版：得意黑为窄体展示字，按温和比例微调字阶，既舒展易读又克制不突兀，零正楷 */
+body {
+  font-size: 15.5px;
+  line-height: 1.72;
+}
+
+.brand-name {
+  font-family: var(--font-display);
+  font-size: 19.5px;
+  font-weight: 400;
+  letter-spacing: 0.03em;
+}
+
+.brand-name small {
+  font-family: "SYLU Latin", var(--font-sans);
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+}
+
+.eyebrow {
+  font-size: 12.5px;
+}
+
+.section-title {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(34px, 3.8vw, 48px);
+  line-height: 1.24;
+  letter-spacing: 0.02em;
+}
+
+.section-lead {
+  font-size: 15px;
+  max-width: 440px;
+}
+
+.story-slide h3,
+.life-copy h3,
+.final h2,
+.community-banner h3,
+.start-note h3 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+
+.hero-signoff,
+.visual-note,
+.hero-bottom a,
+.repo-note,
+.life-caption {
+  font-family: var(--note);
+  font-weight: 400;
+  letter-spacing: 0.03em;
+}
+
+.hero-sub {
+  font-size: 15.5px;
+  max-width: 440px;
+  line-height: 1.85;
+}
+
+.hero-signoff {
+  font-size: 20px;
+}
+
+.visual-note {
+  max-width: 150px;
+  font-size: 18.5px;
+}
+
+.visual-note small {
+  font-size: 10.5px;
+}
+
+.hero-note {
+  width: 162px;
+}
+
+.hero-note strong {
+  font-size: 13.5px;
+}
+
+.hero-note span {
+  font-size: 12.5px;
+}
+
+.hero-bottom {
+  font-size: 12.5px;
+}
+
+.hero-bottom a {
+  font-size: 17px;
+}
+
+.day-item small {
+  font-size: 13px;
+}
+
+.day-item b {
+  font-size: 14.5px;
+}
+
+.day-item span {
+  font-size: 12.5px;
+}
+
+#product .story-header > p.eyebrow,
+#product .story-header > p#storyHint {
+  font-size: 12.5px;
+}
+
+#product .story-intro {
+  font-size: clamp(30px, 3.3vw, 42px);
+  line-height: 1.24;
+}
+
+#product .story-num {
+  font-size: 12.5px;
+}
+
+#product .story-slide h3 {
+  font-size: clamp(28px, 3vw, 38px);
+  line-height: 1.26;
+  max-width: 460px;
+}
+
+#product .story-slide p {
+  font-size: 14.5px;
+  line-height: 1.85;
+  max-width: 430px;
+}
+
+.stage-index {
+  font-size: 12.5px;
+}
+
+.stage-caption b {
+  font-size: 13px;
+}
+
+.stage-caption span {
+  font-size: 11.5px;
+}
+
+.story-page {
+  font-size: 13.5px;
+}
+
+.story-page span {
+  font-size: 11.5px;
+}
+
+.life-tab {
+  font-size: 13.5px;
+}
+
+.mini {
+  font-size: 11.5px;
+}
+
+.life-copy h3 {
+  font-size: clamp(31px, 3.4vw, 44px);
+  line-height: 1.24;
+}
+
+.life-copy p,
+.open-copy p {
+  font-size: 15px;
+  max-width: 460px;
+}
+
+.community-banner small {
+  font-size: 11.5px;
+}
+
+.community-banner h3 {
+  font-size: 20px;
+}
+
+.community-banner p {
+  font-size: 13.5px;
+}
+
+.repo-title {
+  font-size: 13.5px;
+}
+
+.repo-row {
+  font-size: 13.5px;
+}
+
+.repo-row i,
+.repo-row small,
+.contribute-links span {
+  font-size: 12.5px;
+}
+
+.contribute-links b {
+  font-size: 13.5px;
+}
+
+.repo-note {
+  font-size: 18px;
+}
+
+.faq-intro p {
+  font-size: 14.5px;
+}
+
+.faq summary {
+  font-size: 15.5px;
+}
+
+.faq details p {
+  font-size: 14.5px;
+}
+
+.final h2 {
+  font-size: clamp(34px, 4vw, 48px);
+}
+
+.final p {
+  font-size: 15px;
+}
+
+.start-note h3 {
+  font-size: 19px;
+}
+
+.start-note b {
+  font-size: 13.5px;
+}
+
+.start-note li::before,
+.start-note li span,
+.platform-note {
+  font-size: 12.5px;
+}
+
+.footlinks {
+  font-size: 13.5px;
+}
+
+.footer-bottom {
+  font-size: 12.5px;
 }
 
 /* 顶部阅读进度发丝线 */
@@ -53,6 +304,7 @@
 .nav-links a {
   border-radius: 999px;
   padding: 8px 15px;
+  font-size: 13.5px;
   color: var(--muted);
   transition: background-color 0.2s var(--ease-spring), color 0.2s var(--ease-spring);
 }
@@ -85,6 +337,7 @@
   overflow: hidden;
   border-radius: 999px;
   padding: 12px 26px;
+  font-size: 14.5px;
   transform: translate3d(var(--mag-x, 0px), var(--mag-y, 0px), 0);
   transition:
     transform 0.28s var(--ease-spring),
@@ -179,7 +432,7 @@
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   color: var(--muted);
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   letter-spacing: 0.04em;
 }
@@ -199,11 +452,16 @@
 }
 
 .hero-title {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(54px, 6.2vw, 82px);
+  line-height: 1.14;
   color: var(--ink);
-  letter-spacing: -0.045em;
+  letter-spacing: 0.02em;
 }
 
 .title-accent {
+  padding-right: 0.08em;
   background: linear-gradient(110deg, var(--brand) 0%, #0d9488 52%, var(--ag-blue) 100%);
   -webkit-background-clip: text;
   background-clip: text;
@@ -485,6 +743,7 @@ html[data-look="journal"] .title-accent {
 .life-points span {
   border-radius: 999px;
   padding: 5px 12px;
+  font-size: 12.5px;
   background: var(--surface-2);
   border-color: transparent;
   color: var(--muted);
@@ -832,7 +1091,33 @@ html.ag-ready [data-ag-reveal].is-visible {
   }
 }
 
+@media (max-width: 1000px) {
+  .hero-title { font-size: clamp(46px, 6.4vw, 64px); }
+  .section-title { font-size: clamp(30px, 4.2vw, 40px); }
+  #product .story-intro { font-size: clamp(26px, 3.6vw, 34px); }
+  #product .story-slide h3 { font-size: clamp(26px, 3.4vw, 32px); }
+  .life-copy h3 { font-size: clamp(27px, 3.8vw, 36px); }
+  .final h2 { font-size: clamp(30px, 4.4vw, 40px); }
+}
+
 @media (max-width: 600px) {
+  .brand-name { font-size: 17.5px; }
+  .hero-title { font-size: clamp(42px, 11.5vw, 58px); }
+  .hero-sub { font-size: 14.5px; }
+  .hero-signoff { font-size: 18px; }
+  .section-title { font-size: 30px; }
+  #product .story-intro { font-size: 25px; }
+  #product .story-slide h3 { font-size: 26px; }
+  #product .story-slide p { font-size: 13px; }
+  .story-page { font-size: 11.5px; }
+  .life-copy h3 { font-size: 27px; }
+  .life-copy p,
+  .open-copy p,
+  .final p { font-size: 13.5px; }
+  .final h2 { font-size: 32px; }
+  .faq summary { font-size: 14.5px; }
+  .faq details p { font-size: 13.5px; }
+
   .faq-grid > div:last-child {
     padding: 4px 18px;
     border-radius: 18px;

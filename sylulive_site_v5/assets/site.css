@@ -1,4 +1,10 @@
-@font-face{font-family:"SYLU Notes";src:url("fonts/sylu-notes.woff") format("woff");font-display:swap}
+@font-face{font-family:"SYLU Display";src:url("fonts/sylu-display.woff2") format("woff2");font-weight:400 700;font-style:normal;font-display:swap}
+@font-face{font-family:"SYLU Latin";src:url("fonts/sylu-latin-regular.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;unicode-range:U+0020-007E,U+00A0-00FF,U+2010-2027,U+2190-21FF}
+@font-face{font-family:"SYLU Latin";src:url("fonts/sylu-latin-semibold.woff2") format("woff2");font-weight:500 600;font-style:normal;font-display:swap;unicode-range:U+0020-007E,U+00A0-00FF,U+2010-2027,U+2190-21FF}
+@font-face{font-family:"SYLU Latin";src:url("fonts/sylu-latin-bold.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap;unicode-range:U+0020-007E,U+00A0-00FF,U+2010-2027,U+2190-21FF}
+@font-face{font-family:"SYLU Sans";src:url("fonts/sylu-sans-regular.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"SYLU Sans";src:url("fonts/sylu-sans-medium.woff2") format("woff2");font-weight:500 600;font-style:normal;font-display:swap}
+@font-face{font-family:"SYLU Sans";src:url("fonts/sylu-sans-bold.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap}
 :root{
   --bg:#f6f7f8;
   --paper:#ffffff;
@@ -14,9 +20,9 @@
   --line-strong:rgba(15,23,42,.14);
   --coral:#d16a52;
   --max:1200px;
-  --font-sans:"Plus Jakarta Sans","Inter","MiSans","PingFang SC","HarmonyOS Sans SC","Noto Sans SC","Segoe UI",system-ui,-apple-system,sans-serif;
+  --font-sans:"SYLU Latin","SYLU Sans","Plus Jakarta Sans","Inter","MiSans","PingFang SC","HarmonyOS Sans SC","Segoe UI",system-ui,-apple-system,sans-serif;
   --font-mono:"JetBrains Mono","Geist Mono",ui-monospace,Consolas,monospace;
-  --note:"SYLU Notes","KaiTi",serif;
+  --note:"SYLU Display",var(--font-sans);
   --ease:cubic-bezier(.22,1,.36,1);
 }
 *{box-sizing:border-box}
